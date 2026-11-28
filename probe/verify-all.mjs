@@ -166,6 +166,9 @@ const SUITES = [
   /* 2026-11-28（polish3）存量探针静态服务器迁移第一批的等价证明：分类表与磁盘一致、
      8 个迁移探针对合法请求与旧写法逐字节等价、保留类（PWA/故障注入/开发服务器）未被误迁。纯 node，<0.5s。 */
   ['探针静态服务器迁移 static-migrate-unit', 'probe/static-migrate-unit.mjs'],
+  /* 2026-11-28（polish3）固定条件性能 A/B 脚本 probe/perf-ab.mjs 的纯函数部分（参数解析 / 排程 / 分位数 /
+     噪声判据）。perf-ab 本身是本机独占的测量工具，不进本链；这里只守它的统计别算错。纯 node，<0.2s。 */
+  ['性能对照统计 perf-ab-unit', 'probe/perf-ab-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -716,6 +719,7 @@ const QUICK = new Set([
   'probe/unit-inventory-unit.mjs', 'probe/batch-plan-unit.mjs', 'probe/art-license-unit.mjs',
   'probe/sound-module-unit.mjs', 'probe/postcard-module-unit.mjs',   // 纯 node <0.3s（2026-11-28 拆大循环）
   'probe/static-migrate-unit.mjs',     // 纯 node <0.5s（2026-11-28 探针服务器迁移等价）
+  'probe/perf-ab-unit.mjs',            // 纯 node <0.2s（2026-11-28 性能对照统计）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
