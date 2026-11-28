@@ -169,6 +169,8 @@ const SUITES = [
   /* 2026-11-28（polish3）固定条件性能 A/B 脚本 probe/perf-ab.mjs 的纯函数部分（参数解析 / 排程 / 分位数 /
      噪声判据）。perf-ab 本身是本机独占的测量工具，不进本链；这里只守它的统计别算错。纯 node，<0.2s。 */
   ['性能对照统计 perf-ab-unit', 'probe/perf-ab-unit.mjs'],
+  /* 2026-11-28（polish3）上下文恢复协调内核 00d-ctx 的纯逻辑 + 接线静态不变量。纯 node，<0.2s。 */
+  ['上下文恢复内核 ctx-restore-unit', 'probe/ctx-restore-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -654,6 +656,10 @@ const SUITES = [
      （风钟与物理共用同一时间线）· 水面 Schlick Fresnel（旧公式中角度就泛白）·
      桃的四季形态与晴午波光 · 夜空月轮仰角/月相/星点（与远山山高上限物理互斥）。 */
   ['PMREM 按时段缓存 pmrem-env', 'probe/pmrem-env-guard.mjs'],
+  /* 2026-11-28（polish3）WebGL 上下文恢复矩阵：WEBGL_lose_context 连续 3 次丢失→恢复，比画布网格亮度、
+     PMREM/反射/折射读回、阴影重渲标记、协调者五类所有者计数，以及 renderer.info 资源计数不增长；
+     另跑 ?ctxrestore=0 旧接线。浏览器门，约 1~2 分钟（3 次恢复各重编 program）。 */
+  ['上下文恢复矩阵 context-restore', 'probe/context-restore-guard.mjs'],
   ['固定步长仿真 fixed-timestep', 'probe/fixed-timestep-guard.mjs'],
   ['水面 Fresnel water-fresnel', 'probe/fresnel-guard.mjs'],
   ['桃·形态 peach-form', 'probe/peach-form-guard.mjs'],
@@ -720,6 +726,7 @@ const QUICK = new Set([
   'probe/sound-module-unit.mjs', 'probe/postcard-module-unit.mjs',   // 纯 node <0.3s（2026-11-28 拆大循环）
   'probe/static-migrate-unit.mjs',     // 纯 node <0.5s（2026-11-28 探针服务器迁移等价）
   'probe/perf-ab-unit.mjs',            // 纯 node <0.2s（2026-11-28 性能对照统计）
+  'probe/ctx-restore-unit.mjs',        // 纯 node <0.2s（2026-11-28 上下文恢复内核）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）

@@ -57,6 +57,11 @@ import { insidePond, POND_RADII, POND_PTS, renderRefraction, refractInfo, getRef
 import { createSoundscape } from './11d-sound.js';
 /* 明信片工厂（2026-11-28 拆出）：零 import 的叶子模块，追加在表尾不改求值顺序。 */
 import { createPostcards } from './11e-postcard.js';
+/* 上下文恢复协调者（2026-11-28）：零依赖纯内核；各所有者的恢复动作从 02/05/09 导入。 */
+import { createCtxRestore, ctxRestoreHere, auditTextures } from './00d-ctx.js';
+import { restoreEnvAfterContext } from './02-scene.js';
+import { invalidateShadowsAfterContext } from './09-lights.js';
+import { invalidateWaterAfterContext } from './05-water.js';
 /* ══════════════════════════════════════════════════════════════
    11 · 循环与自适应
    ══════════════════════════════════════════════════════════════ */
@@ -107,10 +112,56 @@ addEventListener('resize', onResize);
    ② `webglcontextrestored` ⇒ 把 renderer/composer 的尺寸与像素比重新下发一遍
       （RT 与贴图由 three 自己重建；`setSize` 是让 composer 的 RT 按当前视口重建）。
    PMREM 离屏环境图由 02-scene 的资源缓存失效并按快照重烘，避免恢复后读到空纹理。
-   水面反射/折射、其它后期 RT 与 CanvasTexture 仍按各自类型验证；尺寸恢复本身不代表
-   所有离屏内容均已重建，门禁需同时检查像素与运行状态。 */
+   2026-11-28 起水面反射/折射、阴影、后期 RT、CanvasTexture 清点统一由下方协调者（00d-ctx）逐类处理，
+   门禁 probe/context-restore-guard.mjs 连续 3 次注入丢失/恢复，比对像素与 renderer.info 资源计数。 */
+/* ── 2026-11-28（polish3）上下文恢复协调者（src/00d-ctx.js）─────────────────────────
+   所有者清单与各自恢复动作见 00d-ctx 顶部表格：pmrem（02-scene 重烘）→ shadow（09 置 needsUpdate）
+   → water（05 反射下一帧必刷、折射等新贴图再开）→ post（重新下发像素比与尺寸）→ canvas（清点源丢失贴图）。
+   丢失期间 frameWork 只推仿真、不碰 GL（_ctxLost）。每个所有者 try/catch 隔离，错误记进
+   CTX.state().errors 而不是循环报错。逃生口 ?ctxrestore=0：下面 else 分支 = 旧接线逐字保留。 */
+const CTX = createCtxRestore();
+const CTX_ON = ctxRestoreHere();
+function _resizeAfterContext(){
+  renderer.setPixelRatio(renderer.getPixelRatio());
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
+}
+const _ctxTexSeen = new Set();
+function _collectTextures(){
+  _ctxTexSeen.clear();
+  const add = (v) => { if (v && v.isTexture) _ctxTexSeen.add(v); };
+  const visitMat = (m) => {
+    if (!m) return;
+    for (const k in m){ const v = m[k]; if (v && v.isTexture) add(v); }
+    if (m.uniforms) for (const k in m.uniforms){ const u = m.uniforms[k]; if (u) add(u.value); }
+  };
+  scene.traverse(o => { const m = o.material; if (Array.isArray(m)) m.forEach(visitMat); else visitMat(m); });
+  add(scene.environment); add(scene.background);
+  const out = auditTextures(_ctxTexSeen);
+  _ctxTexSeen.clear();   // 不留引用：清点完即放手（多次恢复不累积）
+  return out;
+}
 let _ctxLost = false;
 try {
+  if (CTX_ON){
+    CTX.register('pmrem', { onRestored: () => restoreEnvAfterContext().builds });
+    CTX.register('shadow', { onRestored: () => { invalidateShadowsAfterContext(); } });
+    CTX.register('water', { onRestored: () => invalidateWaterAfterContext() });
+    CTX.register('post', { onRestored: () => { _resizeAfterContext(); return { pr: +renderer.getPixelRatio().toFixed(4) }; } });
+    CTX.register('canvas', { onRestored: () => _collectTextures() });
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      if (CTX.lost(e)) console.warn('[渲染] WebGL 上下文丢失（显存耗尽 / 驱动重置）。渲染暂停，仿真照推，等浏览器给回上下文后逐类恢复。');
+      _ctxLost = true;
+    }, false);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      CTX.restored();
+      _ctxLost = CTX.isPaused();
+      const s = CTX.state();
+      if (s.errors.length) console.warn('[渲染] 上下文恢复有所有者失败：', s.errors.slice(-3));
+      else console.info('[渲染] WebGL 上下文已恢复（第 ' + s.restored + ' 次）。');
+    }, false);
+  } else {
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();                 // ← 必须：不拦就再也不会收到 restored
     _ctxLost = true;
@@ -127,6 +178,7 @@ try {
     } catch (err) { console.warn('[渲染] 上下文恢复后重设尺寸失败：', err); }
     console.info('[渲染] WebGL 上下文已恢复。');
   }, false);
+  }
 } catch (err) { console.warn('[渲染] 上下文丢失监听挂不上（不影响正常渲染）：', err); }
 
 const _swimmerWorld = new THREE.Vector3();   // 鱼/龟起涟漪要世界坐标（holder 是 koiGroup 的子节点）
@@ -1834,6 +1886,8 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   /* 循环内错误账本（2026-10-30）：单帧兜错后 pageerror 不再是可靠信号，
                      门禁断言"零报错"改看这里：`__garden.loopErrors().count === 0`。 */
                   loopErrors: () => ({ count: _loopErrCount, recent: _loopErrs.slice(-3) }),
+                  /* 上下文恢复协调者状态（2026-11-28 · context-restore-guard 读）：on=false 即 ?ctxrestore=0 旧接线 */
+                  ctxRestoreState: () => ({ on: CTX_ON, ...CTX.state() }),
                   /* 反射按需更新（2026-09-24）：把"水面是否活跃"暴露给门禁 ——
                      门禁必须先**断言**这个前提（晴 + 无涟漪）才能测"观景态降频"，
                      否则测到的可能是"有涟漪/在下雨"下的满速（那是正确行为）。 */

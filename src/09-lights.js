@@ -6,6 +6,7 @@ import { THREE, mergeGeometries } from '../vendor.js';
    → 启动期 TDZ。放 02-scene 后依赖方向单纯：02 → 09 → 08。
    （world 在本模块只在函数体内用，见下方 refreshCasterBox。） */
 import { CFG } from './00-config.js';
+import { ctxRestoreHere } from './00d-ctx.js';
 import { ACTIVE_QUALITY, SHADOW_CAP, scene, renderer, world } from './02-scene.js';
 /* 合批规则（纯函数，node 可测）+ 季节/停栖等"不能动"的判据来源 */
 import { MAT } from './01-materials.js';
@@ -444,7 +445,9 @@ export function fitShadowCamera(){
    pass 在其后且本就压着阴影，不会用"植被被隐藏"的状态渲出脏阴影。 */
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
-renderer.domElement.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; });
+/* 2026-11-28（polish3）：所有者 shadow —— 恢复动作交给 11-loop 的上下文协调者；?ctxrestore=0 回旧接线。 */
+export function invalidateShadowsAfterContext(){ renderer.shadowMap.needsUpdate = true; }
+if (!ctxRestoreHere()) renderer.domElement.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; });
 
 export const amb = new THREE.AmbientLight(CFG.amb.color, CFG.amb.intensity);
 scene.add(amb);

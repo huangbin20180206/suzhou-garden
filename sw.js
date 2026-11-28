@@ -128,7 +128,8 @@
 /* 2026-11-27 bump v46→v47：安装时预缓存完整 MODULES，成功前保留旧应用桶；资产桶保持 v23。 */
 /* 2026-11-28 bump v47→v48（polish3 拆大循环①）：新增 src/11d-sound.js（音景从 11-loop 移出），MODULES 多一件。 */
 /* 2026-11-28 bump v48→v49（polish3 拆大循环②）：新增 src/11e-postcard.js（明信片从 11-loop 移出），MODULES 多一件。 */
-const CACHE = 'suzhou-garden-v49';
+/* 2026-11-28 bump v49→v50（polish3 上下文恢复）：新增 src/00d-ctx.js（WebGL 上下文恢复协调内核），MODULES 多一件。 */
+const CACHE = 'suzhou-garden-v50';
 /* 资产桶：**故意不带应用版本号**（它要跨应用版本存活，否则每次升版用户都得重下模型）；
    但它**自己带一个版本后缀** —— 改了任何一个模型文件就必须把这个后缀 +1，否则用户会一直
    吃旧的那份（`npm run check` 会替你盯着：GLBS 里的文件比 sw.js 新就报红）。 */
@@ -149,6 +150,7 @@ const MODULES = [
   './src/00b-fixedstep.js',
   './src/00c-spatial.js',
   './src/00c-ux.js',
+  './src/00d-ctx.js',
   './src/01-materials.js',
   './src/01b-textures.js',
   './src/02-scene.js',

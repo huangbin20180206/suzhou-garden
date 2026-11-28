@@ -195,6 +195,19 @@ export function refractInfo(){
            box: PBOX };
 }
 export function getRefractRT(){ return refractRT; }
+/* 上下文恢复（2026-11-28 · polish3，所有者 water）：反射下一帧必刷；折射 RT 内容已空 ⇒
+   先关 uRefractOn 回老逻辑，等 renderRefraction 渲完第一张新贴图再打开（与开机首帧同一条路径）。
+   只置标记、不新建任何对象 ⇒ 多次恢复不增长资源。 */
+export function invalidateWaterAfterContext(){
+  const out = { reflect: false, refract: false };
+  if (waterSurface && waterSurface.userData.invalidateReflect){ waterSurface.userData.invalidateReflect(); out.reflect = true; }
+  if (refractRT){
+    refractReady = false;
+    if (waterSurface) waterSurface.material.uniforms.uRefractOn.value = 0;
+    out.refract = true;
+  }
+  return out;
+}
 
 export function makePond(){
   const g = new THREE.Group();
@@ -269,6 +282,9 @@ export function makePond(){
     if (settle > 0){ settle--; doReflect(); return; }
     if ((tick++ % REFLECT_STATIC_EVERY) === 0) doReflect();
   };
+  /* 上下文恢复（2026-11-28 · polish3）：镜像 RT 的 GL 句柄由 three 重建但像素是空的；
+     清掉相机快照 ⇒ 下一主 pass 按"首帧"必刷，并保持 SETTLE 帧每帧刷。 */
+  water.userData.invalidateReflect = () => { prevCam = null; settle = SETTLE_FRAMES; };
   if (!ACTIVE_QUALITY.reflection){
     water.onBeforeRender = () => {};
     water.material.uniforms.uReflMix.value = 0;

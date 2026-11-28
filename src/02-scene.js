@@ -3,6 +3,7 @@ import { THREE, OrbitControls } from '../vendor.js';
 import { CFG, bootMark } from './00-config.js';
 import { pickTier } from './00a-quality.js';
 import { createEnvCache } from './02a-env-cache.js';
+import { ctxRestoreHere } from './00d-ctx.js';   // 2026-11-28：上下文恢复由 11-loop 的协调者统一调度（?ctxrestore=0 回旧接线）
 /* ══════════════════════════════════════════════════════════════
    2 · 渲染器 / 相机 / 控制器   ══════════════════════════════════════════════════════════════ */
 export const app = document.getElementById('app');
@@ -721,7 +722,10 @@ export function setEnvPreset(preset){
 }
 export const envBakeState = () => ENV_BAKE.state();
 // Three 会重建 GL 句柄，却不会重画旧离屏纹理的像素；恢复事件中必须重烘当前环境。
-renderer.domElement.addEventListener('webglcontextrestored', () => { scene.environment = ENV_BAKE.restore(); });
+/* 2026-11-28（polish3）：恢复动作导出给 11-loop 的上下文协调者（00d-ctx，所有者 pmrem）统一按序调度；
+   逃生口 ?ctxrestore=0 时仍按旧接线自己挂监听（行为与 2026-11-27 逐字一致）。 */
+export function restoreEnvAfterContext(){ scene.environment = ENV_BAKE.restore(); return ENV_BAKE.state(); }
+if (!ctxRestoreHere()) renderer.domElement.addEventListener('webglcontextrestored', () => { scene.environment = ENV_BAKE.restore(); });
 /* 环境贴图只按**当前天光亮度 / 烘焙时天光亮度**缩放：这是廉价的连续调节，
    缓存负责"反射色对不对"，这个标量负责"整体亮度对不对"，两者互补。 */
 export const lumOf = (c)=> 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
