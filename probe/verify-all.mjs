@@ -169,6 +169,9 @@ const SUITES = [
   /* 2026-11-28（polish3）固定条件性能 A/B 脚本 probe/perf-ab.mjs 的纯函数部分（参数解析 / 排程 / 分位数 /
      噪声判据）。perf-ab 本身是本机独占的测量工具，不进本链；这里只守它的统计别算错。纯 node，<0.2s。 */
   ['性能对照统计 perf-ab-unit', 'probe/perf-ab-unit.mjs'],
+  /* 2026-11-28（polish3 第 4 批）生产模块构建 tools/build-prod.mjs：临时目录构建，校验清单哈希、源码不动、
+     dist/src 不混用、模块数 = MODULES、相对 import 可解析、sw.js 只换 CACHE 名。纯 node，<1.5s。 */
+  ['生产模块构建 build-prod-unit', 'probe/build-prod-unit.mjs'],
   /* 2026-11-28（polish3）上下文恢复协调内核 00d-ctx 的纯逻辑 + 接线静态不变量。纯 node，<0.2s。 */
   ['上下文恢复内核 ctx-restore-unit', 'probe/ctx-restore-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
@@ -726,6 +729,7 @@ const QUICK = new Set([
   'probe/sound-module-unit.mjs', 'probe/postcard-module-unit.mjs',   // 纯 node <0.3s（2026-11-28 拆大循环）
   'probe/static-migrate-unit.mjs',     // 纯 node <0.5s（2026-11-28 探针服务器迁移等价）
   'probe/perf-ab-unit.mjs',            // 纯 node <0.2s（2026-11-28 性能对照统计）
+  'probe/build-prod-unit.mjs',         // 纯 node <1.5s（2026-11-28 生产模块构建）
   'probe/ctx-restore-unit.mjs',        // 纯 node <0.2s（2026-11-28 上下文恢复内核）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s

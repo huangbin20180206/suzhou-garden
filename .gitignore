@@ -30,3 +30,6 @@ CODELY.md
 
 # 编辑期备份（防止误提交旧单体 index.html）
 index.html.bak-*
+
+# 生产构建产物（npm run build:prod 生成，不入库）
+dist/
