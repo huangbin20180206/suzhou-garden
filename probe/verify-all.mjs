@@ -163,6 +163,9 @@ const SUITES = [
      活绑定走取值函数、11-loop 原位建实例与同名导出包装。纯 node，<0.3s。 */
   ['音景模块搬家 sound-module-unit', 'probe/sound-module-unit.mjs'],
   ['明信片模块搬家 postcard-module-unit', 'probe/postcard-module-unit.mjs'],
+  /* 2026-11-28（polish3）存量探针静态服务器迁移第一批的等价证明：分类表与磁盘一致、
+     8 个迁移探针对合法请求与旧写法逐字节等价、保留类（PWA/故障注入/开发服务器）未被误迁。纯 node，<0.5s。 */
+  ['探针静态服务器迁移 static-migrate-unit', 'probe/static-migrate-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -712,6 +715,7 @@ const QUICK = new Set([
   'probe/env-cache-unit.mjs', 'probe/walk-input-unit.mjs', 'probe/sw-module-unit.mjs',
   'probe/unit-inventory-unit.mjs', 'probe/batch-plan-unit.mjs', 'probe/art-license-unit.mjs',
   'probe/sound-module-unit.mjs', 'probe/postcard-module-unit.mjs',   // 纯 node <0.3s（2026-11-28 拆大循环）
+  'probe/static-migrate-unit.mjs',     // 纯 node <0.5s（2026-11-28 探针服务器迁移等价）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）

@@ -73,22 +73,38 @@ export function launchChromium(chromium, extra = {}){
    这里把 canonical 版本收进来，新探针直接 `makeStaticServer(ROOT)`。
    ⚠️ **不强制迁移存量探针**：它们的写法差异里有几处是刻意的（pwa-cache 要模拟
       断网、`serve.mjs` 是给人用的开发服务器要允许 HTTP 缓存）。存量照旧跑，
-      本函数是给新代码与日后统一用的入口。 */
-export function makeStaticServer(root, mime){
-  const MIME = {
+      本函数是给新代码与日后统一用的入口。
+   2026-11-28 起分批迁移：分类表见 probe/_static-inventory.mjs（PWA / 故障注入 / 开发服务器不迁），
+      第一批 8 个"普通静态"探针已迁，等价证明见 probe/static-migrate-unit.mjs。 */
+export function makeStaticServer(root, mime, opts = {}){
+  /* 2026-11-28（polish3 · 存量探针迁移第一批）加第三参 opts，默认值 = 旧行为逐位不变：
+       mimeMode     'merge'（默认：调用方表覆盖在内置表之上）| 'exact'（只用调用方表 ——
+                    存量探针各自的 MIME 表比内置表窄，.png/.json 等原来回 octet-stream，迁移后必须照旧）
+       notFoundBody 404 的响应体（默认空串；存量探针有的回 'not found' / 'nf'，迁移时原样带上）
+       headers      200 响应额外头（默认无；需要缓存语义的探针显式声明，不再各写一份）
+       onRequest    (req, resolved) => void 请求记录钩子（每个请求在路径判定后、读盘前回调一次）
+     路径边界始终走 resolveStaticPath（坏编码 400 / 越界 403），这是迁移唯一的有意差异：
+     合法同源请求的状态码、Content-Type、正文与旧写法逐字节相同。 */
+  const exact = opts.mimeMode === 'exact';
+  const MIME = exact ? { ...(mime || {}) } : {
     '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
     '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json',
     '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
     '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg',
     ...(mime || {}),
   };
+  const notFound = opts.notFoundBody ?? '';
+  const extra = opts.headers || null;
+  const onRequest = typeof opts.onRequest === 'function' ? opts.onRequest : null;
   const rootAbs = path.resolve(root);
   return http.createServer((req, res) => {
     const resolved = resolveStaticPath(rootAbs, req.url);
+    if (onRequest) onRequest(req, resolved);
     if (resolved.status !== 200) { res.writeHead(resolved.status); res.end(); return; }
     fs.readFile(resolved.file, (err, data) => {
-      if (err) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(resolved.file).toLowerCase()] || 'application/octet-stream' });
+      if (err) { res.writeHead(404); res.end(notFound); return; }
+      const type = MIME[path.extname(resolved.file).toLowerCase()] || 'application/octet-stream';
+      res.writeHead(200, extra ? { 'Content-Type': type, ...extra } : { 'Content-Type': type });
       res.end(data);
     });
   });

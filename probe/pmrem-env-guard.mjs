@@ -1,22 +1,15 @@
 // PMREM 四时段缓存专项门禁：node probe/pmrem-env-guard.mjs
 // @guards: src/12-env.js, src/02-scene.js, src/02a-env-cache.js, src/01-materials.js
 // 守"切时段时反射色变了但只烘一次；切回旧时段零重烘；切季节/天气不触发烘焙"。
-import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.glb':'model/gltf-binary' };
-const server = http.createServer((req,res)=>{
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT,p),(err,data)=>{
-    if(err){ res.writeHead(404); res.end(); return; }
-    res.writeHead(200,{'Content-Type':MIME[path.extname(p).toLowerCase()]||'application/octet-stream'}); res.end(data);
-  });
-});
+/* 2026-11-28（polish3）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 HANDOFF-2026-11-28-polish3）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact' });
 // 采样真实 PMREM atlas 像素；只看 renderer.info/循环存活会把空纹理误判成恢复成功。
 function sampleEnvironment(){
   const g=window.__garden, T=g.THREE, renderer=g.renderer;
