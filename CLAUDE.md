@@ -6,7 +6,7 @@
 ## 读代码
 
 - **默认不许整读大文件**（确需整读，先说明理由）：`src/16-actors.js` 4627 行 ≈ **69K token**、
-  `src/11-loop.js` 2513 行 ≈ **43K**、`index.html` ≈ 17K、`src/15d-carriage.js` ≈ 12K。
+  `src/11-loop.js` 2721 行 ≈ **42K**（2026-11-28 起音景在 `src/11d-sound.js`）、`index.html` ≈ 17K、`src/15d-carriage.js` ≈ 12K。
 - 取数顺序固定：`rg -n "<关键词>" <文件>` 拿行号 → `Read offset=行号 limit=80`。
   同一次会话里不要重复读同一段。
 - 要看文件结构先跑 `tools/code-map.sh <文件>`：章节横幅 + 顶层符号 + 行号，

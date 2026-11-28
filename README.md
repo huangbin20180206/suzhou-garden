@@ -296,7 +296,7 @@ suzhou-garden/
 ├─ build-entry.js        vendor 打包入口（新增 addon 时在这里补一行）
 ├─ assets/               约 2.7 MB · 5 个 GLB（贴图已重编码压缩）：锦鲤 / 龟 / 荷 / 芭蕉 / 金刚鹦鹉
 │                        ＋ thunder.mp3（懒加载的点缀音效）。其余全部程序化生成
-├─ probe/                探针 185 个 .mjs：门禁 / 审计 / 样张 / 诊断（串行跑，并行会争渲染资源）
+├─ probe/                探针 186 个 .mjs：门禁 / 审计 / 样张 / 诊断（串行跑，并行会争渲染资源）
 │                        ⚙️ 一次性诊断脚本归档在 `probe/_attic/<日期>/`（不入库，搬回原路径即复原）
 │  ├─ verify-all.mjs     **一条命令串行跑全部 111 道门**（`npm run verify`，≈90m，2026-10-13 实测 91 分钟；门数以它的 SUITES 表为准）
 │  ├─ check.mjs          语法门禁：index.html 只许一行入口 src/main.js + src/*.js 逐个 node --check + no-undef
@@ -452,6 +452,7 @@ suzhou-garden/
 | 10 · 后处理 | MSAA 渲染目标 + GTAO + Bloom + 自研调色 + Output |
 | 12 · 环境时序系统 | 三轴预设表、组合规则、过渡、天气表现、积雪/湿润注入、雨雪粒子、UI 同步、**偶得·随机景色**、**丁达尔体积光** |
 | 11 · 循环与自适应 | 主循环、**分帧暖编译 `warmBoot`**、程序化音景、明信片 + **长曝光合成**、stats 面板（**注意：第 11 节排在文件末尾**） |
+| 11d · 音景（`src/11d-sound.js`） | 2026-11-28 从 11-loop 移出的程序化音景 `createSoundscape(deps)`：六层合成、纯函数 `plan()`、脚步/水声/风铃/雷声调度；ENV/WIND 等依赖由 11-loop 原位注入 |
 
 ---
 
@@ -459,7 +460,7 @@ suzhou-garden/
 
 | 门禁 | 命令 | 说明 |
 |---|---|---|
-| 语法 | `npm run check` | `src/*.js`（**65 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
+| 语法 | `npm run check` | `src/*.js`（**66 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
 | 拆分 | `npm run audit` | `import-audit.mjs` 四条判据（漏 import / 给 import 绑定赋值 / 引用内联专有名），3 秒 |
 | 拆分 | `node probe/codeonly-unit.mjs` | `_codeonly.mjs` 的"什么算引用"契约单元测试，0.2 秒 |
 | 单元 | `npm run unit` | 全部正式单元（含缓存恢复、输入生命周期、离线模块安装、清单完整性），保留人物 loader 分组，退出码即结论 |
