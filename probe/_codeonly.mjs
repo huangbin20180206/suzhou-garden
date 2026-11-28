@@ -145,6 +145,9 @@ export function localBindings(src){
   for (const m of src.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}/g)) add(m[1]);
   for (const m of src.matchAll(/\b(?:const|let|var)\s*\[([^\]]*)\]/g)) add(m[1]);
   for (const m of src.matchAll(/\bcatch\s*\(\s*([A-Za-z_$][\w$]*)/g)) s.add(m[1]);
+  /* 嵌套函数声明名（2026-11-28 · polish3 拆 11e-postcard：工厂体内的 `function seasonsLayout(){}` 与
+     11-loop 的同名导出包装同名）。仍只在 shadowCoversAll 真罩住全部引用时才豁免 ⇒ 顶层裸用照判缺 import。 */
+  for (const m of src.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g)) s.add(m[1]);
   for (const m of src.matchAll(/\bfunction\s+[A-Za-z_$]*\s*\(([^()]*)\)/g)) add(m[1]);
   for (const m of src.matchAll(/\(([^()]*)\)\s*=>/g)) add(m[1]);
   for (const m of src.matchAll(/(?:^|[\s,(=])([A-Za-z_$][\w$]*)\s*=>/g)) s.add(m[1]);

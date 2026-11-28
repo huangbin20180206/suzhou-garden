@@ -55,6 +55,8 @@ import { preloadPhase, aggregate as preloadAggregate, describe as preloadDescrib
 import { insidePond, POND_RADII, POND_PTS, renderRefraction, refractInfo, getRefractRT } from './05-water.js';
 /* 音景工厂（2026-11-28 拆出）：放在 import 表末尾 —— 它只依赖已在上面求值过的纯叶子，不改求值顺序。 */
 import { createSoundscape } from './11d-sound.js';
+/* 明信片工厂（2026-11-28 拆出）：零 import 的叶子模块，追加在表尾不改求值顺序。 */
+import { createPostcards } from './11e-postcard.js';
 /* ══════════════════════════════════════════════════════════════
    11 · 循环与自适应
    ══════════════════════════════════════════════════════════════ */
@@ -203,12 +205,8 @@ export function toggleSound(){ return Snd.toggle(); }
   el.addEventListener('input', ()=>{ Snd.setVolume(parseInt(el.value, 10) / 100); });
 })();
 
-/* ══ 明信片 ══
-   渲染画布本来就不含 DOM 覆盖层（面板/统计都是 HTML 元素），无需隐藏界面。
-   ⚠️ 画布没有 preserveDrawingBuffer：缓冲在合成后随时可能失底。
-   所以 postcardData **先亲自渲一帧**再取像素 —— 任何时刻调用都保证新鲜，
-   代价只是用户点按钮时多渲一帧（按需开销，可忽略）。 */
-export function queuePostcard(){ takePostcard(); }
+/* ══ 明信片 ══ 实现见 src/11e-postcard.js（渲一帧再取像素、印章、装裱、长曝堆积、四季四联）。 */
+export function queuePostcard(){ PC.takePostcard(); }
 
 /* ── 把这两个回调登记给 12-env（明信片 / 音景按钮与 P / M 快捷键）──
    ⚠️ 必须走 HOOKS 而不是让 12-env 静态 import 本模块：12-env 被 2b-wind 依赖、
@@ -280,286 +278,18 @@ HOOKS.randomScene = ()=>{
   }
   return r;
 };
-/* 朱文印：朱砂底 + 阴刻白字 + 斑驳做旧。
-   印章是明信片"作品感"的关键一笔 —— 没有它，一张截图就只是截图；
-   钤上印才像一幅被收藏过的画。 */
-function drawSeal(g, cx, cy, size, text){
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(-0.04);                                  // 手钤不可能绝对水平
-  const r = size / 2;
-  g.fillStyle = '#B23A2E';
-  g.fillRect(-r, -r, size, size);
-  g.fillStyle = 'rgba(245,242,234,.28)';            // 斑驳：印泥不匀
-  for (let i = 0; i < 90; i++){
-    g.fillRect(-r + Math.random() * size, -r + Math.random() * size, size * 0.05, size * 0.05);
-  }
-  g.strokeStyle = 'rgba(245,242,234,.72)';          // 印面留边
-  g.lineWidth = size * 0.055;
-  g.strokeRect(-r * 0.74, -r * 0.74, size * 0.74, size * 0.74);
-  g.fillStyle = '#f5f2ea';
-  g.font = `600 ${size * 0.42}px "Songti SC","SimSun","Noto Serif SC",serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  const step = size * 0.46;
-  let y = -(text.length - 1) * step / 2;
-  for (const ch of text){ g.fillText(ch, 0, y); y += step; }
-  g.restore();
-}
-/* 画面落到画布后，统一做题跋 / 装裱 / 题款 / 钤印。普通与长曝光两种明信片共用，
-   保证两张画的"作品感"完全一致（长曝只是多了拖尾合成的画面素材）。 */
-function decoratePostcard(c, { grain = false } = {}){
-  const g2 = c.getContext('2d');
-  const px = c.height / 45, pad = px * 1.4;
-  if (grain){
-    /* 暗部胶片颗粒（仅长曝）：长曝把随机噪声平均掉了，画面越静越"塑料"。
-       给低分辨率单色噪声叠 soft-light —— soft-light 在暗部放大的振幅正好落在
-       胶片颗粒该出现的地方（高光若也铺一层就糊了亮部细节）。低分辨率 + 拉伸 =
-       颗粒偏粗，贴近真实胶片上的银盐颗粒而非屏幕噪点。 */
-    const gw = Math.max(64, c.width >> 3), gh = Math.max(64, c.height >> 3);
-    const n = document.createElement('canvas'); n.width = gw; n.height = gh;
-    const ng = n.getContext('2d');
-    const id = ng.createImageData(gw, gh);
-    for (let i = 0; i < id.data.length; i += 4){
-      const v = Math.random() * 255;
-      id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255;
-    }
-    ng.putImageData(id, 0, 0);
-    g2.save();
-    g2.globalCompositeOperation = 'soft-light';
-    g2.globalAlpha = 0.30;
-    g2.drawImage(n, 0, 0, gw, gh, 0, 0, c.width, c.height);
-    g2.restore();
-  }
-  g2.shadowColor = 'rgba(0,0,0,.55)'; g2.shadowBlur = px * 0.6;
-  g2.fillStyle = '#f5f2ea';
-  g2.font = `600 ${px * 1.6}px "Songti SC","SimSun","Noto Serif SC",serif`;
-  g2.fillText('远 香 堂', pad, c.height - pad - px * 1.1);
-  g2.font = `${px * 0.72}px "Songti SC","SimSun",serif`;
-  g2.fillStyle = 'rgba(245,242,234,.92)';
-  g2.fillText(`拙政园 · ${timeLabelNow()}${ENV_SEASON[ENV.season].label} · ${weatherTag()}`, pad, c.height - pad);
-  const d = new Date();
-  g2.textAlign = 'right';
-  g2.fillText(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-               c.width - pad, c.height - pad);
-  g2.textAlign = 'left';
-
-  /* ── 装裱：内缩一圈留白细框，宣纸镶边的观感（画框先画，别盖住字）── */
-  g2.shadowBlur = 0;
-  g2.strokeStyle = 'rgba(245,242,234,.5)';
-  g2.lineWidth = Math.max(1, px * 0.1);
-  g2.strokeRect(pad * 0.85, pad * 0.85, c.width - pad * 1.7, c.height - pad * 1.7);
-
-  /* ── 右侧竖排题款：书画款式，自上而下、自右向左 ── */
-  g2.shadowColor = 'rgba(0,0,0,.55)'; g2.shadowBlur = px * 0.6;
-  g2.textAlign = 'center'; g2.textBaseline = 'middle';
-  const tx = c.width - pad * 2.4;
-  g2.fillStyle = '#f5f2ea';
-  g2.font = `600 ${px * 1.12}px "Songti SC","SimSun","Noto Serif SC",serif`;
-  let ty = pad * 2.6;
-  for (const ch of '拙政园远香堂'){ g2.fillText(ch, tx, ty); ty += px * 1.32; }
-  /* 题款左侧再落一列小字：季节 · 时辰 · 天气 */
-  g2.font = `${px * 0.6}px "Songti SC","SimSun",serif`;
-  g2.fillStyle = 'rgba(245,242,234,.9)';
-  let sy = pad * 2.9;
-  for (const ch of `${ENV_SEASON[ENV.season].label}·${timeLabelNow()}·${weatherTag()}`){
-    g2.fillText(ch, tx - px * 1.6, sy); sy += px * 0.76;
-  }
-  /* 钤印于题款之下（压角章）—— 印章是"作品感"的落点 */
-  g2.shadowBlur = px * 0.4;
-  drawSeal(g2, tx - px * 0.85, ty + px * 0.9, px * 1.7, '云根');
-
-  g2.textAlign = 'left'; g2.textBaseline = 'alphabetic';
-  return g2;
-}
-function postcardData(){
-  composer.render();                    // 亲自渲一帧：没有 preserveDrawingBuffer，缓冲必须现渲现取
-  const src = renderer.domElement;
-  const c = document.createElement('canvas');
-  c.width = src.width; c.height = src.height;
-  c.getContext('2d').drawImage(src, 0, 0);
-  decoratePostcard(c);
-  return c.toDataURL('image/png');
-}
-function takePostcard(){
-  try {
-    const a = document.createElement('a');
-    a.download = `远香堂-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
-    a.href = postcardData();
-    a.click();
-  } catch (e){ console.warn('[明信片] 生成失败：', e); }
-}
-
-/* ══ 长曝光明信片（2026-09-21）══
-   普通明信片是"单帧定格"，长曝光则是把**一段流逝的时间**压进一张画：
-   星点走成圆弧、萤火拖出断点虚线、雨丝拉成银线、水面磨成玻璃。
-   原理是加性帧堆积：每帧先推 windClock（萤火位移、雨水下落、云絮漂移都由它驱动）
-   与星野方位角 uStarRot，再渲一帧，以 `lighter` 用 1/N 权重叠进离屏画布。
-   权重取 1/N 让曝光**中性**（累计≈单帧平均亮度，不爆白），只是把该动的抹成轨迹。
-   ⚠️ 并行前提：堆积循环是同步的，RAF 的 animate 不会插进来 —— 机位在此窗口内冻结，
-   所有运动只来自 windClock 的推进，正是长曝光需要的静止机位 + 流动时间。 */
-const LXP = {
-  frames: 28,       // 采样帧数：太少拖尾断点，太多纯费时（28 帧 ≈ 半秒渲染）
-  dt: 0.10,         // 每帧推进的仿真秒 → 总曝光 ≈ 2.8s
-  starDeg: 10,      // 星野总转角（度）：>6° 才读得出圆弧；再大就失真成"天文台转场"
-};
-/* 长曝期间把 windClock 驱动的材质相位统一刷上去（复刻 animate 里对应那几行）。
-   ⚠️ animate 不会在同步堆积循环里跑 —— 不刷这些 uniform，材质还停在旧 phase，
-   帧间零位移 = 白渲 28 帧。水面 normal 偏移 + 风相位 + 雾相位 + 云相位同源推进。 */
-function lxpSyncWind(adv, rainNow){
-  advanceWindClock(adv);
-  WIND.uTime.value = windClock;
-  WIND.uRain.value = rainNow;
-  if (waterNormalTex){
-    waterNormalTex.offset.x += adv * (0.022 + 0.26 * rainNow);  // 比实时略快 = "曝光期"水面拉丝
-    waterNormalTex.offset.y += adv * (0.015 + 0.21 * rainNow);
-  }
-  MIST.uTime.value = windClock;
-  skyMesh.material.uniforms.uTime.value = windClock;
-  /* 彩虹独立层的呼吸钟（第七轮从天空球搬出后，uTime 也要单独推） */
-  rainbowMesh.material.uniforms.uTime.value = windClock;
-}
-/* 长曝合成本身：返回装裱好的 PNG dataURL。下载与门禁采样共用 ——
-   门禁不点 `<a>`（headless 里点不出来），而是直接读这张返回的画。 */
-export function longExposureData(){
-  const N = LXP.frames, adv = LXP.dt;
-  const rotStep = LXP.starDeg * Math.PI / 180 / N;
-  const skyU = skyMesh.material.uniforms;
-  const rainNow = ENV.cur.rainAmount || 0;
-  const w = renderer.domElement.width, h = renderer.domElement.height;
-  const accum = document.createElement('canvas'); accum.width = w; accum.height = h;
-  const ga = accum.getContext('2d');
-  ga.globalCompositeOperation = 'lighter';
-  const weight = 1 / N;
-  try {
-    /* 长曝是把"一段时间"压进一张画：每一步都推时间再渲一帧 ⇒ 反射也必须**每步**刷新，
-       否则水面反射只更新 1/3 步、长曝出来的倒影会缺轨迹（反射按需更新见 05-water 的注释）。 */
-    if (waterSurface) waterSurface.userData.reflectEveryFrame = true;
-    for (let i = 0; i < N; i++){
-      if (skyU.uStarRot) skyU.uStarRot.value = rotStep * i;   // 星野逐帧转一微角 → 圆弧
-      lxpSyncWind(adv, rainNow);
-      composer.render();
-      ga.globalAlpha = weight;
-      ga.drawImage(renderer.domElement, 0, 0);
-    }
-  } finally {
-    if (waterSurface) waterSurface.userData.reflectEveryFrame = false;
-    /* 星野旋转必须归一：否则日常实时渲染里星星会按 uStarRot 一直转下去 */
-    if (skyU.uStarRot) skyU.uStarRot.value = 0;
-  }
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  c.getContext('2d').drawImage(accum, 0, 0);
-  decoratePostcard(c, { grain: true });   // 仅长曝叠加暗部胶片颗粒（普通明信片不加）
-  return c.toDataURL('image/png');
-}
-export function queueLongExposurePostcard(){
-  try {
-    const a = document.createElement('a');
-    a.download = `远香堂长曝-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
-    a.href = longExposureData();
-    a.click();
-  } catch (e){ console.warn('[长曝] 生成失败：', e); }
-}
-
-/* ══ 四季四联明信片（2026-11-16）════════════════════════════════════════
-   一张画里并四格：同一机位、同一时辰，只换季节。三件事必须做到，否则四联没意义：
-   ① 季节要"立刻落位"——用 12-env 的 settleEnv() 把 2.8s 插值直接推到终点，
-      否则春那张与夏那张之间风、云、水、柳各走了一段，四格不是"同一刻的四季"；
-   ② 相机一帧不动——全程只动季节通道，不碰 camera / controls；
-   ③ 拍完把用户原来的季节还原，并且同样立刻落位（不能让他点一下按钮就被丢进 2.8s 过渡）。
-   版面用"宣纸留白"：外圈纸色、四格之间留缝、每格左下压一个季节字，
-   顶栏题「远 香 堂 · 四 季」，底栏落日期与钤印。 */
-const SEASON_QUAD = ['spring', 'summer', 'autumn', 'winter'];
-/* 上一次合成的版面（每格在整张画里的像素矩形）。只给门禁量四格用：
-   四联要证的事是"四格确实不同"，量之前必须知道每格在哪——不让门去猜版面数字。 */
-let _seasonsLayout = null;
-export function seasonsLayout(){ return _seasonsLayout; }
-
-export function seasonsPostcardData(){
-  const src = renderer.domElement;
-  const sw = src.width, sh = src.height;
-  const pad = Math.round(sh * 0.05);          // 纸边
-  const head = Math.round(sh * 0.10);         // 顶栏（标题）
-  const foot = Math.round(sh * 0.115);        // 底栏（日期 / 钤印）—— 留足印章到纸边的呼吸，否则像被裁
-  const gap = Math.round(sh * 0.022);         // 四格之间的纸缝
-  const c = document.createElement('canvas');
-  c.width = pad * 2 + sw * 2 + gap;
-  c.height = pad + head + sh * 2 + gap + foot + pad;
-  const g = c.getContext('2d');
-  g.fillStyle = '#efe9dc'; g.fillRect(0, 0, c.width, c.height);
-
-  /* 时间/天气先取一次：四格只换季节，其余环境项一律沿用用户当前状态 */
-  const stamp = (() => { const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  })();
-  const meta = `${stamp} · ${timeLabelNow()} · ${weatherTag()}`;
-
-  const keep = ENV.season;
-  try {
-    for (let i = 0; i < 4; i++){
-      setEnv('season', SEASON_QUAD[i]);
-      settleEnv();                            // 立刻落位，不等过渡
-      composer.render();                      // 每格现渲一帧，保证画的是这一季的当下
-      g.drawImage(src, pad + (i % 2) * (sw + gap),
-                  pad + head + Math.floor(i / 2) * (sh + gap), sw, sh);
-    }
-  } finally {
-    if (ENV.season !== keep){ setEnv('season', keep); settleEnv(); composer.render(); }
-  }
-
-  _seasonsLayout = {
-    w: c.width, h: c.height,
-    rects: SEASON_QUAD.map((s, i) => ({ season: s,
-      x: pad + (i % 2) * (sw + gap), y: pad + head + Math.floor(i / 2) * (sh + gap), w: sw, h: sh })),
-  };
-
-  const px = c.height / 45;
-  /* ── 顶栏：标题 + 右侧小字 ── */
-  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-  g.fillStyle = '#2b2b2b';
-  g.font = `600 ${px * 1.75}px "Songti SC","SimSun","Noto Serif SC",serif`;
-  g.fillText('远 香 堂 · 四 季', pad, pad + head * 0.66);
-  g.textAlign = 'right';
-  g.font = `${px * 0.78}px "Songti SC","SimSun",serif`;
-  g.fillStyle = 'rgba(43,43,43,.62)';
-  g.fillText(meta, c.width - pad, pad + head * 0.64);
-  g.textAlign = 'left';
-
-  /* ── 四格：细边框 + 左下季节字（白字压暗影，四季底色都压得住）── */
-  for (let i = 0; i < 4; i++){
-    const x = pad + (i % 2) * (sw + gap);
-    const y = pad + head + Math.floor(i / 2) * (sh + gap);
-    g.save();
-    g.strokeStyle = 'rgba(43,43,43,.24)';
-    g.lineWidth = Math.max(1, px * 0.09);
-    g.strokeRect(x + 0.5, y + 0.5, sw - 1, sh - 1);
-    g.font = `600 ${px * 2.1}px "Songti SC","SimSun","Noto Serif SC",serif`;
-    g.shadowColor = 'rgba(0,0,0,.62)'; g.shadowBlur = px * 0.9;
-    g.fillStyle = '#f7f4ec';
-    g.fillText(ENV_SEASON[SEASON_QUAD[i]].label, x + px * 1.15, y + sh - px * 1.05);
-    g.restore();
-  }
-
-  /* ── 底栏：一句话说明 + 压角章 ── */
-  g.save();
-  g.fillStyle = 'rgba(43,43,43,.7)';
-  g.font = `${px * 0.8}px "Songti SC","SimSun",serif`;
-  g.fillText('春 · 夏 · 秋 · 冬　同一机位连拍，四季并置一纸', pad, c.height - pad * 0.62);
-  g.restore();
-  drawSeal(g, c.width - pad - px * 1.15, c.height - pad * 0.62 - px * 1.15, px * 2.3, '云根');
-
-  return c.toDataURL('image/png');
-}
-
-export function takeSeasonsPostcard(){
-  try {
-    const d = new Date();
-    const a = document.createElement('a');
-    a.download = `远香堂-四季四联-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.png`;
-    a.href = seasonsPostcardData();
-    a.click();
-  } catch (e){ console.warn('[四季四联] 生成失败：', e); }
-}
+/* 明信片三件（普通 / 长曝 / 四季四联）已移入 src/11e-postcard.js（2026-11-28）。在原位置建实例；
+   上面 HOOKS 登记的是本模块的提升函数包装，点击时才解引用 PC ⇒ 不撞 TDZ。
+   windClock / waterSurface 是 export let 活绑定 ⇒ 传取值函数。 */
+const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
+  composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
+  setEnv, settleEnv, timeLabelNow, weatherTag });
+function postcardData(){ return PC.postcardData(); }
+export function longExposureData(){ return PC.longExposureData(); }
+export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }
+export function seasonsLayout(){ return PC.seasonsLayout(); }
+export function seasonsPostcardData(){ return PC.seasonsPostcardData(); }
+export function takeSeasonsPostcard(){ PC.takeSeasonsPostcard(); }
 
 /* ── 帧率自适应（P1-1 附带项 / 审计 P01·P07）──
    原实现只有「开机读一次 GPU 名字」的静态判档，而真机负载随时段/天气/镜头大幅波动
@@ -2205,7 +1935,7 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   /* 长曝光明信片：门禁要能触发并量 uStarRot 是否归零（叠完忘复位=星星天天靠它转） */
                   longExposure: queueLongExposurePostcard, longExposureData,
                   postcardSeasons: takeSeasonsPostcard, postcardSeasonsData: seasonsPostcardData,
-                  lxpConfig: () => ({ ...LXP }), lxpStarRot: () => skyMesh.material.uniforms.uStarRot.value,
+                  lxpConfig: () => PC.lxpConfig(), lxpStarRot: () => skyMesh.material.uniforms.uStarRot.value,
                   /* 音景（2026-09-19）：门禁要能读**分层计划**（纯函数，不依赖真的出声）
                      和**真实节点电平**（判"接上了"）。只给 sndState 一个布尔值守不住
                      "该响的时候没响"这类全静默失效。 */
