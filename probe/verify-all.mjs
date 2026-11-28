@@ -159,6 +159,10 @@ const SUITES = [
   ['单元清单完整性 unit-inventory-unit', 'probe/unit-inventory-unit.mjs'],
   ['合批规划单测 batch-plan-unit', 'probe/batch-plan-unit.mjs'],
   ['写意登记单测 art-license-unit', 'probe/art-license-unit.mjs'],
+  /* 2026-11-28（polish3 拆大循环）：音景 / 明信片搬出 11-loop 后的搬家不变量 —— 工厂零随机消耗、
+     活绑定走取值函数、11-loop 原位建实例与同名导出包装。纯 node，<0.3s。 */
+  ['音景模块搬家 sound-module-unit', 'probe/sound-module-unit.mjs'],
+  ['明信片模块搬家 postcard-module-unit', 'probe/postcard-module-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -707,6 +711,7 @@ const QUICK = new Set([
   'probe/changed-map-unit.mjs',        // 纯 node <0.2s：--changed 的映射自检，日常改动必跑
   'probe/env-cache-unit.mjs', 'probe/walk-input-unit.mjs', 'probe/sw-module-unit.mjs',
   'probe/unit-inventory-unit.mjs', 'probe/batch-plan-unit.mjs', 'probe/art-license-unit.mjs',
+  'probe/sound-module-unit.mjs', 'probe/postcard-module-unit.mjs',   // 纯 node <0.3s（2026-11-28 拆大循环）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
