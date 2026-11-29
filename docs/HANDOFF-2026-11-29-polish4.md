@@ -76,3 +76,73 @@
 - S 弯茎的截面未随切线倾斜、法线未随弯折修正（倾角 ≤18°，判断为不可辨；若人眼觉得侧光下发平，可在着色器里按 aLat 导数补法线）。
 - `outputs/_diag/sstem-glsl-2026-11-29.mjs` 依赖本机 glslangValidator，未做成常驻门（若要常驻，可改造成"有 glslangValidator 才跑、否则 SKIP"的 node 门）。
 - `probe/_attic/` 下 4 个归档脚本仍自建服务器（不进任何门禁，未纳入分类表）。
+
+---
+
+# 追加 · B1–B3（质量体检 / 修复 / 工程化，2026-11-29 下半）
+
+基于本文件上半部分的 `0b36e40`，再加 8 个提交（含本次追加）。本分支相对 origin/master `43dd4f4` 共 **25 个提交**：polish3 8 个 + polish4 17 个。版本 **1.1.0**。
+全程只跑纯 node 门，**浏览器门一道都没跑**。
+
+## 七、提交清单（B1–B3）
+
+| 提交 | 审计编号 | 说明 |
+|---|---|---|
+| `f2c65bb` | B1 | `docs/QUALITY-AUDIT-2026-11-29.md`：23 条（P0 0 / P1 4 / P2 8 / P3 11），附"初步工业级"核对清单。 |
+| `9b2a373` | A-01 | 镜前雨丝按屏幕风倾斜：世界风投到相机右向量。`?rainwind=0` 回旧。新单测 `probe/audit-fix-unit.mjs`。 |
+| `77eb62c` | L-01 | CDN 基址白名单（https，本机另认 localhost；不带凭据、query、hash）。`?cdnraw=1` 回旧。README 同步。 |
+| `b1d1101` | A-02 / L-02 | 冬季「电闪雷鸣」进互斥矩阵。`?wxrule=legacy` 回旧。env-blend 组合下限 29 → 28。 |
+| `040931d` | L-03 / L-05 / E-01 | `__garden.health()` 运行时健康摘要，零网络，`?health=log`。新单测 `probe/health-unit.mjs`。 |
+| `17ded73` | G-01 / E-02 | CI 重写：纯 node 门 + build:prod 必跑，浏览器门可选。 |
+| `88cd090` | G-02 | CHANGELOG.md；版本 1.0.0 → 1.1.0。 |
+| （本提交） | — | 本节交接。 |
+
+verify-all：SUITES 119 → **121**，QUICK 35 → **37**，探针 .mjs 197 个；README 计数已同步（gate-count-sync 绿）。
+
+## 八、新开关
+
+| 开关 | 缺省 | 作用 |
+|---|---|---|
+| `?rainwind=0` | 开 | 镜前雨雪回到"世界风 x 直接当屏幕 x"的旧算法。只认 `0`。 |
+| `?cdnraw=1` | 关 | CDN 基址回到"只 trim、不校验"的旧行为。只认 `1`。 |
+| `?wxrule=legacy` | 关 | 去掉"冬季禁电闪雷鸣"这条新互斥规则。 |
+| `?health=log` | 关 | 每 10 秒 `console.info('[health]', …)` 一行健康摘要。 |
+
+`__garden.health(windowSec = 10)` 在全量调试面与生产只读快照里都有，返回：
+- `boot`：BOOT.marks 各分段（ms），加 `bootDone`。
+- `frames`：`{ window, n, p50, p95, max, total }`，单位 ms。
+- `longTasks`：`{ count, ms }`，需要浏览器支持 longtask 观察。
+- `gl`：`{ lost, restored }`。
+- `errors`：`{ uncaught, rejections, loop }`。
+
+## 九、本机浏览器门（B1–B3 相关，独占跑）
+
+    # 纯 node（本批已全绿，复核用）
+    npx eslint . && npm run unit && npm run check && node probe/import-audit.mjs && node probe/gate-count-sync.mjs && node probe/preload-manifest-sync.mjs && node probe/draw-estimate.mjs --check && node tools/gen-module-manifest.mjs --check && npm run build:prod
+
+    # A-01 雨丝 / A-02 冬雷 / health 接线 / CDN
+    node probe/verify-all.mjs --gates=thunder-guard,weather-coverage,sound-guard,random-guard,smoke,pageerror-guard,runtime-edge-guard,postcard-guard
+    #   thunder-guard 全程夏季，不受 A-02 影响；如有门在冬季切 thunder，会被降级为晴（预期内，改门或加 ?wxrule=legacy）
+    # 手工读数：控制台 __garden.health()；加 ?health=log 看 10 秒一行
+    # CDN：?cdn=https%3A%2F%2F<你的桶>%2F 仍能命中；?cdn=http%3A%2F%2Fexample.com%2F 应警告一行并走本地
+
+## 十、人眼验收（B1–B3）
+
+1. **A-01 雨丝方向**：狂风暴雨或细雨下，原地把视角转一圈，镜前雨丝的倾向应始终与树冠、竹梢倒伏方向一致。顺着风看时雨丝接近竖直。用 `?rainwind=0` 对照，旧版背对风时方向相反。
+2. A-02：打开 `#s=winter&w=thunder` 的分享链接应落在冬季晴天，「狂风暴雨」按钮仍是置灰。这一条看行为，不需要细看画面。
+3. 上半部分第五节（S 弯茎、泳龟 / 鸭、移动端 L1–L10）仍待看。
+
+## 十一、未做（B1–B3）
+
+- 审计里的 Q-01（闪电 / 烟花灯光仲裁器）、Q-02（S 弯茎法线）、L-04（perfFlags 改用 URLSearchParams）、A-03 / A-04（马速、雁速，前者受重播基线约束）、E-03 至 E-05：都已记录，未修。
+- 没有帧时间预算门：health 已能读 p95，但阈值要在真 GPU 上定基线后再加。
+- CI 没有在 GitHub 上实跑过，只用 YAML 解析校验了结构。branch protection 需仓库管理员勾选。
+
+## 十二、距"工业级"还差什么（只能真机 / 真 GPU / 人工完成）
+
+1. **全量浏览器门真跑一遍**（`npm run verify`，121 道，约 90 分钟独占），重点是从未跑过的 `mobile-lifecycle-guard`、`context-restore-guard`；并重录 layout-fingerprint 基线（S 弯茎）。
+2. **真机矩阵**：iOS Safari、低端 Android，按 MOBILE-DEVICE-CHECKLIST 跑；记录 ≥10 分钟的 `__garden.health()` p50 / p95 与发热。
+3. **性能基线与预算门**：在 2–3 档真 GPU 上用 `probe/perf-ab.mjs` 加 health 定 p95 预算，再把它做成门。
+4. **人眼验收**：S 弯茎、雨丝方向、泳龟 / 鸭降频连续性。
+5. **CI 上线**：推到 GitHub 看 node-gates 绿；打 `browser-gates` 标签试跑一次软渲染 quick 集，必要时放宽阈值；开 branch protection。
+6. **发布流水线**：打 tag → build:prod → 部署 Pages 的自动化（目前手工）。
