@@ -267,6 +267,9 @@ const SUITES = [
      （38 / 22 / 无 min-height / 6px 9px）。另在 320px 量 #stats 的文字渲染宽 vs 可用宽。
      自带三条负例自检（逻辑喂 30px / 页内注入 30px / #stats 注入超长文本）。 */
   ['触控命中区 touch-target', 'probe/touch-target-guard.mjs'],
+  /* 2026-11-29（polish4）移动端生命周期：iPhone 13 / Pixel 7 模拟下摇杆中途 cancel、切后台、旋转、地址栏、
+     双指、捕获丢失后不残留位移/转向、仍能走能转头、无横向溢出（逃生口 ?lifecycle=0）。 */
+  ['移动端生命周期 mobile-lifecycle', 'probe/mobile-lifecycle-guard.mjs'],
   /* 梅花（2026-10-07 建，~30~110s）：远处看得见花（默认机位"藏花"必须改变画面的像素、且偏花色）
      + 近处看得出是梅花（单朵 ≥40px）+ 夏季无花 + **缺陷态负例自检**（alphaTest .42 必须报红）。
      老黄："从这个角度看两株梅花，根本看不出颜色，甚至连有花都看不出来" ⇒ 这条门禁守的是
@@ -771,6 +774,8 @@ const GATE_TIMEOUT = new Map([
   /* 2026-11-16：walk-real-guard 靠"按住 W 轮询"推进，软渲染下走完池岸→桥→栏杆要 2~3 分钟；
      热机器再乘 1.7× 就贴 600s 默认预算 ⇒ 与 mist/turtle 同档放宽（测量预算，不是判据）。 */
   ['probe/walk-real-guard.mjs', 900000],
+  /* 2026-11-29：mobile-lifecycle 两台设备各 6 组用例、每组"按住轮询直到走动"（软渲染下单次可达数十秒）⇒ 同档放宽 */
+  ['probe/mobile-lifecycle-guard.mjs', 900000],
 ]);
 const timeoutFor = (rel) => GATE_TIMEOUT.get(rel) || 600000;
 const GATES_ARG = (process.argv.find(a => a.startsWith('--gates=')) || '').slice(8);

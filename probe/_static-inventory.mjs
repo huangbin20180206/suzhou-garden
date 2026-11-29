@@ -16,7 +16,7 @@ export const STATIC_CLASSES = {
   DEV: ['serve.mjs'],
   INFRA: ['_harness.mjs', 'static-migrate-unit.mjs'],
   NATIVE: [
-    'context-restore-guard.mjs', 'perf-ab.mjs', 'postcard-season-guard.mjs', 'runtime-edge-guard.mjs',
+    'context-restore-guard.mjs', 'mobile-lifecycle-guard.mjs', 'perf-ab.mjs', 'postcard-season-guard.mjs', 'runtime-edge-guard.mjs',
     'stable-regression-guard.mjs', 'static-server-unit.mjs', 'walk-guard.mjs', 'walk-real-guard.mjs',
   ],
   MIGRATED: [
