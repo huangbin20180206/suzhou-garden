@@ -3,7 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView } from './11c-ux.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -70,6 +70,32 @@ import { invalidateWaterAfterContext } from './05-water.js';
    切后台自动挂起计时，回前台不会出现"一帧跳 40 秒"的 dt（原来靠钳制值硬兜）。 */
 const timer = new THREE.Timer();
 timer.connect(document);
+
+/* ══ 运行时健康摘要（2026-11-29 · polish4 B3）══
+   `__garden.health()`（生产只读快照里也有）：启动分段（复用 BOOT.marks）、近 10 秒帧时间 p50/p95、
+   长任务数、GL 上下文丢失/恢复次数、未捕获错误 / Promise 拒绝 / 循环内错误计数。
+   **零网络**：只在本地读；`?health=log` 时每 10 秒 console.info 一行。纯逻辑在 00c-ux createHealth。
+   监听全是只计数的被动旁路：不 preventDefault、不吞错（原错误照样进控制台与既有兜底）。 */
+const HEALTH = createHealth({ now: () => performance.now() });
+const HEALTH_MODE = (() => { try { return parseHealthParam(location.search); } catch { return ''; } })();
+try {
+  addEventListener('error', () => HEALTH.error('uncaught'));
+  addEventListener('unhandledrejection', () => HEALTH.error('rejection'));
+  const PO = globalThis.PerformanceObserver;      // eslint 全局表没有它；经 globalThis 取，老浏览器为 undefined
+  if (PO && (PO.supportedEntryTypes || []).includes('longtask')){
+    new PO((list) => { for (const e of list.getEntries()) HEALTH.longTask(e.duration); })
+      .observe({ type: 'longtask', buffered: true });
+  }
+} catch { /* 老浏览器：缺哪项就少哪项计数，不影响开园 */ }
+function healthSnapshot(windowSec = 10){
+  const snap = HEALTH.snapshot(windowSec, { errors: { loop: _loopErrCount } });
+  snap.boot = Object.fromEntries(BOOT.marks);
+  snap.boot.bootDone = !!bootDone;
+  return snap;
+}
+if (HEALTH_MODE === 'log'){
+  setInterval(() => { try { console.info('[health]', JSON.stringify(healthSnapshot())); } catch { /* 只读 */ } }, 10000);
+}
 const statsEl = document.getElementById('stats');
 let acc = 0, frames = 0, fps = 0, sndAcc = 0, viewYaw = 0;
 const _v1 = new THREE.Vector3();
@@ -144,6 +170,10 @@ function _collectTextures(){
   return out;
 }
 let _ctxLost = false;
+try {
+  renderer.domElement.addEventListener('webglcontextlost', () => HEALTH.ctxLost(), false);       // B3 健康计数（只计数）
+  renderer.domElement.addEventListener('webglcontextrestored', () => HEALTH.ctxRestored(), false);
+} catch { /* 同下 */ }
 try {
   if (CTX_ON){
     CTX.register('pmrem', { onRestored: () => restoreEnvAfterContext().builds });
@@ -803,6 +833,7 @@ function frameWork(){
   const t = timer.getElapsed();
   frameT = t;
   if (pageHidden) return;                // 后台：不推进仿真、不渲染（发热主因）
+  HEALTH.frame(rawDt * 1000);            // B3：可见帧的真实帧间隔（环形缓冲，零分配）
   /* 上下文丢失期间：状态照推（仿真/风/人物都不该冻住），但**不碰 GL**。
      见文件顶部 webglcontextlost 那段 —— 少了这一条，丢失后每帧仍是几百笔静默失败的
      GL 调用，控制台刷屏且恢复后状态错乱。 */
@@ -1913,6 +1944,7 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   /* 循环内错误账本（2026-10-30）：单帧兜错后 pageerror 不再是可靠信号，
                      门禁断言"零报错"改看这里：`__garden.loopErrors().count === 0`。 */
                   loopErrors: () => ({ count: _loopErrCount, recent: _loopErrs.slice(-3) }),
+                  health: healthSnapshot,   // B3（2026-11-29）运行时健康摘要，零网络
                   /* 上下文恢复协调者状态（2026-11-28 · context-restore-guard 读）：on=false 即 ?ctxrestore=0 旧接线 */
                   ctxRestoreState: () => ({ on: CTX_ON, ...CTX.state() }),
                   /* 反射按需更新（2026-09-24）：把"水面是否活跃"暴露给门禁 ——
@@ -2155,6 +2187,7 @@ if (GARDEN_DEBUG){
     bootDone: () => bootDone,
     bootDonePromise,
     loopErrors: () => ({ count: _loopErrCount, recent: _loopErrs.slice(-3) }),
+    health: healthSnapshot,   // B3（2026-11-29）只读：启动分段 / 帧时间分位 / 长任务 / GL 丢失 / 错误计数
   });
   /* 让控制台里的探索者知道去哪找：不是错误，是一行提示 */
   console.info('[园林] 已开园。调试接口在生产模式下收起；本机打开或加 ?debug=1 可用。');

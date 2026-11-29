@@ -376,3 +376,58 @@ export function sanitizeCdnBase(raw, { rawMode = false } = {}){
   if (u.protocol === 'http:') return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ? s : '';
   return '';
 }
+
+/* ══ 9. 运行时健康摘要（2026-11-29 · polish4 B3 · QUALITY-AUDIT L-03 / L-05 / E-01）══════════
+   `window.__garden.health()`：启动分段、近 N 秒帧时间 p50/p95、长任务数、GL 上下文丢失/恢复次数、
+   未捕获错误计数。**只在本地读，不发任何网络请求**；`?health=log` 时每 10 秒打一行到控制台。
+   帧内只做一次环形缓冲写（预分配 Float32Array，零分配）；分位数在读的时候才排序。
+   纯逻辑、零依赖 —— node 单测直接驱动（probe/health-unit.mjs）。 */
+export function parseHealthParam(search){
+  const m = /[?&]health=([^&#]*)/.exec(String(search || ''));
+  return m ? m[1] : '';
+}
+export function percentile(sorted, q){
+  const n = sorted.length;
+  if (!n) return null;
+  const i = Math.min(n - 1, Math.max(0, Math.ceil(q * n) - 1));   // 最近秩法：p50 of [1..4] = 2
+  return sorted[i];
+}
+export function createHealth({ now = () => 0, capacity = 1200 } = {}){
+  const ring = new Float32Array(capacity);
+  let head = 0, count = 0;
+  const marks = {};
+  const st = { longTasks: 0, longTaskMs: 0, ctxLost: 0, ctxRestored: 0, uncaught: 0, rejections: 0, frames: 0 };
+  return {
+    mark(name, t = now()){ if (!(name in marks)) marks[name] = +(+t).toFixed(1); return marks[name]; },
+    frame(ms){
+      if (!(ms >= 0) || !Number.isFinite(ms)) return;
+      ring[head] = ms; head = (head + 1) % capacity; if (count < capacity) count++;
+      st.frames++;
+    },
+    longTask(durMs = 0){ st.longTasks++; st.longTaskMs += +durMs || 0; },
+    ctxLost(){ st.ctxLost++; },
+    ctxRestored(){ st.ctxRestored++; },
+    error(kind = 'uncaught'){ if (kind === 'rejection') st.rejections++; else st.uncaught++; },
+    /** windowSec：只取最近这么多秒的帧（按帧时间倒序累加）；extra：宿主附加字段（如 loopErrors）。 */
+    snapshot(windowSec = 10, extra = {}){
+      const take = [];
+      let acc = 0;
+      for (let k = 0; k < count; k++){
+        const v = ring[(head - 1 - k + capacity) % capacity];
+        if (acc + v > windowSec * 1000 && take.length) break;
+        acc += v; take.push(v);
+      }
+      take.sort((a, b) => a - b);
+      const r1 = (v) => v === null ? null : Math.round(v * 10) / 10;
+      return {
+        boot: { ...marks },
+        frames: { window: windowSec, n: take.length, p50: r1(percentile(take, 0.5)), p95: r1(percentile(take, 0.95)),
+                  max: r1(take.length ? take[take.length - 1] : null), total: st.frames },
+        longTasks: { count: st.longTasks, ms: Math.round(st.longTaskMs) },
+        gl: { lost: st.ctxLost, restored: st.ctxRestored },
+        errors: { uncaught: st.uncaught, rejections: st.rejections, ...(extra.errors || {}) },
+        ...(extra.more || {}),
+      };
+    },
+  };
+}
