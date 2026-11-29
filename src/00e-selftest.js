@@ -61,8 +61,8 @@ export function p95Drift(segments){
 }
 
 /** 设备类别（perf-budget 按它分桶）：ios / android-low / android / desktop-gpu / desktop-soft。 */
-export function classifyDevice({ ua = '', renderer = '', memoryGB = null, cores = null, maxTouch = 0 } = {}){
-  const u = String(ua), g = String(renderer).toLowerCase();
+export function classifyDevice({ ua = '', renderer: gpuStr = '', memoryGB = null, cores = null, maxTouch = 0 } = {}){
+  const u = String(ua), g = String(gpuStr).toLowerCase();
   if (/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && maxTouch > 1)) return 'ios';
   if (/Android/.test(u)){
     const low = (memoryGB != null && memoryGB <= 4) || (cores != null && cores <= 4) ||
@@ -138,10 +138,10 @@ const CSS = `
 
 function deviceMeta(g){
   const nav = navigator, r = g.renderer;
-  let renderer = '', vendor = '';
+  let gpuName = '', vendor = '';
   try {
     const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-    renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    gpuName = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     vendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
   } catch { /* 读不到就留空 */ }
   let tier = '?';
@@ -149,7 +149,7 @@ function deviceMeta(g){
   return {
     ua: nav.userAgent, platform: nav.platform || '', lang: nav.language || '',
     cores: nav.hardwareConcurrency || null, memoryGB: nav.deviceMemory || null, maxTouch: nav.maxTouchPoints || 0,
-    renderer, vendor, dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
+    renderer: gpuName, vendor, dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
     width: window.innerWidth, height: window.innerHeight,
     canvas: r && r.domElement ? `${r.domElement.width}×${r.domElement.height}` : '',
     tier, url: location.pathname + location.search,
