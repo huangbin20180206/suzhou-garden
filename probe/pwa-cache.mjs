@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // 先模拟只预缓存 main 的旧 worker；升级时才切回磁盘上的完整模块安装实现。
@@ -77,13 +77,14 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width: 480, height: 640 });
 
+  /* HARK_TIMEOUT_SCALE：只放大等待上限（SwiftShader 开园 160~380s），判据不动 */
   const waitBoot = (tag) => page.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 90000 },
+    null, { timeout: scaleMs(90000) },
   ).catch((e) => { throw new Error(`${tag}启动未在 90s 内到达 .done —— `
     + `最常见原因是 src/*.js 没有进 SW 缓存（见本文件"在线预热"注释）：${e.message}`); });
 
-  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { timeout: 60000 });
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { timeout: scaleMs(60000) });
   await waitBoot('在线预热');
   assert.deepEqual(errors.slice(), [], 'Online warmup boot must have no page errors');
   errors.length = 0;      // 之后只统计**断网重载**那一次的错误
@@ -158,7 +159,7 @@ try {
   console.log('PASS: ten offline resources available ' + JSON.stringify(offline));
 
   /* ── 断网重载：这一次才是本门真正要证的那件事 ── */
-  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { timeout: 60000 });
+  await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { timeout: scaleMs(60000) });
   await waitBoot('断网重载');
   // 2026-10-30：LotusPlant 已退役（拆成三态荷花）⇒ 换 lotusState_lotusBloom
   const MODELS = ['KoiFish', 'Turtle', 'BananaPlant', 'lotusState_lotusBloom', 'Macaw'];
@@ -166,7 +167,7 @@ try {
     const names = new Set();
     window.__garden.scene.traverse(o => { for (const n of names5) if (o.name.includes(n)) names.add(n); });
     return names.size === names5.length;
-  }, MODELS, { timeout: 60000 });
+  }, MODELS, { timeout: scaleMs(60000) });
   assert.deepEqual(errors, [], 'Offline boot must have no page errors');
   await page.screenshot({ path: path.join(root, 'outputs/pwa-offline-verified-v1.png') });
   await fs.writeFile(path.join(root, 'outputs/pwa-verification.json'), JSON.stringify({ sourceCommit: '5d16e10', cacheIsolation: result, offline, offlineBoot: true, allFiveModels: true, models: MODELS, pageErrors: errors }, null, 2));

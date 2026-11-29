@@ -20,7 +20,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -51,7 +51,7 @@ const isGL = t => /GL_INVALID_OPERATION|Mismatch between texture format and samp
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));   // HARK_TIMEOUT_SCALE：只放大等待上限（SwiftShader 开园 160~380s），判据不动
 
   const glErrs = [], warns = [], errs = [], pageErrors = [];
   page.on('pageerror', e => pageErrors.push(String(e && e.message || e)));
@@ -63,9 +63,9 @@ const isGL = t => /GL_INVALID_OPERATION|Mismatch between texture format and samp
   });
 
   console.log(`\n[gl-warning-guard] http://127.0.0.1:${port}/index.html`);
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
   const bootGL = glErrs.length;
   await sleep(2000);
   const steadyGL = glErrs.length - bootGL;

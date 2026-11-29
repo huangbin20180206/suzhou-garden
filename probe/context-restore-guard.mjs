@@ -13,16 +13,30 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = makeStaticServer(ROOT);
-const CYCLES = 3;
+/* GARDEN_CR_CYCLES / GARDEN_CR_PART（2026-11-29 · polish5）：沙箱单作业 ≤20 分钟，而软渲染下一次恢复要重编全部着色器
+   （实测单次 >4 分钟），整门（3 次 + 逃生口一遍）放不进去 ⇒ 允许拆成 PART=main / legacy 两个作业、main 跑 2 次。
+   缺省（真 GPU、CI）仍是 3 次 + 两部分全跑。 */
+const CYCLES = Math.max(2, +process.env.GARDEN_CR_CYCLES || 3);
+const PART = process.env.GARDEN_CR_PART || 'all';
 const GRID_X = 8, GRID_Y = 6;
 const LUMA_TOL = 18;          // 单格平均亮度（0~255）允许的漂移：风摆/水波/鱼会动，黑屏是 100+ 的落差
 const MEAN_TOL = 6;           // 全图平均亮度允许的漂移
 const RES_TOL = 2;            // 资源计数相对基线的容差（恢复后懒重传，通常 ≤ 基线）
 
+/* SwiftShader 特有（2026-11-29 · polish5 沙箱首跑校准）：软渲染下 tier=high 开园 >720s（卡在"即将开园"的
+   暖机编译，2 核 ARM 实测），tier=low 约 257s；静置帧单帧 1~3s。所以**只在软渲染下**改用 tier=low、
+   静置 30 帧 —— 这是测量条件，不是判据：亮度 / 资源 / 协调者断言一条没动，真 GPU 仍按 tier=high、90 帧跑。
+   GARDEN_CR_TIER / GARDEN_CR_SETTLE 可显式覆盖。 */
+const SOFT = process.env.GARDEN_SOFT === '1' || /^(swiftshader|soft)$/i.test(process.env.GARDEN_GL || '');
+const TIER = process.env.GARDEN_CR_TIER || (SOFT ? 'low' : 'high');
+const SETTLE = +process.env.GARDEN_CR_SETTLE || (SOFT ? 30 : 90);
+/* tier=low 的画质预设 reflection:0（src/02-scene.js QUALITY_PRESETS.low）：水面反射器不渲染，RT 读回恒为 0 ——
+   那是预设如此，不是恢复失败（沙箱首跑 reflect=0 即此）。只有反射开着的档位才要求反射 RT 非空。 */
+const REFLECT_ON = TIER !== 'low';
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`  ${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`); };
 
@@ -74,23 +88,23 @@ function samplePage([gx, gy]){
 }
 
 async function boot(page, port, extra){
-  await page.goto(`http://127.0.0.1:${port}/index.html?intro=0&tier=high${extra}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${port}/index.html?intro=0&tier=${TIER}${extra}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'));
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
   /* 固定条件：午 / 晴 / 夏，主机位；过渡缩短并等收敛，再静置 90 帧让反射/阴影/AA 落定 */
-  await page.evaluate(async () => {
+  await page.evaluate(async (settle) => {
     const g = window.__garden, raf = () => new Promise(r => requestAnimationFrame(r));
     g.ENV.dur = 0.25;
     g.setEnv('season', 'summer'); g.setEnv('time', 'noon'); g.setEnv('weather', 'clear');
     let k = 0; while (g.ENV.t < 1 && k++ < 600) await raf();
     if (g.gotoViewpoint) g.gotoViewpoint('hero', 0.05);
-    for (let i = 0; i < 90; i++) await raf();
+    for (let i = 0; i < settle; i++) await raf();
     /* 保留扩展对象：丢失之后再 getExtension 拿不到 */
     window.__loseExt = g.renderer.getContext().getExtension('WEBGL_lose_context');
     window.__ctxEv = { lost: 0, restored: 0 };
     g.renderer.domElement.addEventListener('webglcontextlost', () => window.__ctxEv.lost++);
     g.renderer.domElement.addEventListener('webglcontextrestored', () => window.__ctxEv.restored++);
-  });
+  }, SETTLE);
 }
 
 async function cycle(page, n){
@@ -99,17 +113,18 @@ async function cycle(page, n){
   await page.evaluate(() => new Promise(r => setTimeout(r, 300)));   // 丢失窗口里循环应照转不报错
   await page.evaluate(() => window.__loseExt.restoreContext());
   await page.waitForFunction(k => window.__ctxEv.restored === k, n);
-  await page.evaluate(async () => { for (let i = 0; i < 90; i++) await new Promise(r => requestAnimationFrame(r)); });
+  await page.evaluate(async (settle) => { for (let i = 0; i < settle; i++) await new Promise(r => requestAnimationFrame(r)); }, SETTLE);
 }
 
 (async () => {
   const port = await listenEphemeral(server);
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
-  const timeout = Math.max(120000, +process.env.GARDEN_BOOT_MS || 0);
+  const timeout = scaleMs(Math.max(120000, +process.env.GARDEN_BOOT_MS || 0));   // HARK_TIMEOUT_SCALE：SwiftShader 开园 160~380s
 
   /* ── 默认：协调者接管 ── */
-  console.log('\n── 默认（协调者接管）──');
+  if (PART !== 'legacy')
+  console.log(`\n── 默认（协调者接管）· tier=${TIER} 静置 ${SETTLE} 帧${SOFT ? '（软渲染）' : ''} ──`);
   {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     page.setDefaultTimeout(timeout);
@@ -117,7 +132,7 @@ async function cycle(page, n){
     page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await boot(page, port, '');
     const base = await page.evaluate(samplePage, [GRID_X, GRID_Y]);
-    check('基线：画面与各通道有效', base.mean > 20 && base.env.mean > 1 && (base.reflect == null || base.reflect > 1),
+    check('基线：画面与各通道有效', base.mean > 20 && base.env.mean > 1 && (!REFLECT_ON || base.reflect == null || base.reflect > 1),
           JSON.stringify({ mean: base.mean, env: base.env.mean, reflect: base.reflect, refract: base.refract }));
     check('基线：协调者已接管、五类所有者齐', base.ctx && base.ctx.on === true && base.ctx.owners.join() === 'pmrem,shadow,water,post,canvas',
           JSON.stringify(base.ctx && base.ctx.owners));
@@ -131,7 +146,7 @@ async function cycle(page, n){
             worst <= LUMA_TOL && Math.abs(s.mean - base.mean) <= MEAN_TOL, `worst=${worst.toFixed(1)} mean=${s.mean}/${base.mean}`);
       check(`恢复 ${n}：没有全黑格`, Math.min(...s.cells) > 3, 'min=' + Math.min(...s.cells));
       check(`恢复 ${n}：PMREM 换新纹理且有效像素`, s.env.uuid !== prevEnv && s.env.mean > base.env.mean * 0.5, JSON.stringify(s.env));
-      check(`恢复 ${n}：反射 / 折射 RT 读回非空`, (s.reflect == null || s.reflect > 1) && (s.refract == null || s.refract > 1),
+      check(`恢复 ${n}：反射 / 折射 RT 读回非空`, (!REFLECT_ON || s.reflect == null || s.reflect > 1) && (s.refract == null || s.refract > 1),
             JSON.stringify({ reflect: s.reflect, refract: s.refract }));
       check(`恢复 ${n}：阴影重渲标记已被消费`, s.shadowPending === false);
       check(`恢复 ${n}：协调者计数与零错误`, s.ctx.restored === n && s.ctx.lost === n && s.ctx.errors.length === 0 && !s.ctx.paused
@@ -141,7 +156,7 @@ async function cycle(page, n){
       mems.push(s.mem); prevEnv = s.env.uuid;
     }
     const grow = (k) => mems[mems.length - 1][k] - mems[0][k];
-    check('资源计数：第 1→3 次恢复间不增长（geometries / textures / programs）',
+    check(`资源计数：第 1→${CYCLES} 次恢复间不增长（geometries / textures / programs）`,
           grow('geometries') <= 0 && grow('textures') <= 0 && grow('programs') <= 0, JSON.stringify(mems));
     check('资源计数：不超过丢失前基线 + 容差',
           mems.every(m => m.geometries <= base.mem.geometries + RES_TOL && m.textures <= base.mem.textures + RES_TOL && m.programs <= base.mem.programs + RES_TOL),
@@ -151,6 +166,7 @@ async function cycle(page, n){
   }
 
   /* ── 逃生口：?ctxrestore=0 回旧接线 ── */
+  if (PART !== 'main'){
   console.log('\n── ?ctxrestore=0（旧接线）──');
   {
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
@@ -166,6 +182,7 @@ async function cycle(page, n){
           `mean=${s.mean}/${base.mean}`);
     check('逃生口：零循环错误 / pageerror', s.loop.count === 0 && errs.length === 0, errs.slice(0, 2).join(' | '));
     await page.close();
+  }
   }
 
   await browser.close(); server.close();

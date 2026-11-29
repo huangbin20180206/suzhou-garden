@@ -9,7 +9,7 @@ import os from 'node:os';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -149,7 +149,7 @@ const STATS_BUDGET = 12000;
 /* 启动等待（2026-10-31）：真 GPU 下首帧 <45s；沙箱 SwiftShader 2 核首帧要 ~125s、
    bootDone ~380s ⇒ 45s 必然假红（门禁超时，不是产品慢到不可用）。
    默认值不变，慢机用 GARDEN_BOOT_MS 放大；只改等多久，判据一字不动。 */
-const BOOT_WAIT_MS = Math.max(45000, +process.env.GARDEN_BOOT_MS || 0);
+const BOOT_WAIT_MS = scaleMs(Math.max(45000, +process.env.GARDEN_BOOT_MS || 0));   // HARK_TIMEOUT_SCALE：只放大等待上限（SwiftShader 开园 160~380s），判据不动
 async function waitStats(page, test, ms = STATS_BUDGET){
   const read = () => page.evaluate(() => (document.getElementById('stats') || {}).textContent || '');
   const t0 = Date.now();
@@ -193,7 +193,7 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
      联动开启，同一份代码读数差一倍（实测 2026-10-19：Intel 轮 400/1.93M 绿；
      RTX 轮 796~804/4.32M 红三连）。判据数字不动，钉档保证跨机跨次可比。
      高档口径的渲染量防线由已钉 ?tier=high 的门（lamp-guard 等）守。 */
-  const response = await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil: 'load', timeout: 60000 });
+  const response = await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil: 'load', timeout: scaleMs(60000) });
   console.log('[source] HTTP=' + response.status() + ' matchesDisk=' + (await response.body()).equals(fs.readFileSync(path.join(ROOT, 'index.html'))));
   const booted = await page.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),

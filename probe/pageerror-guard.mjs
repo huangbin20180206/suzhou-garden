@@ -27,7 +27,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 import { decodePNG, meanAbsDiff, meanLuma } from './_png.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,10 +69,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   console.log(`\n[pageerror-guard] http://127.0.0.1:${port}/index.html`);
 
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(30000) });
   await page.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });   // HARK_TIMEOUT_SCALE：只放大等待上限（SwiftShader 开园 160~380s），判据不动
   await sleep(1200);
 
   check('启动完成且零 pageerror', errsSince(0) === 0,
@@ -80,7 +80,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* 过渡由仿真时间推进，轮询 ENV.t>=1（与 smoke 同一范式） */
   const settled = () => page.waitForFunction(() => window.__garden.ENV.t >= 1,
-    null, { timeout: 40000, polling: 200 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(40000), polling: 200 }).then(() => true).catch(() => false);
   const shot = async (name) => {
     const buf = await page.screenshot();
     if (name) fs.writeFileSync(path.join(OUT, name + '.png'), buf);

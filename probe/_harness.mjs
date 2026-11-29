@@ -60,6 +60,14 @@ export const CHROMIUM_ARGS = (() => {
 //   GARDEN_GL=swiftshader node probe/xxx.mjs   # 在有 GPU 的机器上复现云端慢速基线
 //   GARDEN_GL=vulkan     node probe/xxx.mjs   # 指定 ANGLE 后端
 
+/* ── 测量预算缩放（2026-11-29 · polish5）──────────────────────────────────
+   SwiftShader（沙箱 / CI ubuntu 无 GPU）冷启动开园实测 160~380s，而各门写死的等待多为 60~120s
+   ⇒ 还没开始判就超时（context-restore-guard 首跑即"waitForFunction 120000ms exceeded"）。
+   `HARK_TIMEOUT_SCALE=6`（或 GARDEN_TIMEOUT_SCALE）把**等待上限**乘上去；缺省 1 ⇒ 真 GPU 行为逐位不变。
+   ⚠️ 只缩放"最多等多久"，**不缩放判据**（帧时间、亮度、计数阈值一律不动）。 */
+export const TIMEOUT_SCALE = Math.max(1, +process.env.HARK_TIMEOUT_SCALE || +process.env.GARDEN_TIMEOUT_SCALE || 1);
+export const scaleMs = (ms) => Math.round(ms * TIMEOUT_SCALE);
+
 /* ⚠️ 一律 headless:true。别用 headless:false —— 那会在使用者桌面弹出一个真窗口。 */
 export function launchChromium(chromium, extra = {}){
   return chromium.launch({ headless: true, args: CHROMIUM_ARGS, ...extra });
