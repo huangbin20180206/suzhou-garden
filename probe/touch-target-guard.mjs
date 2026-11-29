@@ -27,13 +27,12 @@
 //   · 桌面 900×600 非触控 ⇒ 基规则 ⇒ 断言**基值未被回归**（38 / 22 / 无 min-height / 6px 9px）
 // 两侧合起来才是"窄屏规则只在窄屏生效、桌面没被回归"的实证。
 // 另在 320×640 量 #stats 的文字渲染宽 vs 可用宽。
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* 老黄 2026-10-07 定的触控下限，与 smoke 的「命中区 ≥44px」同口径。 */
@@ -52,14 +51,8 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
                '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json',
                '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png',
                '.mp3': 'audio/mpeg', '.json': 'application/json' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact' });
 
 const results = [];
 const check = (name, ok, detail) => {

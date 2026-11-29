@@ -75,7 +75,9 @@ export function launchChromium(chromium, extra = {}){
       断网、`serve.mjs` 是给人用的开发服务器要允许 HTTP 缓存）。存量照旧跑，
       本函数是给新代码与日后统一用的入口。
    2026-11-28 起分批迁移：分类表见 probe/_static-inventory.mjs（PWA / 故障注入 / 开发服务器不迁），
-      第一批 8 个"普通静态"探针已迁，等价证明见 probe/static-migrate-unit.mjs。 */
+      第一批 8 个"普通静态"探针已迁，等价证明见 probe/static-migrate-unit.mjs。
+   2026-11-29（polish4）余下 118 个普通静态全部迁完（PLAIN 清空）；此后新探针一律直接用本函数，
+      自建 http.createServer 只允许 PWA / FAULT / DEV 三类（static-migrate-unit ①b 会对不上表报红）。 */
 export function makeStaticServer(root, mime, opts = {}){
   /* 2026-11-28（polish3 · 存量探针迁移第一批）加第三参 opts，默认值 = 旧行为逐位不变：
        mimeMode     'merge'（默认：调用方表覆盖在内置表之上）| 'exact'（只用调用方表 ——

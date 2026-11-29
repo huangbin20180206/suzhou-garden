@@ -4,7 +4,7 @@
 //   · FAULT     ：故障注入（按路径延迟 / 改状态码 / 改写源码 / 记录请求）⇒ 不迁（各自语义就是门禁本体）
 //   · DEV       ：serve.mjs 是给人用的开发服务器（七天强缓存 / no-cache / HOST 配置）⇒ 不迁
 //   · MIGRATED  ：已迁到 _harness.makeStaticServer 的"普通静态"探针（本批 8 个）
-//   · PLAIN     ：仍自建、形状为"普通静态"的待迁探针（2026-11-29 polish4 起显式列出，逐批移入 MIGRATED）
+//   · PLAIN     ：仍自建、形状为"普通静态"的待迁探针（2026-11-29 polish4 起显式列出，逐批移入 MIGRATED；2026-11-29 第四批后已清空，新探针不得再进本类）
 //   · NATIVE    ：生来就走 makeStaticServer 的探针（不是迁移来的，单列以便"与磁盘一一对应"）
 //   · INFRA     ：harness 本体与等价单测（单测里有旧写法的逐字复刻）
 //   · probe/_attic/ 下的归档脚本不在本表范围（不进任何门禁）。
@@ -42,8 +42,7 @@ export const STATIC_CLASSES = {
     'lion-guard.mjs', 'macaw-guard.mjs', 'macaw-wing-guard.mjs', 'meteor-guard.mjs', 'mist-guard.mjs',
     'mobile-panel-guard.mjs', 'nearview-clarity-guard.mjs', 'night-sky-guard.mjs', 'pageerror-guard.mjs',
     'panel-icons-guard.mjs',
-  ],
-  PLAIN: [
+    // polish4（2026-11-29）第四批：门与工具探针 pea–z 段 43 个
     'peach-form-guard.mjs', 'peach-guard.mjs', 'perch-dragonfly.mjs', 'plum-guard.mjs', 'postcard-guard.mjs',
     'postrain-guard.mjs', 'props-guard.mjs', 'random-guard.mjs', 'reel-guard.mjs', 'reflect-adaptive.mjs',
     'refract-coverage.mjs', 'refract-guard.mjs', 'ripple-bounds.mjs', 'scene-survey.mjs', 'season-demo-guard.mjs',
@@ -54,4 +53,5 @@ export const STATIC_CLASSES = {
     'viewpoint-visibility.mjs', 'visit-carriage-guard.mjs', 'visual-check.mjs', 'volumetric-fog-guard.mjs',
     'weather-coverage.mjs', 'willow-audit.mjs', 'wind-audit.mjs', 'wisteria-color.mjs', 'zfight-scan.mjs',
   ],
+  PLAIN: [],
 };
