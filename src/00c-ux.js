@@ -353,3 +353,26 @@ export function lensWindScreen(wx, wz, rx, rz, on = true, out = { x: 0, y: 0 }){
   out.y = wx * uz - wz * ux;                 // 前向（水平）= (uz, −ux)：three 相机看 −Z、右为 +X
   return out;
 }
+
+/* ══ 8. CDN 基址白名单（2026-11-29 · QUALITY-AUDIT L-01）═══════════════════════
+   13-preload 的 `?cdn=` / localStorage `suzhou-cdn-base` 原样 trim 后就拼进全部 GLB / 音频请求 ⇒
+   一条分享链接即可把访客的资产请求导到任意第三方（IP 外泄、模型被替换），
+   `javascript:` / `data:` / 协议相对 `//host` / 带凭据 `https://u:p@host` 也照收。
+   现在只认：绝对 https:；本机调试另认 http://localhost、http://127.0.0.1、http://[::1]；
+   不带凭据、不带 query / hash。不合法 ⇒ 返回 ''（= 纯本地，与没配 CDN 逐字节相同）。
+   合法输入**原样返回 trim 后的字符串**（不做 URL 规范化）⇒ assetUrl 拼出的请求与旧版逐字节相同。
+   `?cdnraw=1` 回旧行为（只 trim）。只认 1。 */
+export function parseCdnRawParam(search){
+  return /[?&]cdnraw=1(?:&|#|$)/.test(String(search || ''));
+}
+export function sanitizeCdnBase(raw, { rawMode = false } = {}){
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s || rawMode) return s;
+  if (!/^https?:\/\//i.test(s)) return '';
+  let u;
+  try { u = new URL(s); } catch { return ''; }
+  if (u.username || u.password || u.search || u.hash || s.includes('#') || s.includes('?')) return '';
+  if (u.protocol === 'https:') return u.hostname ? s : '';
+  if (u.protocol === 'http:') return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ? s : '';
+  return '';
+}

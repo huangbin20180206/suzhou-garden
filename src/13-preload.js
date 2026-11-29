@@ -28,6 +28,7 @@
    叶片不来就留下一根 **3.6 m 高的光杆芭蕉**，比没有芭蕉更难看（第一段实测挖出的雷）。 */
 
 import { HOOKS } from './00-config.js';
+import { sanitizeCdnBase, parseCdnRawParam } from './00c-ux.js';
 
 /* ══ CDN 双轨（2026-10-02）：可选基址 + 失败自动回退本地 ═══════════════════
    用户拍板："从来没要求过离线使用……代价再大也要完成"CDN 分发，且既定做法是
@@ -64,6 +65,13 @@ export const CDN_STATE = { on: false, hit: 0, fallback: 0, fail: 0 };
       if (typeof s === 'string' && s.trim() !== '') b = s.trim();
     }
   } catch (e) { /* file:// / 隐私模式 / 纯 Node 探针读不到 ⇒ 走 ③：纯本地 */ }
+  /* L-01（2026-11-29）：只认 https（本机调试另认 http://localhost）、无凭据 / query / hash；
+     不合法 ⇒ 纯本地。?cdnraw=1 回旧行为（只 trim）。 */
+  let rawMode = false;
+  try { rawMode = parseCdnRawParam(location.search); } catch (e) { /* 无 location */ }
+  const ok = sanitizeCdnBase(b, { rawMode });
+  if (b && !ok) console.warn('[CDN] 基址不合法，已忽略并走本地：', b.slice(0, 120));
+  b = ok;
   ASSET_CDN.base = b;
   CDN_STATE.on = b !== '';
 })();

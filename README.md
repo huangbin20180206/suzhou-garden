@@ -82,6 +82,8 @@ node tools/gen-module-manifest.mjs --check
   例 `?cdn=https%3A%2F%2Fcdn.example.com%2Fsg%2F`；
 - **localStorage**（该浏览器持续生效）：`localStorage.setItem('suzhou-cdn-base', 'https://cdn.example.com/sg/')` 后刷新。
 
+基址白名单（2026-11-29 · QUALITY-AUDIT L-01）：只认绝对 `https://`（本机调试另认 `http://localhost` / `127.0.0.1` / `[::1]`），不得带凭据、query、hash；不合法时控制台警告一行并走本地。`?cdnraw=1` 回到旧的"只 trim"行为。
+
 行为要点：
 
 - 基址会归一尾斜杠后拼在相对路径前（`assets/koi.glb` → `https://cdn.example.com/sg/assets/koi.glb`），
