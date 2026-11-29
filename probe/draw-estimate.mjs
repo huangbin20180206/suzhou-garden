@@ -109,7 +109,14 @@ const saved = est.before - est.main, savedShadow = est.beforeShadow - est.shadow
 const LOTUS_N = 12;
 const instRows = rows.filter(r => r.color === '#3e7a34' && r.geom === 'CylinderGeometry');
 const instRecorded = instRows.length > 0;
-const instSaved = instRecorded ? instRows.reduce((a, r) => a + r.count - 1, 0) : (LOTUS_N * 2 - 2);
+const instSavedCyl = instRecorded ? instRows.reduce((a, r) => a + r.count - 1, 0) : (LOTUS_N * 2 - 2);
+/* 2026-11-29（polish4）· 莲蓬 S 弯茎：5 处莲蓬各一根 TubeGeometry（5 个 noMerge Mesh）→ 1 个 InstancedMesh
+   （单位 S 曲线几何 + 顶点着色器横向弯折，06m flushSStems）。指纹里是 MAT.lotusStem 色 #3e7a34、
+   BufferGeometry、5 实例的一行；基线未实录时按源码常量 5→1 预计省 4（主 / 阴影各 4，cast=true）。 */
+const S_STEM_N = 5;
+const sStemRow = rows.find(r => r.color === '#3e7a34' && r.geom === 'BufferGeometry');
+const sStemSaved = sStemRow ? sStemRow.count - 1 : S_STEM_N - 1;
+const instSaved = instSavedCyl + sStemSaved;
 
 /* 指纹口径：合批前快照里莲蓬籽窝是 5 行 ×9；合批后是 1 行 ×45。 */
 const POD_SPOTS = 5, POD_SEEDS = 9;     // 08-assemble 莲蓬 5 处；06m makeLotusPod N_SEED = 9
@@ -125,6 +132,7 @@ const out = {
   baked: plan.bakes.map(i => descs[i].matKey + '×' + descs[i].count),
   newBuckets: est.newBuckets, blocked: plan.blocked,
   instancing: { recorded: instRecorded, rows: instRows.map(r => r.count), mainSaved: instSaved, shadowSaved: instSaved,
+                sStem: { recorded: !!sStemRow, count: sStemRow ? sStemRow.count : null, saved: sStemSaved },
                 note: instRecorded ? '指纹实录' : '基线未实录：荷花杆/萼按源码 24→2 预计，莲蓬伴生梗待浏览器更新基线后计入' },
 };
 if (process.argv.includes('--json')){ console.log(JSON.stringify(out, null, 2)); }
@@ -139,14 +147,15 @@ else {
     console.log(`  运行时 InstancedMesh draw（主 pass）：${est.before}；投影的 ${est.beforeShadow}`);
     console.log(`  再规划可拼组：${plan.groups.length}（应为 0）；莲蓬籽窝/莲子 ${POD_SPOTS}×${POD_SEEDS} 行：${podRow('#3a4a20') ? '在' : '缺'}/${podRow('#c6ca86') ? '在' : '缺'}`);
   }
-  console.log(`  程序化实例化：主/阴影各省 ${instSaved}（${out.instancing.note}${instRecorded ? '：行 ' + out.instancing.rows.join('+') : ''}）`);
+  console.log(`  程序化实例化：主/阴影各省 ${instSaved}（${out.instancing.note}${instRecorded ? '：行 ' + out.instancing.rows.join('+') : ''}；S 弯茎 ${sStemRow ? '实录 ' + sStemRow.count + ' 实例' : '预计 ' + S_STEM_N + '→1'} 省 ${sStemSaved}）`);
   console.log(`  不动      ：${JSON.stringify(plan.blocked)}`);
   console.log('  ⚠️ 估算：普通网格 mergedStatic 不在指纹里；真值以浏览器 __garden.drawStats() 为准。');
 }
 /* --check：
    合批前快照 —— 原锁："估算后 ≤ 估算前 且 节省 ≥ 40"。
    合批后快照 —— ① 规划器再跑一遍已无可拼组（有 ⇒ 运行时合批漏了同几何族）；② 莲蓬籽窝/莲子各是一行 45 实例
-   （5 处 ×9 拼成功的直接证据）；③ 估算后 ≤ 估算前；④ 实例化台账节省 ≥ 22（荷花杆/萼 24→2 的下限）。 */
+   （5 处 ×9 拼成功的直接证据）；③ 估算后 ≤ 估算前；④ 实例化台账节省 ≥ 26（荷花杆/萼 24→2 的下限 22 +
+   2026-11-29 S 弯茎 5→1 的 4）；⑤ 指纹若已实录 S 弯茎行，必须正好 5 实例。 */
 if (process.argv.includes('--check')){
   const fails = [];
   if (est.main > est.before) fails.push('估算后反而变多');
@@ -155,7 +164,8 @@ if (process.argv.includes('--check')){
   } else {
     if (plan.groups.length) fails.push(`合批后快照仍有 ${plan.groups.length} 组可拼：${out.groups.map(g => g.family + '×' + g.n).join('、')}`);
     if (!podRow('#3a4a20') || !podRow('#c6ca86')) fails.push(`莲蓬籽窝/莲子未拼成 ${POD_SPOTS * POD_SEEDS} 实例一行`);
-    if (instSaved < LOTUS_N * 2 - 2) fails.push(`实例化节省 ${instSaved} < ${LOTUS_N * 2 - 2}`);
+    if (instSaved < LOTUS_N * 2 - 2 + S_STEM_N - 1) fails.push(`实例化节省 ${instSaved} < ${LOTUS_N * 2 - 2 + S_STEM_N - 1}（荷花杆/萼 24→2 + S 弯茎 5→1）`);
+    if (sStemRow && sStemRow.count !== S_STEM_N) fails.push(`S 弯茎实例行应为 ${S_STEM_N} 实例，实录 ${sStemRow.count}`);
   }
   console.log(fails.length ? '[draw-estimate] FAIL：' + fails.join('；') : '[draw-estimate] PASS');
   process.exit(fails.length ? 1 : 0);

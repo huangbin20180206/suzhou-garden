@@ -355,3 +355,76 @@ test('podStemXform：花梗高 fh+0.01 不倾、蕾梗高 fh+0.08 且 rz=fx·0.0
   // 单位高几何 × sy 的顶端 = 旧几何顶端（y 中心 + 半高）
   assert.ok(Math.abs((b.y + b.sy / 2) - (0.5 + 0.08)) < 1e-12);
 });
+
+/* 2026-11-29（polish4）· 莲蓬 S 弯茎实例化：单位几何 + 实例矩阵 + 着色器横向弯折，与旧逐根 TubeGeometry 视觉接近 */
+import { S_STEM, sStemCtrl, sStemUnitProfile, sStemUnitArrays, sStemInstance, injectSStemBend, S_STEM_ATTRS } from '../src/09b-batch.js';
+import { THREE as T3 } from '../vendor.js';
+const sStemRef = () => {
+  const c = new T3.CatmullRomCurve3(sStemCtrl(S_STEM.refH, S_STEM.refOff, 0).map(p => new T3.Vector3(...p)));
+  return sStemUnitProfile((t) => c.getPointAt(t).toArray());
+};
+test('S 弯茎：旧曲线控制点与 2026-11-08 版逐字一致（?instancing=0 旧路径不变）', () => {
+  assert.deepEqual(sStemCtrl(0.9, 0.1, -0.05), [[0, -0.10, 0], [0.1 * 0.4, 0.9 * 0.36, -0.05 * 0.4], [0.1 * 0.9, 0.9 * 0.72, -0.05 * 0.9], [0.1, 0.9, -0.05]]);
+});
+test('S 弯茎：单位剖面两端（根 lat=0,y=0；顶 lat=1,y=1），纵向单调', () => {
+  const p = sStemRef();
+  assert.equal(p.length, S_STEM.segs + 1);
+  assert.ok(Math.abs(p[0].lat) < 1e-9 && Math.abs(p[0].y) < 1e-9);
+  assert.ok(Math.abs(p.at(-1).lat - 1) < 1e-9 && Math.abs(p.at(-1).y - 1) < 1e-9);
+  for (let i = 1; i < p.length; i++) assert.ok(p[i].y > p[i - 1].y);
+});
+test('S 弯茎：实例化中心线与旧曲线最大偏差 < 6mm（h∈[0.7,1.05]、bend∈±0.2、lean∈±0.16，固定种子 200 组）', () => {
+  const prof = sStemRef(), rnd = mulberry32(20261129);
+  let worst = 0;
+  for (let k = 0; k < 200; k++){
+    const h = 0.7 + 0.35 * rnd(), b = -0.2 + 0.4 * rnd(), l = -0.16 + 0.32 * rnd();
+    const old = new T3.CatmullRomCurve3(sStemCtrl(h, b, l).map(p => new T3.Vector3(...p))).getSpacedPoints(400);
+    const t = sStemInstance(0, 0, 0, h, b, l);
+    for (const q of prof){
+      const v = new T3.Vector3(t.ox * q.lat, t.ty + t.sy * q.y, t.oz * q.lat);
+      let d = Infinity; for (const o of old) d = Math.min(d, v.distanceTo(o));
+      worst = Math.max(worst, d);
+    }
+  }
+  assert.ok(worst < 0.006, '最大偏差 ' + worst.toFixed(4) + 'm');
+});
+test('S 弯茎：顶端落在莲房头 (bend, h, lean)，根在水面下 0.1', () => {
+  const t = sStemInstance(3, -2, -0.4, 0.9, 0.12, -0.07);
+  assert.ok(Math.abs(t.ty - (-0.5)) < 1e-12);
+  assert.ok(Math.abs(t.ty + t.sy * 1 - (-0.4 + 0.9)) < 1e-12, '顶端高度 = 水面 + h');
+  assert.deepEqual([t.tx + t.ox, t.tz + t.oz], [3 + 0.12, -2 - 0.07]);
+});
+test('S 弯茎：单位几何与旧 TubeGeometry 同拓扑（9×7 顶点、8×6×2 三角），法线水平单位长', () => {
+  const a = sStemUnitArrays(sStemRef());
+  assert.equal(a.position.length / 3, 9 * 7);
+  assert.equal(a.index.length / 3, 8 * 6 * 2);
+  const old = new T3.TubeGeometry(new T3.CatmullRomCurve3(sStemCtrl(0.85, 0.1, 0.1).map(p => new T3.Vector3(...p))), 8, 0.016, 6, false);
+  assert.equal(old.attributes.position.count, a.position.length / 3);
+  assert.equal(old.index.count, a.index.length);
+  for (let k = 0; k < a.normal.length; k += 3){
+    assert.equal(a.normal[k + 1], 0);
+    assert.ok(Math.abs(Math.hypot(a.normal[k], a.normal[k + 2]) - 1) < 1e-6);
+    assert.ok(Math.abs(Math.hypot(a.position[k], a.position[k + 2]) - S_STEM.r) < 1e-6, '截面半径 = 旧管半径');
+  }
+});
+test('injectSStemBend：声明属性、弯折插在 begin_vertex 之后且只在实例化下生效、幂等；默认属性值为 0', () => {
+  const vs = 'void main(){\n#include <begin_vertex>\nfoo();\n}';
+  const out = injectSStemBend(vs);
+  assert.match(out, /^attribute float aLat;\nattribute vec2 aStemOff;\n/);
+  assert.ok(out.indexOf('#include <begin_vertex>') < out.indexOf('transformed.xz += aStemOff * aLat;'));
+  assert.ok(out.indexOf('transformed.xz') < out.indexOf('foo();'), '在后续注入（风摆）之前');
+  assert.match(out, /#ifdef USE_INSTANCING\n {2}transformed\.xz \+= aStemOff \* aLat;\n#endif/);
+  assert.equal(injectSStemBend(out), out);
+  assert.deepEqual(S_STEM_ATTRS, { aLat: [0], aStemOff: [0, 0] });
+});
+test('S 弯茎接线（静态）：缓存键加 |sstem、阴影用注入过的 customDepthMaterial、名字/noMerge/折射层、?instancing=0 回 TubeGeometry', async () => {
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
+  assert.match(s, /customProgramCacheKey = \(\) => \(prevKey \? prevKey\.call\(mat\) : ''\) \+ '\|sstem'/);
+  assert.match(s, /im\.customDepthMaterial = sStemDepthMat\(\)/);
+  assert.match(s, /im\.name = 'podStem'; im\.castShadow = im\.receiveShadow = true; im\.userData\.noMerge = true;/);
+  assert.match(s, /markUnderwater\(im\);/);
+  assert.match(s, /if \(POD_INST\) POD_S_Q\.push\(\{ x, z, h, bend, lean \}\);/);
+  assert.match(s, /if \(!POD_INST\)\{\n {2}const stemCurve = new THREE\.CatmullRomCurve3\(sStemCtrl\(h, bend, lean\)/);
+  assert.match(s, /new THREE\.TubeGeometry\(stemCurve, 8, 0\.016, 6, false\)/);
+});

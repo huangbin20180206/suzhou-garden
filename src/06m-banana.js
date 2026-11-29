@@ -13,7 +13,7 @@ import { loadAssetOnce } from './06e-assets.js';
 import { onAssetFailed } from './13-preload.js';
 import { markUnderwater } from './05-water.js';
 import { perfFlagsHere } from './00a-quality.js';
-import { podStemXform } from './09b-batch.js';
+import { podStemXform, S_STEM, S_STEM_ATTRS, sStemCtrl, sStemUnitProfile, sStemUnitArrays, sStemInstance, injectSStemBend } from './09b-batch.js';
 export function makeBananaFruit(x, y, z){
   const g = new THREE.Group();
   g.position.set(x, y, z);
@@ -317,7 +317,79 @@ export function flushLotusPodStems(){
     out.push(im);
   }
   POD_STEM_Q.length = 0;
+  const sStem = flushSStems();
+  if (sStem) out.push(sStem);
   return out;
+}
+
+/* ── S 弯茎实例化（2026-11-29 · polish4，说明见 09b-batch S_STEM）──────────────
+   5 根 TubeGeometry（5 draw）→ 1 个 InstancedMesh（1 draw，阴影同省）。名字 podStem / noMerge / 材质
+   MAT.lotusStem（季节通道 lotusPodShow 按材质认）/ 投影 / 折射层照旧。横向弯折在顶点着色器里做：
+   MAT.lotusStem 的 onBeforeCompile 在风摆注入之后再接一段 injectSStemBend，program 缓存键改为
+   'wind|v2|sstem'（风材质共用 'wind|v2'，不改键就会与别的风材质共用一份 program —— 要么弯折丢失，
+   要么别的植被拿到这两个属性）。阴影用同样注入的 customDepthMaterial（默认深度材质不会弯）。
+   GTAO 法线/深度 pass 用覆盖材质 ⇒ AO 里仍是直杆（杆径 1.6cm，AO 半分辨率下不可辨）。
+   ?instancing=0：不排队、不注入，逐根 TubeGeometry 与旧版逐字一致。 */
+const POD_S_Q = [];
+let _sStemGeo = null, _sStemDepth = null;
+function sStemUnitGeo(){
+  if (_sStemGeo) return _sStemGeo;
+  const ref = new THREE.CatmullRomCurve3(sStemCtrl(S_STEM.refH, S_STEM.refOff, 0).map(p => new THREE.Vector3(...p)));
+  const prof = sStemUnitProfile((t) => ref.getPointAt(t).toArray());
+  const a = sStemUnitArrays(prof);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(a.normal, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(a.uv, 2));
+  g.setAttribute('aLat', new THREE.BufferAttribute(a.aLat, 1));
+  g.setIndex(a.index);
+  /* 包围球要包住横向弯折（着色器里才加上的偏移，几何本身是直的）：横偏上限 0.2/0.16 ⇒ 放宽 0.3 */
+  g.computeBoundingSphere(); g.boundingSphere.radius += 0.3;
+  return (_sStemGeo = g);
+}
+function installSStemBend(mat){
+  if (mat.userData.sStemBend) return;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function(shader, glr){
+    if (prev) prev.call(this, shader, glr);
+    shader.vertexShader = injectSStemBend(shader.vertexShader);
+  };
+  const prevKey = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|sstem';
+  mat.defaultAttributeValues = { ...(mat.defaultAttributeValues || {}), ...S_STEM_ATTRS };
+  mat.userData.sStemBend = true;
+  mat.needsUpdate = true;
+}
+function sStemDepthMat(){
+  if (_sStemDepth) return _sStemDepth;
+  const m = new THREE.MeshDepthMaterial();
+  m.onBeforeCompile = (shader) => { shader.vertexShader = injectSStemBend(shader.vertexShader); };
+  m.customProgramCacheKey = () => 'sstem-depth';
+  return (_sStemDepth = m);
+}
+function flushSStems(){
+  if (!POD_S_Q.length) return null;
+  installSStemBend(MAT.lotusStem);
+  const n = POD_S_Q.length;
+  const im = new THREE.InstancedMesh(sStemUnitGeo(), MAT.lotusStem, n);
+  im.name = 'podStem'; im.castShadow = im.receiveShadow = true; im.userData.noMerge = true;
+  im.customDepthMaterial = sStemDepthMat();
+  const off = new Float32Array(n * 2);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  POD_S_Q.forEach((e, i) => {
+    const t = sStemInstance(e.x, e.z, CFG.water, e.h, e.bend, e.lean);
+    im.setMatrixAt(i, m4.compose(v.set(t.tx, t.ty, t.tz), q, sc.set(1, t.sy, 1)));
+    off[i * 2] = t.ox; off[i * 2 + 1] = t.oz;
+  });
+  /* 实例属性挂在 InstancedMesh 自己的几何副本上：单位几何共享顶点数据，aStemOff 各归各 */
+  im.geometry = im.geometry.clone();
+  im.geometry.setAttribute('aStemOff', new THREE.InstancedBufferAttribute(off, 2));
+  im.geometry.boundingSphere = _sStemGeo.boundingSphere.clone();
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  markUnderwater(im);
+  POD_S_Q.length = 0;
+  return im;
 }
 
 export function makeLotusPod(x, z, h = 0.85){
@@ -326,17 +398,15 @@ export function makeLotusPod(x, z, h = 0.85){
 
   // S 弯茎：自水里带自然倾侧（第二验收轮：偏移量 ×1.7 —— 20cm 才能在岸边读出弯）
   const bend = rr(-0.20, 0.20), lean = rr(-0.16, 0.16);
-  const stemCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -0.10, 0),
-    new THREE.Vector3(bend * 0.4, h * 0.36, lean * 0.4),
-    new THREE.Vector3(bend * 0.9, h * 0.72, lean * 0.9),
-    new THREE.Vector3(bend, h, lean),
-  ]);
+  /* 2026-11-29（polish4）：缺省走 S 弯茎实例化（见 flushSStems），这里只登记参数；?instancing=0 照旧逐根建管 */
+  if (POD_INST) POD_S_Q.push({ x, z, h, bend, lean });
   /* ⚠️ 2026-11-08：莲蓬的杆/伴生荷花的杆花蕾全部改用 MAT.lotusStem（细节见 01-materials
      的 lotusStem 注释）。原来它们用 MAT.lily —— 那是**叶盘**材质、由 lilyShow 管，
      而莲蓬头走 lotusPodShow、伴生花瓣走 lotusShow，三个通道各自独立 ⇒ 春/秋会出现
      "只有杆、没有头"的光杆（春季 lily=0.56 / lotus=0 / pod=0 正是这种组合）。
      ⚠️ podPad（浮叶）**保持 MAT.lily 不动** —— 叶盘本来就该跟 lilyShow 走。 */
+  if (!POD_INST){
+  const stemCurve = new THREE.CatmullRomCurve3(sStemCtrl(h, bend, lean).map(p => new THREE.Vector3(...p)));
   const podStemM = mesh(new THREE.TubeGeometry(stemCurve, 8, 0.016, 6, false), MAT.lotusStem, { name:'podStem' });
   podStemM.userData.noMerge = true;      // 同 06j 的 lotusStem：身份带季节语义，不许被材质桶焊掉
   g.add(podStemM);
@@ -344,6 +414,7 @@ export function makeLotusPod(x, z, h = 0.85){
      否则从水面望下去这根杆会像浮在水上（refract-coverage 抓到 5 处「无理由缺席」）。
      同文件 456 行造水草时已有同样一笔，此处是漏打。 */
   markUnderwater(podStemM);
+  }
 
   // 莲房头（第十一轮：**强倾**——旧版只倾 7°，岸边看到的永远是椭球侧面、
   // 籽孔面朝天不可读，用户蓝框判"光秃秃小圆球看不出来是莲蓬"。

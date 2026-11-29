@@ -133,3 +133,63 @@ export function podStemXform(kind, fx, fz, fh){
   const h = kind === 'bud' ? fh + 0.08 : fh + 0.01;
   return { x: fx, y: h / 2, z: fz, rz: kind === 'bud' ? fx * 0.06 : 0, sy: h };
 }
+
+/* ── 莲蓬 S 弯茎实例化（2026-11-29 · polish4）────────────────────────────────
+   旧版：makeLotusPod 每根茎 new TubeGeometry(CatmullRom(4 点), 8, 0.016, 6) —— 曲线随 bend/lean/h 各异
+   （非仿射同形），5 处 = 5 个 noMerge Mesh = 5 draw（阴影 pass 再 5）。
+   新版：一份**单位 S 曲线**几何（参考茎 h=0.875、横偏 0.15 的同一条 CatmullRom 按弧长取 8 段，
+   纵向归一到 [0,1]、横向归一成剖面系数 aLat∈[0,1]），每根茎一个实例：
+     · instanceMatrix = 平移 (x, 水面−0.1, z) · 纵向缩放 h+0.1（纵向形状与高度是仿射关系）
+     · 实例属性 aStemOff = (bend, lean)；顶点着色器 transformed.xz += aStemOff · aLat（横向弯折）
+   截面保持水平圆（旧版垂直于切线），最大倾角约 18° ⇒ 截面法向宽度差 ≤5%；中心线与旧曲线的最大偏差
+   约 4mm（h∈[0.7,1.05]、bend∈±0.2、lean∈±0.16 随机 200 组实测，见 unit-pure）。
+   ?instancing=0 回旧路径（逐根 TubeGeometry，材质着色器不注入）。 */
+export const S_STEM = Object.freeze({ refH: 0.875, refOff: 0.15, segs: 8, radial: 6, r: 0.016, root: -0.10 });
+/* 旧版曲线的 4 个控制点（局部坐标，组原点在 (x, 水面, z)）—— 单一真值，旧路径与单测共用 */
+export function sStemCtrl(h, bend, lean){
+  return [[0, S_STEM.root, 0], [bend * 0.4, h * 0.36, lean * 0.4], [bend * 0.9, h * 0.72, lean * 0.9], [bend, h, lean]];
+}
+/* 单位剖面：pointAt(t∈[0,1]) 是参考曲线按弧长取点（调用方用 THREE.CatmullRomCurve3.getPointAt 供给）。
+   返回 segs+1 个 { lat, y }：lat = x / refOff，y = (y − root) / (refH − root)。 */
+export function sStemUnitProfile(pointAt, segs = S_STEM.segs){
+  const out = [];
+  for (let i = 0; i <= segs; i++){
+    const p = pointAt(i / segs);
+    out.push({ lat: p[0] / S_STEM.refOff, y: (p[1] - S_STEM.root) / (S_STEM.refH - S_STEM.root) });
+  }
+  return out;
+}
+/* 单位几何的顶点数组（与 TubeGeometry 同拓扑：(segs+1)×(radial+1) 顶点，segs×radial×2 三角形）。
+   截面是水平圆，法线水平向外；aLat 逐环。 */
+export function sStemUnitArrays(profile, radial = S_STEM.radial, r = S_STEM.r){
+  const rings = profile.length, cols = radial + 1;
+  const position = new Float32Array(rings * cols * 3), normal = new Float32Array(rings * cols * 3);
+  const uv = new Float32Array(rings * cols * 2), aLat = new Float32Array(rings * cols);
+  const index = [];
+  for (let i = 0; i < rings; i++){
+    for (let j = 0; j < cols; j++){
+      const a = j / radial * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = i * cols + j;
+      position.set([c * r, profile[i].y, s * r], k * 3);
+      normal.set([c, 0, s], k * 3);
+      uv.set([j / radial, i / (rings - 1)], k * 2);
+      aLat[k] = profile[i].lat;
+    }
+  }
+  for (let i = 0; i < rings - 1; i++) for (let j = 0; j < radial; j++){
+    const a = i * cols + j, b = (i + 1) * cols + j, c = (i + 1) * cols + j + 1, d = i * cols + j + 1;
+    index.push(a, b, d, b, c, d);
+  }
+  return { position, normal, uv, aLat, index };
+}
+/* 每根茎的实例参数：平移（世界）、纵向缩放、横向偏移 */
+export function sStemInstance(x, z, water, h, bend, lean){
+  return { tx: x, ty: water + S_STEM.root, tz: z, sy: h - S_STEM.root, ox: bend, oz: lean };
+}
+/* 顶点着色器注入：声明两个属性，在 begin_vertex 之后（风摆之前）做横向弯折。只在 USE_INSTANCING 下生效；
+   同材质的其它网格没有这两个属性 ⇒ 由 material.defaultAttributeValues 给 0（别依赖 GL 通用属性的残值）。 */
+export const S_STEM_ATTRS = Object.freeze({ aLat: [0], aStemOff: [0, 0] });
+export function injectSStemBend(vs){
+  if (vs.includes('aStemOff')) return vs;
+  return 'attribute float aLat;\nattribute vec2 aStemOff;\n' + vs.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed.xz += aStemOff * aLat;\n#endif');
+}
