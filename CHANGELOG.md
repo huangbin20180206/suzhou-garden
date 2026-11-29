@@ -3,6 +3,30 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 默认画面或行为有变的条目都附逃生口（URL 开关）。详细的"为什么"写在代码注释和对应的 `docs/HANDOFF-*.md` 里。
 
+## [1.2.0] - 2026-11-29
+
+基线：origin/master `43dd4f4`（1.0.0）。本版在 1.1.0（polish3 + polish4）之上合入 polish5，详见 `docs/HANDOFF-2026-11-29-polish5.md`。
+主题：能自动化的全部自动化——推送即跑 CI、打 tag 即发布、手机打开一个链接即自测。
+
+### 新增
+- 真机 / 真 GPU 一键自测页 `?selftest=1`（`&min=3` 缩短）：固定 夏 · 午 · 晴巡游 6 个机位约 10 分钟，
+  采集设备 / GPU / DPR / 画质档、每分钟 p50 / p95、后段对前段的 p95 漂移（发热降频代理）、长任务、`__garden.health()`、
+  GL 丢失、错误、内存；结束给中文结论与「复制报告」/「下载报告」。不加参数时不加载、零开销；零网络。
+- `probe/perf-budget.mjs`：按 desktop-gpu / ios / android-low 由自测报告生成 / 检查 p95 预算；
+  基线 `probe/_baseline/perf-budget.json` 先占位（`pending-device-data`，只提示不判红）。
+- 发布流水线 `.github/workflows/release.yml`：推 `v*` tag（或手动）⇒ node 门 → build:prod → 部署 GitHub Pages → 发 Release（附 dist zip，说明取本文件）。
+- 发版脚本 `tools/release.mjs`：校验 CHANGELOG 有段、package / lock 版本一致、工作区干净、tag 未占用，再打 tag。
+- `docs/RELEASE.md`（Pages / 分支保护一次性设置 + gh 一键命令）、`给本机AI的指令.md`。
+
+### 变更
+- CI：推送到任意分支即跑全部纯 node 门 + build:prod + 全部 **logic** 浏览器门（ubuntu + SwiftShader，6 分片并行）；
+  **pixel** 类门（依赖 GPU 像素或本机基线）只在手动触发 / PR 打 `browser-gates` 标签时跑。
+  每道门在 `probe/_gate-tags.mjs` 打 logic / pixel 标签（单测保证不漏）；红门输出 `::error` 注解，汇总表写进运行页摘要。
+- verify-all：新增 `--tag=` / `--kind=` / `--shard=i/n`；`HARK_TIMEOUT_SCALE` 同比放大测量预算（缺省不变）。
+- 探针 harness：新增 `scaleMs` / `TIMEOUT_SCALE`（`HARK_TIMEOUT_SCALE`），只放大"最多等多久"，不动判据。
+- `context-restore-guard`：软渲染下改用 tier=low、静置 30 帧（SwiftShader 下 tier=high 开园 >12 分钟）；真 GPU 不变。
+- sw.js 应用壳 v50 → v51（新增模块 `src/00e-selftest.js`）。
+
 ## [1.1.0] - 2026-11-29
 
 基线：origin/master `43dd4f4`（1.0.0）。本版合入 polish3、polish4 两批，详见 `docs/HANDOFF-2026-11-28-polish3.md`、`docs/HANDOFF-2026-11-29-polish4.md`、`docs/QUALITY-AUDIT-2026-11-29.md`。
