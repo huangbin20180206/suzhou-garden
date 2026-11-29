@@ -16,7 +16,7 @@
   基线 `probe/_baseline/perf-budget.json` 先占位（`pending-device-data`，只提示不判红）。
 - 发布流水线 `.github/workflows/release.yml`：推 `v*` tag（或手动）⇒ node 门 → build:prod → 部署 GitHub Pages → 发 Release（附 dist zip，说明取本文件）。
 - 发版脚本 `tools/release.mjs`：校验 CHANGELOG 有段、package / lock 版本一致、工作区干净、tag 未占用，再打 tag。
-- `docs/RELEASE.md`（Pages / 分支保护一次性设置 + gh 一键命令）、`给本机AI的指令.md`。
+- `docs/RELEASE.md`（Pages / 分支保护一次性设置 + gh 一键命令）、`docs/给本机AI的指令.md`。
 
 ### 变更
 - CI：推送到任意分支即跑全部纯 node 门 + build:prod + 全部 **logic** 浏览器门（ubuntu + SwiftShader，6 分片并行）；
