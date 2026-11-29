@@ -147,6 +147,15 @@ export function animLodEvery(enabled = true, inView = true, dist = 0, far = ANIM
 export function animLodDue(every, frame, phase = 0){
   return every <= 1 || ((frame + phase) % every) === 0;
 }
+/* 攒 dt（2026-11-29 · polish4 泳龟/鸭）：不轮到的帧把 dt 攒进 state._lodAcc 并返回 0；轮到的帧返回
+   "本帧 dt + 攒下的"并清零 —— 轮到时一次推进，总推进量与每帧更新逐帧之和相等（无漂移）。
+   force=true（如泳龟这一帧该留尾迹涟漪）⇒ 视同轮到，耦合行为的时刻与位置不被降频推迟。 */
+export function animLodAccum(state, dt, due, force = false){
+  if (!due && !force){ state._lodAcc = (state._lodAcc || 0) + dt; return 0; }
+  const step = dt + (state._lodAcc || 0);
+  state._lodAcc = 0;
+  return step;
+}
 /* 环境过渡（时段/季节/天气 3 秒缓动）期间要不要重渲阴影图。
    旧版：过渡中**每帧**强制重渲（6144² 的整场景深度 pass，高档位最贵的一笔之一）。
    但阴影图只取决于"光向 + 投影物集合"：

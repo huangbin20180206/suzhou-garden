@@ -48,7 +48,7 @@ import { tickGroomFeed } from './08-assemble.js';
    写的是 08b 新加的 pivot（肩/髋/跳），与循环里写 root 的那几行互不重叠。 */
 import { tickFigureAction } from './08b-figures.js';
 import { CFG, TAU, bootMark, BOOT, registry, HOOKS } from './00-config.js';
-import { isDebugSurface, qosThresholds, qosVerdict, estimateRefreshHz, perfFlags, transitionShadowDue, animLodEvery, animLodDue } from './00a-quality.js';
+import { isDebugSurface, qosThresholds, qosVerdict, estimateRefreshHz, perfFlags, transitionShadowDue, animLodEvery, animLodDue, animLodAccum } from './00a-quality.js';
 import { FIXED_STEP, planFixedSteps, maxStepsFor, FIXED_STEP_POLICY, tickBySteps } from './00b-fixedstep.js';
 /* 预载清单（13）只依赖 00-config 的 HOOKS，不 import 06/11/12 ⇒ 不会成环。
    依赖方向：00 → 13 ← 06（经 HOOKS 延迟绑定）。 */
@@ -1235,9 +1235,16 @@ function frameWork(){
   updateBlinds(dt);                      // 竹帘卷起/放下（到位的帧零成本直接 return）
 
   // 乌龟缓游（同轨道，速度更慢）
-  for (const tw of swimTurtles){
+  /* 2026-11-29（polish4）：泳龟 / 鸭并入视锥外 / 远处降频（同 363706a 小鸟、b52315e 大雁：不轮到攒 dt、
+     轮到一次推进；起伏 / 张望 / 尾涡呼吸都是 t 的闭式）。耦合不破：泳龟这一帧到了留尾迹涟漪的时刻 ⇒
+     强制轮到（animLodAccum force），涟漪的时刻与位置与每帧更新时相同。?animlod=0 每帧全更新（step ≡ dt）。 */
+  for (let ti = 0; ti < swimTurtles.length; ti++){
+    const tw = swimTurtles[ti];
     const d = tw.userData;
-    d.t += dt * d.speed * (ENV.cur.koiSpeed || 1);   // 季节：冬季迟缓
+    const wakeDue = TURTLE_WAKE.on && tw.visible && t >= (d.wakeAt || 0);
+    const step = animLodAccum(d, dt, animLodCheck(tw.position.x, tw.position.y, tw.position.z, 0.8, ti + 1), wakeDue);
+    if (step === 0 && dt > 0) continue;
+    d.t += step * d.speed * (ENV.cur.koiSpeed || 1);   // 季节：冬季迟缓
     const o = KOI_ORBITS[d.orbit];
     const j = d.jitter + Math.sin(t * 0.25 + d.phase) * 0.05;
     tw.position.x = koiGroup.position.x + o.cx + Math.cos(d.t) * o.a * j;
@@ -1249,7 +1256,7 @@ function frameWork(){
     /* 乌龟是"壳贴着水面游"的（实测壳顶高出水面 0.15~0.20m），
        但原来一条尾迹都没有 —— 看起来像贴在水面上滑行。
        按自己的节奏留圈；季节把乌龟藏起来时（冬季 turtleShow=0）不要再留。 */
-    if (TURTLE_WAKE.on && tw.visible && t >= (d.wakeAt || 0)){
+    if (wakeDue){
       spawnRipple(tw.position.x, tw.position.z, t, 2);
       d.wakeAt = t + TURTLE_WAKE.floor + Math.random() * TURTLE_WAKE.spread;
     }
@@ -1259,9 +1266,12 @@ function frameWork(){
   /* 池中水禽（绿头鸭 / 鸳鸯，2026-10-04）：与泳龟同轨道、同季节系数，
      但**不落涟漪** —— 每只挂的是常驻尾涡圈（几何随鸭走，见 08 的装配注释）。
      水面涟漪事件额度是用户拍板过的（锦鲤链 + 泳龟链 ≈30 次/分），水禽不再加一条链。 */
-  for (const dk of swimDucks){
+  for (let di = 0; di < swimDucks.length; di++){
+    const dk = swimDucks[di];
     const d = dk.userData;
-    d.t += dt * d.speed * (ENV.cur.koiSpeed || 1);
+    const step = animLodAccum(d, dt, animLodCheck(dk.position.x, dk.position.y, dk.position.z, 0.8, di + 3));   // 降频见上方泳龟注释
+    if (step === 0 && dt > 0) continue;
+    d.t += step * d.speed * (ENV.cur.koiSpeed || 1);
     const o = KOI_ORBITS[d.orbit];
     const j = d.jitter + Math.sin(t * 0.18 + d.phase) * 0.03;
     dk.position.x = koiGroup.position.x + o.cx + Math.cos(d.t) * o.a * j;

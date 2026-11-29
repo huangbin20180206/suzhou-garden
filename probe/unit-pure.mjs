@@ -428,3 +428,35 @@ test('S 弯茎接线（静态）：缓存键加 |sstem、阴影用注入过的 c
   assert.match(s, /if \(!POD_INST\)\{\n {2}const stemCurve = new THREE\.CatmullRomCurve3\(sStemCtrl\(h, bend, lean\)/);
   assert.match(s, /new THREE\.TubeGeometry\(stemCurve, 8, 0\.016, 6, false\)/);
 });
+
+/* 2026-11-29（polish4）· 泳龟 / 鸭降频：攒 dt 不漂移、耦合帧强制轮到、逃生口下逐帧 */
+import { animLodAccum } from '../src/00a-quality.js';
+test('animLodAccum：轮到时一次推进，总推进量 = 逐帧之和；force 视同轮到；全轮到时 step ≡ dt', () => {
+  const rnd = mulberry32(1129), st = {};
+  let sum = 0, ref = 0;
+  for (let f = 0; f < 500; f++){
+    const dt = 0.008 + 0.02 * rnd();
+    ref += dt;
+    sum += animLodAccum(st, dt, animLodDue(4, f, 1));
+  }
+  sum += animLodAccum(st, 0, true);
+  assert.ok(Math.abs(sum - ref) < 1e-9, '无漂移');
+  const s2 = {};
+  assert.equal(animLodAccum(s2, 0.1, false), 0);
+  assert.ok(Math.abs(animLodAccum(s2, 0.1, false, true) - 0.2) < 1e-12, 'force 带出攒下的');
+  const s3 = {};
+  for (const dt of [0.01, 0.02, 0.03]) assert.equal(animLodAccum(s3, dt, animLodDue(animLodEvery(false, false, 999), 7)), dt, '?animlod=0 ⇒ 逐帧');
+});
+test('泳龟 / 鸭降频接线（静态）：泳龟留尾迹那帧强制轮到、涟漪判据只算一次；鸭同走 animLodCheck', async () => {
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  const a = s.indexOf('for (let ti = 0; ti < swimTurtles.length; ti++){'), b = s.indexOf('for (let di = 0; di < swimDucks.length; di++){');
+  assert.ok(a > 0 && b > a, '两段循环都在');
+  const turtle = s.slice(a, b), duck = s.slice(b, b + 900);
+  assert.match(turtle, /const wakeDue = TURTLE_WAKE\.on && tw\.visible && t >= \(d\.wakeAt \|\| 0\);/);
+  assert.match(turtle, /animLodAccum\(d, dt, animLodCheck\([^;]*\), wakeDue\)/);
+  assert.match(turtle, /if \(wakeDue\)\{\n\s*spawnRipple\(/);
+  assert.equal((turtle.match(/TURTLE_WAKE\.on/g) || []).length, 1, '涟漪判据只算一次');
+  assert.match(duck, /animLodAccum\(d, dt, animLodCheck\(/);
+  assert.ok(s.indexOf('animLodBegin();') < a, 'animLodBegin 在本帧降频判定之前');
+});
