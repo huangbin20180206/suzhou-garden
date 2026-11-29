@@ -68,8 +68,9 @@ for (const [season, weather] of combos){
 }
 const all = function* (){ for (const [k, arr] of sweep) for (const r of arr) yield [k, r]; };
 
-test('组合覆盖：互斥矩阵剔除后 ≥ 29 个 季节×天气 组合', () => {
-  assert.ok(combos.length >= 29, `只扫到 ${combos.length} 个组合`);
+// 2026-11-29（QUALITY-AUDIT A-02）：冬季 thunder 进互斥矩阵 ⇒ 合法组合 29 → 28（?wxrule=legacy 下仍 29）。
+test('组合覆盖：互斥矩阵剔除后 ≥ 28 个 季节×天气 组合', () => {
+  assert.ok(combos.length >= 28, `只扫到 ${combos.length} 个组合`);
 });
 
 test('连续性：时辰 3 分钟一步，各通道单步跳变不超上限', () => {

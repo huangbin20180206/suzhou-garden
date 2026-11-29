@@ -67,3 +67,16 @@ test('L-01 接线：13-preload 在写 ASSET_CDN.base 之前过白名单', async 
   const i = src.indexOf('sanitizeCdnBase(b, { rawMode })'), j = src.indexOf('ASSET_CDN.base = b;');
   assert.ok(i > 0 && j > i);
 });
+
+/* A-02 / L-02：冬季不出「电闪雷鸣」 */
+import { weatherMutexReason, parseWxRuleParam } from '../src/12a-presets.js';
+test('A-02 thunder 冬季不合法（与 storm 同口径），其余三季合法', () => {
+  assert.equal(weatherMutexReason('thunder', 'winter'), weatherMutexReason('storm', 'winter'));
+  assert.ok(weatherMutexReason('thunder', 'winter'));
+  for (const s of ['spring', 'summer', 'autumn']) assert.equal(weatherMutexReason('thunder', s), null, s);
+});
+test('A-02 逃生口 ?wxrule=legacy 只认 legacy', () => {
+  assert.equal(parseWxRuleParam('?wxrule=legacy'), true);
+  assert.equal(parseWxRuleParam('?a=1&wxrule=legacy#x'), true);
+  for (const s of ['', '?wxrule=1', '?wxrule=legacyx', '?xwxrule=legacy']) assert.equal(parseWxRuleParam(s), false, s);
+});

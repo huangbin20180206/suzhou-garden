@@ -205,6 +205,10 @@ const DRIZZLE_KIND = {
    · 银装素裹、雪霁仅冬季（其余季节按钮置灰，悬停给出原因）
    · 冬季禁用狂风暴雨；非法天气由状态机回退到风和日丽。
    返回 null 表示该组合合法。 */
+export function parseWxRuleParam(search){
+  return /[?&]wxrule=legacy(?:&|#|$)/.test(String(search || ''));
+}
+const WX_LEGACY = (() => { try { return parseWxRuleParam(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
 const WEATHER_RULES = {
   snow: s => s === 'winter' ? null : '仅冬季可用',
   /* ⚠️ 2026-10-06 老黄："冬季多一个'银装素裹'场景就少一个'狂风暴雨'吧，这样逻辑上才站得住"
@@ -214,6 +218,11 @@ const WEATHER_RULES = {
   storm: s => s === 'winter' ? '冬季请用「银装素裹」' : null,
   /* 雪霁 = 雪后放晴、积雪仍在 ⇒ 与银装素裹同一条：仅冬季。细雨四季皆可（按日期叫梅雨 / 春雨 / 冷雨）。 */
   snowclear: s => s === 'winter' ? null : '仅冬季可用（雪后初晴）',
+  /* A-02（2026-11-29 · QUALITY-AUDIT）：「电闪雷鸣」（hidden，按钮已并入狂风暴雨）此前没有规则 ⇒
+     分享 hash `#s=winter&w=thunder` / API 能落到"冬季雷雨"，与上面"冬季禁暴雨"的口径自相矛盾。
+     与 storm 同一条：冬季不合法，由 applyState 的 weatherAllowed 兜底回风和日丽。
+     `?wxrule=legacy` 去掉本条（回 2026-11-28 行为）。 */
+  ...(WX_LEGACY ? {} : { thunder: s => s === 'winter' ? '冬季请用「银装素裹」' : null }),
 };
 export function weatherMutexReason(weather, season){
   const r = WEATHER_RULES[weather];
