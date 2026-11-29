@@ -1,0 +1,154 @@
+name: Release
+
+# 苏州园林 · 发布流水线（2026-11-29 · polish5 第 3 项）。用法与一次性设置见 docs/RELEASE.md。
+#
+#   推送 v* tag（tools/release.mjs 打的注释 tag）⇒
+#     ① 全部纯 node 门（verify-all --kind=node）+ eslint + unit
+#     ② npm run build:prod ⇒ dist/
+#     ③ actions/upload-pages-artifact + actions/deploy-pages ⇒ GitHub Pages
+#     ④ gh release create：附 dist zip，说明取 CHANGELOG 里该版本的那一段（tools/release.mjs --notes）
+#   手动触发（workflow_dispatch）：
+#     · tag 留空 ⇒ 只构建并部署 Pages（不发 Release）；
+#     · 填已存在的 tag（如 v1.2.0）⇒ 检出该 tag，部署并发 / 补发 Release。
+#
+# ⚠️ 首次使用前，仓库 Settings → Pages → Source 必须选 "GitHub Actions"（只做一次），
+#    否则 deploy-pages 报 "Get Pages site failed"。见 docs/RELEASE.md 第一节。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（如 v1.2.0）；留空 = 只把当前分支部署到 Pages，不发 Release'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: node 门 + 生产构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: 解析版本
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          VER="$(node -p "require('./package.json').version")"
+          if [ -n "$TAG" ] && [ "$TAG" != "v$VER" ]; then
+            echo "::error title=版本不一致::tag $TAG 与 package.json 版本 $VER 不一致"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: npm
+
+      - name: 安装依赖（含 devDependencies）
+        run: npm ci --include=dev
+
+      - name: eslint
+        run: npx eslint .
+
+      - name: 单元测试
+        run: npm run unit
+
+      - name: 全部纯 node 门（verify-all --kind=node）
+        run: node probe/verify-all.mjs --kind=node
+        env:
+          VERIFY_SUMMARY_TITLE: 发布前 · 纯 node 门
+
+      - name: 生产构建
+        run: npm run build:prod
+
+      - name: 上传 Pages 制品
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: 打 dist zip 与 Release 说明
+        if: steps.meta.outputs.tag != ''
+        shell: bash
+        run: |
+          (cd dist && zip -qr "../suzhou-garden-${{ steps.meta.outputs.tag }}-dist.zip" .)
+          node tools/release.mjs --notes "${{ steps.meta.outputs.version }}" > release-notes.md
+
+      - name: 暂存 Release 附件
+        if: steps.meta.outputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            suzhou-garden-${{ steps.meta.outputs.tag }}-dist.zip
+            release-notes.md
+          retention-days: 7
+
+  deploy:
+    name: 部署 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: 写入运行摘要
+        run: |
+          echo "### 🌐 已部署：${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "真机自测：${{ steps.deployment.outputs.page_url }}?selftest=1" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: 发 GitHub Release
+    needs: [build, deploy]
+    if: needs.build.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.tag }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+
+      - name: gh release create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        shell: bash
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "suzhou-garden-$TAG-dist.zip" --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "suzhou-garden-$TAG-dist.zip" --title "$TAG" --notes-file release-notes.md --verify-tag
+          fi
+          echo "### 📦 Release $TAG 已发布" >> "$GITHUB_STEP_SUMMARY"
