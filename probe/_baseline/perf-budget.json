@@ -1,0 +1,27 @@
+{
+  "schema": "suzhou-garden-perf-budget/1",
+  "note": "帧时间 p95 预算（ms）。由 node probe/perf-budget.mjs --update <自测报告…> 生成；pending 类只提示不判红。",
+  "classes": {
+    "desktop-gpu": {
+      "status": "pending-device-data",
+      "p95Ms": null,
+      "driftMax": null,
+      "samples": 0,
+      "devices": []
+    },
+    "ios": {
+      "status": "pending-device-data",
+      "p95Ms": null,
+      "driftMax": null,
+      "samples": 0,
+      "devices": []
+    },
+    "android-low": {
+      "status": "pending-device-data",
+      "p95Ms": null,
+      "driftMax": null,
+      "samples": 0,
+      "devices": []
+    }
+  }
+}

@@ -184,6 +184,9 @@ const SUITES = [
   ['门分类标签 gate-tags-unit', 'probe/gate-tags-unit.mjs'],
   /* 2026-11-29（polish5）发版脚本 tools/release.mjs 的纯函数 + release.yml 结构不变量。纯 node，<0.3s。 */
   ['发版脚本 release-unit', 'probe/release-unit.mjs'],
+  /* 2026-11-29（polish5）真机自测页 ?selftest=1 的报告纯函数 + 零开销接线；帧时间预算工具（pending 只提示）。纯 node，<0.5s。 */
+  ['真机自测报告 selftest-unit', 'probe/selftest-unit.mjs'],
+  ['帧时间预算 perf-budget-unit', 'probe/perf-budget-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -748,6 +751,7 @@ const QUICK = new Set([
   'probe/health-unit.mjs',             // 纯 node <0.2s（2026-11-29 运行时健康摘要）
   'probe/gate-tags-unit.mjs',          // 纯 node <0.3s（2026-11-29 门分类标签）
   'probe/release-unit.mjs',            // 纯 node <0.3s（2026-11-29 发版脚本）
+  'probe/selftest-unit.mjs', 'probe/perf-budget-unit.mjs',   // 纯 node <0.5s（2026-11-29 真机自测 / 帧时间预算）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）

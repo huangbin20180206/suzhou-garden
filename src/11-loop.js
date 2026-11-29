@@ -2193,6 +2193,20 @@ if (GARDEN_DEBUG){
   console.info('[园林] 已开园。调试接口在生产模式下收起；本机打开或加 ?debug=1 可用。');
 }
 
+/* ══ 真机一键自测（2026-11-29 · polish5）：`?selftest=1[&min=N]` ══
+   不带参数时只有这一次正则判断，src/00e-selftest.js **不加载**（动态 import）⇒ 零开销。
+   拿的是 __GARDEN_FULL（生产只读快照里没有 setEnv / gotoViewpoint），但不挂到 window 上 ——
+   自测不改变"生产模式收起调试接口"的口径。等 bootDonePromise 再开跑，免得把装配期算进帧时间。 */
+{
+  const _stSearch = (() => { try { return location.search; } catch { return ''; } })();
+  if (/[?&]selftest=1(?:&|#|$)/.test(_stSearch)){
+    bootDonePromise
+      .then(() => import('./00e-selftest.js'))
+      .then(m => { window.__selftest = m.startSelftest(__GARDEN_FULL, { search: _stSearch }); })
+      .catch(e => console.warn('[selftest] 启动失败', e));
+  }
+}
+
 /* ══ 首次引导（P2-7）══
    三步：转视角 → 换天时 → 巡游/留影。只在**第一次**进来时出现（localStorage 记账）。
    两条硬约束（都是被门禁逼出来的，别改）：
