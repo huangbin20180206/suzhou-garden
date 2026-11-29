@@ -1,12 +1,11 @@
 /* 第二轮专项走查（2026-10-28）：草捆近景 / 马夫正面（资产凸起）/ 对弈与主人肤色 / 鹦鹉飞行跟拍
    用法：node probe/eyes-items2.mjs [标签] → outputs/_diag/eyes-items2/<标签>-*.png */
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAG = process.argv[2] || 'x';
@@ -14,14 +13,8 @@ const OUT = path.join(ROOT, 'outputs', '_diag', 'eyes-items2');
 fs.mkdirSync(OUT, { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.glb': 'model/gltf-binary',
                '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function loadPlaywright() {
   const require = createRequire(import.meta.url);

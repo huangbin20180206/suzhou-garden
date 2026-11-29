@@ -23,25 +23,17 @@
 // （中位 53s ⇒ 11 条 ≈ 12.5 次/分），与泳龟链（~17.5）合计 ≈ 30 次/分 = 每 2.0s 一圈。
 // 本门水位区间随之同步：事件 8~18、落圈 16~36 次/分；短间隔占比门槛按
 // 26/(floor+spread) = 26/92 ≈ 15.4% 重估为 25%（余量 ~10pp，与旧 45%↔35.4% 同比例）。
-import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
                '.mjs': 'text/javascript', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg',
                '.png': 'image/png', '.ktx2': 'image/ktx2', '.bin': 'application/octet-stream' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' });
 
 const results = [];
 /* 开场过渡时长（ms）：产品的初始 riseAt 全部落在 0~24s 内，那段是"全鱼齐跃水"的过渡态，

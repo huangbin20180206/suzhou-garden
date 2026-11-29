@@ -10,23 +10,15 @@
 //     场景状态推进（水面/锦鲤/风摆），同配置连渲两次的差实测到 8.97 —— 判据全被噪声吃掉。
 //     任务内 animate 不推进 ⇒ 场景完全冻结，同配置连渲两次逐像素 = 0（自检里断言这条）。
 //  ③ 每换一次 arm 要先**预热渲一张丢掉**，让着色器重编不落在被测帧上。
-import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.glb': 'model/gltf-binary' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err) { res.writeHead(404); res.end(); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact' });
 
 const W = 900, H = 600;
 const NEAR = { cam: [-2.0, 1.15, 7.6], tgt: [0.6, 0.05, 3.0] };

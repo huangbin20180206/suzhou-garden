@@ -18,11 +18,10 @@
 //
 // 用法：node probe/horse-motion-guard.mjs
 import { createRequire } from 'node:module';
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'outputs', '_diag', 'horse-motion-guard');
@@ -32,11 +31,8 @@ function lp(){ try { return require('playwright'); } catch {}
   return require(path.join(g, 'playwright')); }
 const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.json':'application/json',
   '.glb':'model/gltf-binary', '.png':'image/png', '.webmanifest':'application/manifest+json', '.svg':'image/svg+xml' };
-const srv = http.createServer((q, r) => {
-  let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (e, d) => { if (e){ r.writeHead(404); r.end(); return; }
-    r.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' }); r.end(d); });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const srv = makeStaticServer(ROOT, MIME, { mimeMode: 'exact' });
 fs.mkdirSync(OUT, { recursive: true });
 
 const { chromium } = lp();

@@ -1,13 +1,12 @@
 // 资产贴图 A/B 对照探针：把相机分别对准四个 GLB 资产各拍一张。
 // 用法: node probe/asset-shots.mjs [outDir]
 // 用途：P1-3 贴图重编码（PNG→JPEG）前后各跑一次，肉眼比对细节与压缩痕迹。
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium } from './_harness.mjs';
+import { launchChromium, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ARGS = process.argv.slice(2).filter(a => !a.startsWith('--'));
@@ -21,14 +20,8 @@ function loadPlaywright(){
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
                '.mjs': 'text/javascript', '.glb': 'model/gltf-binary' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' });
 
 /* 每张的机位：由包围盒中心 + 距离反算，保证"资产占画面主体" */
 const SHOTS = [

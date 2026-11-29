@@ -37,12 +37,11 @@
 //        · LAMPVOL_NEG_INJECT=1  —— "注入层出像素"自检（两帧都挂、差分抵消，故意默认关），只打印；
 //        · LAMPVOL_NO_ISOLATE=1  —— 逃生阀：跳过烟花/风场隔离（默认是**执行**隔离 ⇒ 默认关＝更严）。
 //      启动时会打印这三个开关的实际状态（"诊断开关"那一行）。
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 /* ⚠️ meanAbsDiff 已在本文件退场（2026-10-12 局部性判据换度量后无人再用）—— 顺手摘掉，
    免得下一个人以为还有谁在用它。meanLuma 是更早留下的未用项，不属本轮，未动。 */
 import { decodePNG, meanLuma } from './_png.mjs';
@@ -58,14 +57,8 @@ function loadPlaywright(){
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end('nf'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'nf' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (label, ok, extra) => { results.push({ label, ok }); console.log(`${ok ? '✓' : '✗'} ${label}${extra ? ' — ' + extra : ''}`); };
