@@ -1,11 +1,13 @@
 // Desktop walking: owns camera only while active; actual visible meshes stop motion.
 import { THREE } from '../vendor.js';
 /* 第 4 批（2026-11-24 · 交互体验）：摇杆死区/曲线、减弱动效判据抽到零依赖的 00c-ux（纯 node 可单测）。 */
-import { MOTION, stickResponse, combineMove, touchLookGain, WALK_HINT_KEY, walkHintMode, walkHintVerdict } from './00c-ux.js';
+import { MOTION, stickResponse, combineMove, touchLookGain, WALK_HINT_KEY, walkHintMode, walkHintVerdict, LIFECYCLE, viewportResetNeeded } from './00c-ux.js';
 /* escapeFirst（第 4 批）：Esc 先问一句"有没有更近的东西要关"（驻足卡）。返回 true ⇒ 这一下 Esc
    只关卡片、不退出步行 —— 否则桌面上想关卡片就得整个退出步行再走回来。可选参数，
    walk-guard 里那几个裸 createWalk 不传它，行为与旧版一字不差。 */
-export function createWalk({ camera, controls, world, canvas, groundHeight, insidePond, stop, escapeFirst = null }) {
+/* lifecycle（2026-11-29 · polish4）：移动端生命周期兜底开关，缺省读 `?lifecycle=` 单例（00c-ux LIFECYCLE）；
+   单测可直接传 false 复现旧接线。 */
+export function createWalk({ camera, controls, world, canvas, groundHeight, insidePond, stop, escapeFirst = null, lifecycle = LIFECYCLE.on }) {
   const keys = new Set(), ray = new THREE.Raycaster(), normal = new THREE.Vector3();
   const direction = new THREE.Vector3(), origin = new THREE.Vector3();
   const down = new THREE.Vector3(0,-1,0);
@@ -240,13 +242,31 @@ export function createWalk({ camera, controls, world, canvas, groundHeight, insi
      旋转屏幕时 iOS/Android 并不保证对仍按着的手指发 pointercancel ⇒ 底座停在旧位置（可能已在屏外），
      touchF/R 冻在最后一个值 ⇒ 人自己一直往前走。没有任何 resize 监听兜它。
      ⇒ 视口尺寸一变就把两根手指都释放（下一次按下按新坐标重新起摇杆）。 */
+  /* 2026-11-29（polish4 · 移动端生命周期）：地址栏收放只改高度几十像素，也会发 resize ——
+     旧版一律释放 ⇒ 安卓 Chrome 上走到一半摇杆被打断。改为只在"方向翻转 / 宽度变 / 高度大变"时释放
+     （00c-ux viewportResetNeeded）；orientationchange 照旧无条件释放。?lifecycle=0 回旧行为。 */
+  const vpNow=()=>({w:innerWidth,h:innerHeight});
+  let vp=vpNow();
   const touchReset=()=>releasePointers();
-  addEventListener('resize',touchReset);
-  addEventListener('orientationchange',touchReset);
+  addEventListener('resize',()=>{
+    const next=vpNow();
+    if(!lifecycle||viewportResetNeeded(vp,next))touchReset();
+    vp=next;
+  });
+  addEventListener('orientationchange',()=>{vp=vpNow();touchReset();});
   canvas.addEventListener('pointerup',pointerEnd,true);
   canvas.addEventListener('pointercancel',pointerEnd,true);
   canvas.addEventListener('lostpointercapture',pointerEnd,true);
-  addEventListener('pointerup',e=>{if(e.pointerId===dragId){drag=false;dragId=null;}});
+  if(lifecycle){
+    /* 手指拖出画布再抬起：捕获没拿到（setPointerCapture 被拒 / 已在 try 里吞掉）时 pointerup 落在别的元素上，
+       画布监听收不到 ⇒ moveId 不释放、touchF/R 冻住 ⇒ 人自己一直走。窗口捕获阶段再兜一次（pointerEnd 幂等）。
+       pagehide：iOS 前进后退缓存 / 切 App 偶有不发 blur 的情况，与 visibilitychange 同口径释放。 */
+    addEventListener('pointerup',pointerEnd,true);
+    addEventListener('pointercancel',pointerEnd,true);
+    addEventListener('pagehide',()=>{keys.clear();releasePointers();});
+  } else {
+    addEventListener('pointerup',e=>{if(e.pointerId===dragId){drag=false;dragId=null;}});
+  }
   canvas.addEventListener('contextmenu',e=>{if(state.active)e.preventDefault();});
   /* setTouch：测试钩子（无头门禁用，无需真触屏即可验证行走数学）+ 预留外部摇杆。 */
   function setTouch(f,r){touchF=f;touchR=r;}

@@ -3,6 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView } from './11c-ux.js';
+import { LIFECYCLE, createTapTracker } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -199,7 +200,6 @@ let frameT = 0;                                // 最近一帧的墙钟 t，供�
    点池子以外（水面网格包围盒延伸到岸边的部分）用 insidePond 再拦一道。 */
 const _pondRay = new THREE.Raycaster();
 const _pondNdc = new THREE.Vector2();
-let _pondDown = null;
 /* 荷叶水珠落水时的涟漪回调（2026-11-10）：12e 不 import 06f（会成环），由这里注入。 */
 bindDropRipple(spawnRipple);
 /* 最近一次「点击水面」判定结果（供门禁验证整条链路：手势过滤 → 射线 → 池域 → spawnRipple）。
@@ -212,13 +212,22 @@ let lastClickRipple = null;
    ⚠️ 判域口径与点击那条**逐字一致**：insidePond(世界 x, 世界 z − 3.0)（池心在世界 z=+3）。 */
 let _dragAt = 0, _dragX = 0, _dragZ = 0;
 let lastDragRipple = null;
-renderer.domElement.addEventListener('pointerdown', (e)=>{
-  if (e.button === 0) _pondDown = { x:e.clientX, y:e.clientY };
-});
+/* 2026-11-29（polish4 · 移动端生命周期，?lifecycle=0 回旧行为）：
+   旧版按下态只在 pointerup 清 —— pointercancel（系统手势 / 浏览器接管 / 切后台）后它残留，
+   下一次（桌面悬停或另一根手指）的 pointermove 就会接着"划水"；第二根手指按下会覆盖第一根的起点，
+   捏合时抬起其中一根就可能被误判成点按（投石 + 撒饵）。按下态抽到 00c-ux createTapTracker（纯逻辑、
+   walk-input-unit 有单测）：记 pointerId、第二根手指按下即作废、抬起只认同一根、cancel / blur / 切后台 / pagehide 清。 */
+const _pondTap = createTapTracker(LIFECYCLE.on);
+renderer.domElement.addEventListener('pointerdown', (e)=>{ _pondTap.down(e); });
+renderer.domElement.addEventListener('pointercancel', (e)=>{ _pondTap.cancel(e); });
+addEventListener('blur', ()=>_pondTap.clear());
+addEventListener('pagehide', ()=>_pondTap.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden) _pondTap.clear(); });
 renderer.domElement.addEventListener('pointerup', (e)=>{
-  if (e.button !== 0 || !_pondDown || !waterSurface) return;
-  const moved = Math.hypot(e.clientX - _pondDown.x, e.clientY - _pondDown.y);
-  _pondDown = null;
+  if (!waterSurface || !_pondTap.pressed) return;
+  const tap = _pondTap.up(e);
+  if (!tap) return;
+  const moved = tap.moved;
   if (moved > 6 || introActive()) return;
   const r = renderer.domElement.getBoundingClientRect();
   _pondNdc.set(((e.clientX - r.left) / r.width) * 2 - 1,
@@ -394,6 +403,8 @@ renderer.domElement.addEventListener('pointerdown', e=>{ _pointerIds.add(e.point
 addEventListener('pointerup', e=>{ _pointerIds.delete(e.pointerId); _syncPointerLock(); });
 addEventListener('pointercancel', e=>{ _pointerIds.delete(e.pointerId); _syncPointerLock(); });
 addEventListener('blur', _releasePointerLock);   // 拖到一半切走窗口：别把 QOS 永久冻住
+/* 2026-11-29（polish4）：pagehide 同口径释放（iOS 前进后退缓存偶有不发 blur）；?lifecycle=0 不挂 */
+if (LIFECYCLE.on) addEventListener('pagehide', _releasePointerLock);
 const QOS = (()=>{
   const P = ACTIVE_QUALITY;
   /* 平滑退化：先轻降倍率，再逐步关 AO / 降阴影。避免旧 L1→L2 一步同时砍掉
@@ -2408,7 +2419,7 @@ renderer.domElement.addEventListener('pointermove', (e)=>{
                -((e.clientY - r.top) / r.height) * 2 + 1);
   _hoverDirty = true;                 // 鼠标动了才需要重算射线（见 _hoverDirty 注释）
   /* 拖拽划水：按住 + 命中水面 + 位移够 + 节流 70ms ⇒ 补一圈小涟漪（不抢转视角手势）。 */
-  if (_pondDown && waterSurface){
+  if (_pondTap.dragging(e) && waterSurface){
     const now = performance.now();
     if (now - _dragAt > 70){
       _pondRay.setFromCamera(_hoverNdc, camera);

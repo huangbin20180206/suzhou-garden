@@ -209,6 +209,60 @@ export function combineMove(f, r, out){
   return o;
 }
 
+/* ══ 6b. 移动端生命周期（2026-11-29 · polish4）════════════════════════════════
+   静态审查 11a-walk / 11-loop / main 的输入代码后补的几处"按下了却收不到抬起"的兜底：
+   · 手指拖出画布再抬起（setPointerCapture 失败或被浏览器拒绝时，pointerup 落在别的元素上）
+     ⇒ 画布上的 pointerup 监听收不到 ⇒ 摇杆 touchF/R 冻在最后一个值，人自己一直往前走；
+   · pagehide（iOS 前进后退缓存 / 切 App）在少数情况下不伴随 blur；
+   · 地址栏收放只改视口高度（几十像素），旧版 resize 一律释放手指 ⇒ 走到一半摇杆被打断；
+     真正需要重置的是横竖屏切换（宽高互换 / 宽度改变）或高度大变（分屏、软键盘）。
+   `?lifecycle=0` 关掉以上全部新行为，回到 2026-11-28 的旧接线（只认 0；其它值等于没写）。 */
+export function parseLifecycleParam(search){
+  return !/[?&]lifecycle=0(?:&|#|$)/.test(String(search || ''));
+}
+export const LIFECYCLE = (() => {
+  let on = true;
+  try { on = parseLifecycleParam(typeof location !== 'undefined' ? location.search : ''); } catch { /* 无 location */ }
+  return { on };
+})();
+/* 视口变化是否要释放正按着的手指。prev/next = { w, h }（CSS 像素）。
+   · 方向翻转（横↔竖）或宽度变化超过 2px ⇒ 释放（摇杆底座是按旧坐标绝对定位的）；
+   · 只有高度变、且变化不超过原高度的 heightFrac（默认 30%）⇒ 不释放（地址栏 / 底栏收放）；
+   · 任一尺寸非法 ⇒ 释放（保守：宁可让用户重按，也不留残余位移）。 */
+export const VIEWPORT_HEIGHT_FRAC = 0.3;
+export function viewportResetNeeded(prev, next, heightFrac = VIEWPORT_HEIGHT_FRAC){
+  const ok = (v) => v && Number.isFinite(v.w) && Number.isFinite(v.h) && v.w > 0 && v.h > 0;
+  if (!ok(prev) || !ok(next)) return true;
+  if ((prev.w > prev.h) !== (next.w > next.h)) return true;
+  if (Math.abs(next.w - prev.w) > 2) return true;
+  return Math.abs(next.h - prev.h) > prev.h * heightFrac;
+}
+
+/* 水面点按 / 拖拽划水的按下态（11-loop 的 _pondDown 抽出，纯逻辑可单测）。
+   lifecycle=false ⇒ 逐位复刻旧行为：不记 pointerId、后按覆盖先按、只有 up 清、cancel 不理。
+   lifecycle=true  ⇒ 记 pointerId；按下时已有别的手指 ⇒ 作废（多指不是点按）；up / 拖拽只认同一根；cancel 清。
+   down(e) 只在 e.button===0 时记起点；up(e) 返回 null（不算点按）或 { moved }（像素位移，由调用方判 >6）。 */
+export function createTapTracker(lifecycle = true){
+  let d = null;
+  return {
+    down(e){
+      if (lifecycle && d && d.id !== e.pointerId){ d = null; return; }
+      if (e.button === 0) d = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    },
+    up(e){
+      if (e.button !== 0 || !d) return null;
+      if (lifecycle && d.id !== e.pointerId) return null;
+      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+      d = null;
+      return { moved };
+    },
+    cancel(e){ if (lifecycle && d && d.id === e.pointerId) d = null; },
+    clear(){ if (lifecycle) d = null; },
+    dragging(e){ return !!d && (!lifecycle || e.pointerId === d.id); },
+    get pressed(){ return !!d; },
+  };
+}
+
 /* ══ 7. 分享当前景色：URL hash 编解码 ══════════════════════════════════════
    形如  #v=1&s=autumn&h=17.25&w=mist&d=290&c=12.30,4.60,18.00&t=0.00,3.60,-12.00
    · 用 hash 而不是查询串：现有查询参数一大把（tier / debug / intro / guide / touch / notes /

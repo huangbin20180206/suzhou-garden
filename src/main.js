@@ -10,6 +10,7 @@
 // 页面不依赖任何外部 CDN —— 大陆网络下 unpkg / jsDelivr 常不稳定
 import { THREE, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, ShaderPass, OutputPass, GLTFLoader, Reflector, mergeGeometries, GTAOPass, DRACOLoader, KTX2Loader, MeshoptDecoder } from '../vendor.js';
 import { CFG, rnd, rr, pick, mulberry32, TAU, DEG, registry } from './00-config.js';
+import { LIFECYCLE } from './00c-ux.js';
 import { rockNormalTex, pavingTex, pavingNormalTex, groundTex, waterNormalTex, makePondBedTex, makePlaqueTex, makeSteleTex, makeInkWashTex, WATER_REFLECT_SHADER, waterSurface, setWaterSurface, auxPass, setAuxPass, BOOT, bootMark, SEASON_TINT_REGISTRY, registerSeasonTint, MAT, DISTANT_MATS, SNOW_COVER_MATS, WET_MATS, registerWeatherRoles, wetUniform, WIND, willowOrigins, addWind } from './01-materials.js';
 
 // ═════════════════════════════════════════════════════════════
@@ -50,6 +51,9 @@ import { rockNormalTex, pavingTex, pavingNormalTex, groundTex, waterNormalTex, m
      拖动中途把面板收掉（时辰滑杆就在面板里，这条必踩）。按下期间一律不自动收起。 */
   let pressing = false;
   envEl.addEventListener('pointerdown', () => { pressing = true; });
+  /* 2026-11-29（polish4）：触屏拖滑杆被系统手势打断时只有 pointercancel、没有 pointerup ⇒ pressing 永真、
+     面板再也不自动收起。cancel 只清按下态（不补收起判定）；?lifecycle=0 不挂。 */
+  if (LIFECYCLE.on) addEventListener('pointercancel', () => { pressing = false; });
   addEventListener('pointerup', () => {
     pressing = false;
     /* 松手时若指针已经不在面板上（拖到外面才松的），补一次收起判定 */

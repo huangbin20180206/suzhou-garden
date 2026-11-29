@@ -227,8 +227,9 @@ test('真实 OrbitControls 分享接管清除旧手势惯性',()=>{
 });
 function qosPointerFixture(){
   const globalEvents=new Map(),docEvents=new Map(),canvasEvents=new Map();
-  const context={renderer:{domElement:{addEventListener(type,fn){canvasEvents.set(type,fn);}}},addEventListener(type,fn){globalEvents.set(type,fn);},document:{hidden:false,addEventListener(type,fn){docEvents.set(type,fn);}}};
-  const start=loop.indexOf('const _pointerIds = new Set();'),end=loop.indexOf('const QOS =',start),visStart=loop.indexOf("document.addEventListener('visibilitychange',"),visEnd=loop.indexOf('});',visStart)+3;
+  const context={renderer:{domElement:{addEventListener(type,fn){canvasEvents.set(type,fn);}}},addEventListener(type,fn){globalEvents.set(type,fn);},document:{hidden:false,addEventListener(type,fn){docEvents.set(type,fn);}},LIFECYCLE:{on:true}};
+  /* 2026-11-29（polish4）：11-loop 前面多了水面点按的 visibilitychange 监听，这里按 pageHidden 那条定位；LIFECYCLE 供 pagehide 兜底 */
+  const start=loop.indexOf('const _pointerIds = new Set();'),end=loop.indexOf('const QOS =',start),visStart=loop.indexOf("document.addEventListener('visibilitychange', () => {\n  pageHidden"),visEnd=loop.indexOf('});',visStart)+3;
   assert.ok(start>=0&&end>start&&visStart>=0&&visEnd>visStart,'定位实际指针锁存与隐藏页监听');
   const source=loop.slice(start,end)+'\nlet pageHidden=false;\n'+loop.slice(visStart,visEnd)+'\nglobalThis.peek=()=>_pointerDown;';vm.runInNewContext(source,context);
   return {context,globalEvents,docEvents,canvasEvents,isDown:()=>context.peek()};
@@ -236,6 +237,9 @@ function qosPointerFixture(){
 test('QOS 隐藏页释放未结束的指针锁，无需 blur/up/cancel',()=>{
   const f=qosPointerFixture();f.canvasEvents.get('pointerdown')({pointerId:1});assert.equal(f.isDown(),true);f.context.document.hidden=true;f.docEvents.get('visibilitychange')();assert.equal(f.isDown(),false);
   f.context.document.hidden=false;f.docEvents.get('visibilitychange')();assert.equal(f.isDown(),false,'恢复后允许重新采样画质');
+});
+test('QOS pagehide 释放指针锁（polish4 生命周期兜底）',()=>{
+  const f=qosPointerFixture();f.canvasEvents.get('pointerdown')({pointerId:1});assert.equal(f.isDown(),true);f.globalEvents.get('pagehide')();assert.equal(f.isDown(),false);
 });
 test('QOS 多指操作只在最后一根指针结束后解锁',()=>{
   const f=qosPointerFixture();f.canvasEvents.get('pointerdown')({pointerId:1});f.canvasEvents.get('pointerdown')({pointerId:2});f.globalEvents.get('pointerup')({pointerId:1});assert.equal(f.isDown(),true);f.globalEvents.get('pointerup')({pointerId:2});assert.equal(f.isDown(),false);
