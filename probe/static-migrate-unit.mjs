@@ -1,5 +1,5 @@
 // @guards: probe/_harness.mjs, probe/_static-path.mjs, probe/_static-inventory.mjs
-// 存量探针静态服务器迁移（2026-11-28 · polish3 第一批）的静态等价证明：
+// 存量探针静态服务器迁移（2026-11-28 · polish3 第一批；2026-11-29 · polish4 余下 118 个分三批）的静态等价证明：
 //   ① 分类表与磁盘一致：MIGRATED 不再自建 http.createServer、改走 makeStaticServer(ROOT, MIME, {exact})；
 //      PWA / FAULT / DEV 仍自建（防误迁 —— 它们的缓存头、请求记录、故障注入就是门禁本体）。
 //   ② 逐探针等价：从探针源码取出原 MIME 表与 opts，与"旧写法"（迁移前回调体的逐字复刻）对同一组
@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { makeStaticServer } from './_harness.mjs';
 import { STATIC_CLASSES } from './_static-inventory.mjs';
 
@@ -34,7 +35,7 @@ after(() => { if (path.basename(TEMP).startsWith('garden-static-migrate-')) fs.r
 const LEGIT = ['/', '/?q=1', '/index.html', '/src/a.js?v=2', '/m.mjs', '/assets/x.glb', '/p.png', '/d.json',
   '/k.ktx2', '/b.bin', '/encoded%20name.json', '/sw.js', '/app.webmanifest', '/Up.JS', '/missing.js', '/src', '/src/'];
 
-/* 迁移前回调体的逐字复刻（8 个探针同一形状，只差 MIME 表与 404 正文） */
+/* 迁移前回调体的逐字复刻（全部已迁探针同一形状，只差 MIME 表与 404 正文；PLAIN 的形状由 isPlainLegacy 把关） */
 function legacyServer(root, MIME, nf){
   return http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
@@ -64,17 +65,53 @@ function literal(code, re, what, f){
   return Function('"use strict"; return (' + m[1] + ');')();
 }
 
-test('① 分类表与磁盘一致（迁移的不再自建，故障/PWA/开发服务器仍自建）', () => {
+/* 普通静态旧写法的形状（空白归一后）：解码 → '/'→index.html → readFile(join(ROOT,p)) → 404 → 200+Content-Type。
+   PLAIN 里的每个探针必须仍是这个形状 —— 否则它有特殊行为，应改归 FAULT / PWA，不能按普通静态迁。 */
+function isPlainLegacy(code){
+  const i = code.indexOf('http.createServer(');
+  if (i < 0 || code.indexOf('http.createServer(', i + 1) >= 0) return false;
+  let d = 0, j = i + 'http.createServer'.length;
+  for (; j < code.length; j++){ if (code[j] === '(') d++; else if (code[j] === ')'){ d--; if (!d) break; } }
+  const n = code.slice(i, j + 1).replace(/\s+/g, '');
+  return /letp=decodeURIComponent\(\w+\.url\.split\('\?'\)\[0\]\);if\(p==='\/'\)p='\/index\.html';fs\.readFile\(path\.join\(ROOT,p\),/.test(n)
+    && /\.writeHead\(404\);\w+\.end\([^)]*\);return;/.test(n)
+    && /writeHead\(200,\{'Content-Type':(MIME|\(\{[^}]*\}\))\[path\.extname\(p\)\.toLowerCase\(\)\]\|\|'application\/octet-stream'\}\);\w+\.end\(\w+\);\}\);\}\)$/.test(n)
+    && !/served|push|setHeader|Cache/.test(n);
+}
+
+test('① 分类表与磁盘一致（迁移的不再自建，故障/PWA/开发服务器/待迁仍自建）', () => {
   for (const f of STATIC_CLASSES.MIGRATED){
     const s = src(f);
-    assert.ok(!/http\.createServer\(/.test(s), f + ' 不应再自建服务器');
+    assert.ok(!/\bcreateServer\b/.test(s), f + ' 不应再自建服务器（任何 createServer 都不许）');
+    assert.ok(!/from 'node:http'/.test(s), f + ' 不应再引 node:http');
     assert.match(s, /makeStaticServer\(ROOT, MIME, \{ mimeMode: 'exact'/, f);
-    assert.match(s, /listenEphemeral\(server\)/, f + ' 端口仍走浏览器安全端口');
+    const v = s.match(/const (\w+) = makeStaticServer\(/);
+    assert.ok(v, f + ' 服务器须赋给具名常量');
+    assert.ok(new RegExp('listenEphemeral\\(' + v[1] + '\\b|\\b' + v[1] + '\\.listen\\(').test(s), f + ' 仍须监听（listen 语义不变）');
+  }
+  for (const f of STATIC_CLASSES.NATIVE){
+    const s = src(f);
+    assert.ok(!/http\.createServer\(/.test(s), f + ' 生来走 harness，不应自建');
+    assert.ok(/makeStaticServer\(/.test(s), f + ' 应调 makeStaticServer');
   }
   for (const f of [...STATIC_CLASSES.PWA, ...STATIC_CLASSES.FAULT, ...STATIC_CLASSES.DEV])
     assert.ok(/http\.createServer\(/.test(src(f)), f + ' 属保留类，不得误迁');
+  for (const f of STATIC_CLASSES.PLAIN)
+    assert.ok(isPlainLegacy(src(f)), f + ' 列为待迁普通静态，但服务器形状不是普通静态（有特殊行为 ⇒ 改归 FAULT/PWA）');
+  /* 普通静态 = 浏览器侧也不做故障注入 / 断网 / SW：有 page.route、setOffline、serviceWorker 的探针一律不算普通静态 */
+  for (const f of [...STATIC_CLASSES.PLAIN, ...STATIC_CLASSES.MIGRATED])
+    assert.ok(!/\.route\(|setOffline|serviceWorker/.test(src(f)), f + ' 有路由拦截 / 断网 / SW 语义，应归 FAULT 或 PWA');
   const all = Object.values(STATIC_CLASSES).flat();
   assert.equal(new Set(all).size, all.length, '一个探针只能属一类');
+});
+
+test('①b 分类表与 probe/*.mjs 一一对应（凡建静态服务器者恰属一类，表中每项都在盘上）', () => {
+  const dir = fileURLToPath(PROBE);
+  const onDisk = fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== '_static-inventory.mjs')
+    .filter((f) => /http\.createServer\(|makeStaticServer\(/.test(fs.readFileSync(path.join(dir, f), 'utf8'))).sort();
+  const listed = Object.values(STATIC_CLASSES).flat().sort();
+  assert.deepEqual(onDisk.filter((f) => !listed.includes(f)), [], '盘上有建服务器的探针未入表');
+  assert.deepEqual(listed.filter((f) => !onDisk.includes(f)), [], '表中有探针不在盘上或已不建服务器');
 });
 
 for (const f of STATIC_CLASSES.MIGRATED){

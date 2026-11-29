@@ -3,24 +3,17 @@
 //   renderRefraction 把它渲进贴图，再全图扫描红色质心。然后对三个假设各算距离：
 //   H1 世界坐标（正确） / H2 漏了 koiGroup 的 z+3 / H3 x 还多一次镜像。
 //   标记与锦鲤完全无关，纯几何，一次定案。
-import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launchChromium } from '../probe/_harness.mjs';
+import { makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
                '.mjs': 'text/javascript', '.glb': 'model/gltf-binary' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' });
 
 const PBOX = { minX: -16.4, maxX: 16.4, minZ: -6.8, maxZ: 12.8 };
 const W = PBOX.maxX - PBOX.minX, D = PBOX.maxZ - PBOX.minZ;

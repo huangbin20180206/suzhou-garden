@@ -15,26 +15,19 @@
 //      0.5m 内的所有具名网格列出来 —— 用来给"合并网里的无名面片"找主人。
 //
 // 用法: node outputs/_diag/_whitebox-id2.mjs
-import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium } from './_harness.mjs';
+import { launchChromium, makeStaticServer } from './_harness.mjs';
 import { decodePNG } from './_png.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(ROOT, 'outputs', '_diag');
 function loadPlaywright(){ const require = createRequire(import.meta.url); return require('playwright'); }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.glb': 'model/gltf-binary' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
-  fs.readFile(path.join(ROOT, p), (err, data) => {
-    if (err){ res.writeHead(404); res.end('nf'); return; }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-    res.end(data);
-  });
-});
+/* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'nf' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const LUM = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
