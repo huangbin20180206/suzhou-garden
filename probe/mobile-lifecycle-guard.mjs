@@ -100,7 +100,12 @@ async function lookDrag(page, t, id = 2){
   return { ok: dyaw(q, p) > 0.02, y: dyaw(q, p) };
 }
 
-const DEVICES = ['iPhone 13', 'Pixel 7'];
+/* SwiftShader 特有（2026-11-29 · polish5 沙箱首跑）：设备描述的 DPR 3 / 2.625 让画布达 ~300 万像素，软渲染下单帧 >10s，
+   iPhone 13 段 ① 的"按住摇杆能走"在 20 分钟作业里都没轮询完。⇒ **只在软渲染下**把 deviceScaleFactor 压到 1
+   （CSS 视口、触控、UA、hasTouch 全不变；生命周期判据与像素无关）。真 GPU 仍用原设备描述。
+   GARDEN_ML_DEVICES=iPhone 13 可只跑一台（沙箱 ≤20 分钟作业用；缺省两台）。 */
+const SOFT = process.env.GARDEN_SOFT === '1' || /^(swiftshader|soft)$/i.test(process.env.GARDEN_GL || '');
+const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.split(',').map(s => s.trim()) : ['iPhone 13', 'Pixel 7'];
 
 (async () => {
   const t0 = Date.now();
@@ -113,7 +118,7 @@ const DEVICES = ['iPhone 13', 'Pixel 7'];
   for (const name of DEVICES){
     console.log(`\n── ${name} ──`);
     const { defaultBrowserType, ...desc } = pw.devices[name];   // eslint-disable-line no-unused-vars
-    const ctx = await browser.newContext({ ...desc });
+    const ctx = await browser.newContext({ ...desc, ...(SOFT ? { deviceScaleFactor: 1 } : {}) });
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
