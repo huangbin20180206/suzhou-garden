@@ -3,7 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView } from './11c-ux.js';
-import { LIFECYCLE, createTapTracker } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -191,6 +191,7 @@ const _swimmerWorld = new THREE.Vector3();   // 鱼/龟起涟漪要世界坐标�
 const fireflies = makeFireflies();
 world.add(fireflies);
 const lensWeather = makeLensWeather(camera);
+const _lensWindOut = { x: 0, y: 0 }, _lensWindV2 = new THREE.Vector2();   // A-01 复用（帧内零分配）
 collectAOSkip();
 let frameT = 0;                                // 最近一帧的墙钟 t，供事件回调里的涟漪系统用
 
@@ -1305,10 +1306,15 @@ function frameWork(){
     const fu = fireflies.material.uniforms.uOpacity;
     fu.value += (fireWant - fu.value) * Math.min(1, dt * 1.6);
     fireflies.visible = fu.value > 0.01;
+    /* A-01（2026-11-29）：世界风 → 屏幕风（投到相机右向量上），?rainwind=0 回原样传世界向量。
+       matrixWorld 第 0 列 = 相机右向量（世界）；此处是上一帧的相机矩阵，差一帧对雨丝倾向无感。 */
+    const _wv = WIND.uWindVec.value, _me = camera.matrixWorld.elements;
+    lensWindScreen(_wv.x, _wv.y, _me[0], _me[2], RAIN_WIND.on, _lensWindOut);
+    _lensWindV2.set(_lensWindOut.x, _lensWindOut.y);
     lensWeather.update(dt, camera.aspect,
       Math.min(1, ENV.cur.rainAmount || 0),
       Math.min(1, ENV.cur.snowAmount || 0),
-      WIND.uWindVec.value);
+      _lensWindV2);
   }
   for (const f of figures){
     // 呼吸（衣袍微起伏）

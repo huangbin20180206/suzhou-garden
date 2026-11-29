@@ -328,3 +328,28 @@ export function decodeView(hash, { seasons = [], weathers = [] } = {}){
   if (c && t && Math.hypot(c[0] - t[0], c[1] - t[1], c[2] - t[2]) > 0.05){ out.cam = c; out.tgt = t; }
   return Object.keys(out).length ? out : null;
 }
+
+/* ══ 7. 镜前雨丝的风向（2026-11-29 · QUALITY-AUDIT A-01）══════════════════════
+   2b-wind 的 WIND.uWindVec = (sin θ, −cos θ) 是**世界 XZ** 里"风推的方向"（植被风摆用它）。
+   镜前雨雪（06b makeLensWeather）挂在相机上、在**相机空间**里画，旧版把 uWind.x 直接当屏幕 x 用 ⇒
+   镜头转 180° 后雨往左斜、树冠往右倒；风沿视线吹时雨本该近乎竖直，却仍满斜。
+   现在把世界风投到相机的右向量上：屏幕 x = dot(wind, right)，屏幕"纵深" y = dot(wind, forward)（备用）。
+   right / forward 只取水平分量（相机俯仰不改变雨丝的左右倾向），零向量时退回旧值。
+   `?rainwind=0` 回旧行为（逐位：out = 原 windXZ）。只认 0。 */
+export function parseRainWindParam(search){
+  return !/[?&]rainwind=0(?:&|#|$)/.test(String(search || ''));
+}
+export const RAIN_WIND = (() => {
+  let on = true;
+  try { on = parseRainWindParam(typeof location !== 'undefined' ? location.search : ''); } catch { /* 无 location */ }
+  return { on };
+})();
+/** wx, wz：世界风（推的方向）；rx, rz：相机右向量的世界 XZ 分量。out 复用（帧内零分配）。 */
+export function lensWindScreen(wx, wz, rx, rz, on = true, out = { x: 0, y: 0 }){
+  const n = Math.hypot(rx, rz);
+  if (!on || !(n > 1e-6)){ out.x = wx; out.y = wz; return out; }
+  const ux = rx / n, uz = rz / n;            // 右（水平单位）
+  out.x = wx * ux + wz * uz;                 // 屏幕右为正
+  out.y = wx * uz - wz * ux;                 // 前向（水平）= (uz, −ux)：three 相机看 −Z、右为 +X
+  return out;
+}

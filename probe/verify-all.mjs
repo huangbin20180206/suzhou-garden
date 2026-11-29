@@ -174,6 +174,8 @@ const SUITES = [
   ['生产模块构建 build-prod-unit', 'probe/build-prod-unit.mjs'],
   /* 2026-11-28（polish3）上下文恢复协调内核 00d-ctx 的纯逻辑 + 接线静态不变量。纯 node，<0.2s。 */
   ['上下文恢复内核 ctx-restore-unit', 'probe/ctx-restore-unit.mjs'],
+  /* 2026-11-29（polish4 · QUALITY-AUDIT B2）体检修复的纯函数单测（雨丝风向 / CDN 基址 / 冬季雷雨互斥）。纯 node，<0.2s。 */
+  ['体检修复单测 audit-fix-unit', 'probe/audit-fix-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -734,6 +736,7 @@ const QUICK = new Set([
   'probe/perf-ab-unit.mjs',            // 纯 node <0.2s（2026-11-28 性能对照统计）
   'probe/build-prod-unit.mjs',         // 纯 node <1.5s（2026-11-28 生产模块构建）
   'probe/ctx-restore-unit.mjs',        // 纯 node <0.2s（2026-11-28 上下文恢复内核）
+  'probe/audit-fix-unit.mjs',          // 纯 node <0.2s（2026-11-29 体检修复）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
