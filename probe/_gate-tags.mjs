@@ -1,0 +1,93 @@
+// 门的分类标签（2026-11-29 · polish5 第 2 项：CI 自动全量浏览器门）
+//
+// 每道 verify-all 门（SUITES 里的每个 probe/*.mjs）在这里有且只有一条：
+//   tag:     'logic' —— 判据是状态 / 几何 / 计数 / 相对自身的前后对比，SwiftShader 上应能稳定判对；
+//                       推送到任意分支时 CI 自动跑（纯 node 门全部算 logic）。
+//            'pixel' —— 判据依赖 GPU 出图的绝对像素 / 亮度 / 色域阈值，或依赖本机录制的基线
+//                       （layout-fingerprint、visit-carriage 等），软渲染上会漂；CI 只手动触发。
+//   browser: 是否起 Chromium（纯 node 门为 false）。gate-tags-unit 会按源码静态核对这一位，
+//            防止"其实起浏览器的门被当成纯 node 门塞进 3 分钟的 node 任务"。
+//
+// ⚠️ 新加一道门：先在 verify-all 的 SUITES 登记，再在这里补一行；漏了 gate-tags-unit 直接红。
+// ⚠️ 拿不准时标 pixel：标成 logic 而在 CI 软渲染上抖 = 每次推送都红，比漏跑一道更伤信任。
+//    想把某道 pixel 门提为 logic：先在 CI 手动触发跑过 ≥2 次全绿，再改这里。
+
+const L = (browser = true) => ({ tag: 'logic', browser });
+const P = () => ({ tag: 'pixel', browser: true });
+const N = () => L(false);
+
+export const GATE_TAGS = {
+  // ── 纯 node（全部 logic）──
+  'probe/check.mjs': N(), 'probe/codeonly-unit.mjs': N(), 'probe/unit-pure.mjs': N(),
+  'probe/env-phenology-unit.mjs': N(), 'probe/env-solar-unit.mjs': N(), 'probe/env-blend-unit.mjs': N(),
+  'probe/env-nature-unit.mjs': N(), 'probe/fixed-step-unit.mjs': N(), 'probe/actor-replay-unit.mjs': N(),
+  'probe/visit-edge-unit.mjs': N(), 'probe/ux-pure-unit.mjs': N(), 'probe/static-server-unit.mjs': N(),
+  'probe/runtime-edge-unit.mjs': N(), 'probe/env-cache-unit.mjs': N(), 'probe/walk-input-unit.mjs': N(),
+  'probe/sw-module-unit.mjs': N(), 'probe/unit-inventory-unit.mjs': N(), 'probe/batch-plan-unit.mjs': N(),
+  'probe/art-license-unit.mjs': N(), 'probe/sound-module-unit.mjs': N(), 'probe/postcard-module-unit.mjs': N(),
+  'probe/static-migrate-unit.mjs': N(), 'probe/perf-ab-unit.mjs': N(), 'probe/build-prod-unit.mjs': N(),
+  'probe/ctx-restore-unit.mjs': N(), 'probe/audit-fix-unit.mjs': N(), 'probe/health-unit.mjs': N(),
+  'probe/gate-tags-unit.mjs': N(),
+  'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
+  'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
+  'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
+
+  // ── 浏览器 · logic：状态 / 几何 / 计数 / 自身前后对比 ──
+  'probe/runtime-edge-guard.mjs': L(), 'probe/shadow-cover.mjs': L(), 'probe/smoke.mjs': L(),
+  'probe/tour-guard.mjs': L(), 'probe/viewpoint-visibility.mjs': L(), 'probe/horse-motion-guard.mjs': L(),
+  'probe/stable-regression-guard.mjs': L(), 'probe/gl-warning-guard.mjs': L(),
+  'probe/mobile-panel-guard.mjs': L(), 'probe/touch-target-guard.mjs': L(),
+  'probe/mobile-lifecycle-guard.mjs': L(), 'probe/panel-icons-guard.mjs': L(),
+  'probe/camera-reach-guard.mjs': L(), 'probe/pageerror-guard.mjs': L(),   // 像素只用于"同状态两帧是否全同"的活性判据
+  'probe/sound-guard.mjs': L(), 'probe/guide-guard.mjs': L(), 'probe/wind-audit.mjs': L(),
+  'probe/koi-orbit.mjs': L(), 'probe/perch-dragonfly.mjs': L(), 'probe/figure-foot-guard.mjs': L(),
+  'probe/walk-guard.mjs': L(), 'probe/walk-real-guard.mjs': L(), 'probe/refract-coverage.mjs': L(),
+  'probe/intro-guard.mjs': L(), 'probe/loading-guard.mjs': L(), 'probe/warmboot-guard.mjs': L(),
+  'probe/random-guard.mjs': L(), 'probe/far-tree-guard.mjs': L(), 'probe/reflect-adaptive.mjs': L(),
+  'probe/ripple-bounds.mjs': L(), 'probe/gtao-halfres.mjs': L(), 'probe/koi-feed.mjs': L(),
+  'probe/season-demo-guard.mjs': L(), 'probe/aa-progressive-guard.mjs': L(), 'probe/preload-guard.mjs': L(),
+  'probe/pwa-cache.mjs': L(), 'probe/basic-enter-guard.mjs': L(), 'probe/shadow-bake-guard.mjs': L(),
+  'probe/koi-ripple-guard.mjs': L(), 'probe/festival-lanterns-guard.mjs': L(), 'probe/birds-guard.mjs': L(),
+  'probe/duck-guard.mjs': L(), 'probe/macaw-guard.mjs': L(), 'probe/props-guard.mjs': L(),
+  'probe/pmrem-env-guard.mjs': L(), 'probe/context-restore-guard.mjs': L(),   // 亮度只与自身恢复前比
+  'probe/fixed-timestep-guard.mjs': L(), 'probe/koi-behavior-guard.mjs': L(),
+  'probe/turtle-wake-guard.mjs': L(), 'probe/lion-guard.mjs': L(), 'probe/festival-guard.mjs': L(),
+
+  // ── 浏览器 · pixel：绝对像素 / 亮度 / 色域阈值，或本机录制基线（CI 只手动触发）──
+  'probe/plum-guard.mjs': P(), 'probe/reel-guard.mjs': P(), 'probe/lamp-guard.mjs': P(),
+  'probe/mist-guard.mjs': P(), 'probe/postcard-guard.mjs': P(), 'probe/longexposure-guard.mjs': P(),
+  'probe/postcard-season-guard.mjs': P(), 'probe/peach-guard.mjs': P(), 'probe/wisteria-color.mjs': P(),
+  'probe/stone-audit.mjs': P(), 'probe/stele-legibility.mjs': P(), 'probe/figure-audit.mjs': P(),
+  'probe/refract-guard.mjs': P(), 'probe/weather-coverage.mjs': P(), 'probe/lampvol-guard.mjs': P(),
+  'probe/layout-fingerprint.mjs': P(),        // 本机录制基线（S 弯茎后待重录）
+  'probe/nearview-clarity-guard.mjs': P(), 'probe/volumetric-fog-guard.mjs': P(),
+  'probe/thunder-guard.mjs': P(), 'probe/afterrain-guard.mjs': P(), 'probe/sky-layer-guard.mjs': P(),
+  'probe/macaw-wing-guard.mjs': P(), 'probe/fireworks-guard.mjs': P(), 'probe/meteor-guard.mjs': P(),
+  'probe/censer-guard.mjs': P(), 'probe/hill-guard.mjs': P(), 'probe/indoor-precip-guard.mjs': P(),
+  'probe/shader-guard.mjs': P(), 'probe/postrain-guard.mjs': P(), 'probe/legibility-guard.mjs': P(),
+  'probe/fresnel-guard.mjs': P(), 'probe/peach-form-guard.mjs': P(), 'probe/night-sky-guard.mjs': P(),
+  'probe/desktop-quality-guard.mjs': P(),     // 三档画质 / 4K 预算按真 GPU 档位判
+  'probe/visit-carriage-guard.mjs': P(),      // 本机录制基线
+};
+
+export const TAGS = ['logic', 'pixel'];
+
+/** 判定 SUITES 的一条是否命中筛选：tag ∈ {logic,pixel,''}，kind ∈ {node,browser,''}。未登记 ⇒ 抛错（不静默漏跑）。 */
+export function gateMatches(rel, { tag = '', kind = '' } = {}){
+  const t = GATE_TAGS[rel];
+  if (!t) throw new Error(`门 ${rel} 没有 logic/pixel 标签（probe/_gate-tags.mjs）`);
+  if (tag && t.tag !== tag) return false;
+  if (kind === 'node' && t.browser) return false;
+  if (kind === 'browser' && !t.browser) return false;
+  return true;
+}
+
+/** `--shard=i/n`（1 起）：按在列表中的序号轮转分片，保证并集 = 全集、交集为空。 */
+export function shardOf(list, spec){
+  if (!spec) return list;
+  const m = /^(\d+)\/(\d+)$/.exec(String(spec));
+  if (!m) throw new Error(`--shard 格式应为 i/n：${spec}`);
+  const i = +m[1], n = +m[2];
+  if (!(n >= 1 && i >= 1 && i <= n)) throw new Error(`--shard 越界：${spec}`);
+  return list.filter((_, k) => k % n === i - 1);
+}

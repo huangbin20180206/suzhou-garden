@@ -118,6 +118,8 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { GATE_TAGS, gateMatches, shardOf } from './_gate-tags.mjs';
+import { firstReason, annotation, summaryMarkdown } from './_ci-report.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE = process.execPath;
@@ -178,6 +180,8 @@ const SUITES = [
   ['体检修复单测 audit-fix-unit', 'probe/audit-fix-unit.mjs'],
   /* 2026-11-29（polish4 B3）运行时健康摘要 __garden.health() 的纯逻辑 + 零网络接线不变量。纯 node，<0.2s。 */
   ['运行时健康摘要 health-unit', 'probe/health-unit.mjs'],
+  /* 2026-11-29（polish5）门分类标签（logic / pixel）+ CI 注解与汇总表的纯函数。纯 node，<0.3s。 */
+  ['门分类标签 gate-tags-unit', 'probe/gate-tags-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -740,6 +744,7 @@ const QUICK = new Set([
   'probe/ctx-restore-unit.mjs',        // 纯 node <0.2s（2026-11-28 上下文恢复内核）
   'probe/audit-fix-unit.mjs',          // 纯 node <0.2s（2026-11-29 体检修复）
   'probe/health-unit.mjs',             // 纯 node <0.2s（2026-11-29 运行时健康摘要）
+  'probe/gate-tags-unit.mjs',          // 纯 node <0.3s（2026-11-29 门分类标签）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
@@ -783,13 +788,23 @@ const GATE_TIMEOUT = new Map([
   /* 2026-11-29：mobile-lifecycle 两台设备各 6 组用例、每组"按住轮询直到走动"（软渲染下单次可达数十秒）⇒ 同档放宽 */
   ['probe/mobile-lifecycle-guard.mjs', 900000],
 ]);
-const timeoutFor = (rel) => GATE_TIMEOUT.get(rel) || 600000;
+/* HARK_TIMEOUT_SCALE（2026-11-29 · polish5）：SwiftShader 上整门的测量预算同比放大（缺省 1 = 不变）。 */
+const BUDGET_SCALE = Math.max(1, +process.env.HARK_TIMEOUT_SCALE || +process.env.GARDEN_TIMEOUT_SCALE || 1);
+const timeoutFor = (rel) => (GATE_TIMEOUT.get(rel) || 600000) * BUDGET_SCALE;
 const GATES_ARG = (process.argv.find(a => a.startsWith('--gates=')) || '').slice(8);
 const GATE_KEYS = GATES_ARG.split(',').map(s => s.trim()).filter(Boolean);
 const byGates = GATE_KEYS.length
   ? SUITES.filter(([label, p2]) => GATE_KEYS.some(k => p2.includes(k) || label.includes(k)))
   : null;
 const QUICK_MODE = process.argv.includes('--quick');
+/* ── `--tag=logic|pixel`、`--kind=node|browser`、`--shard=i/n`（2026-11-29 · polish5 第 2 项）──
+   CI 推送即跑"全部 logic 门"，按 shard 拆到并行 job；标签表在 probe/_gate-tags.mjs，
+   gate-tags-unit 保证 SUITES 每道门都有标签（未登记的门在这里直接抛错，不会静默漏跑）。 */
+const argVal = (k) => (process.argv.find(a => a.startsWith(`--${k}=`)) || '').slice(k.length + 3);
+const TAG_ARG = argVal('tag'), KIND_ARG = argVal('kind'), SHARD_ARG = argVal('shard');
+if (TAG_ARG && !['logic', 'pixel'].includes(TAG_ARG)) { console.error(`[verify-all] ✗ --tag 只认 logic / pixel：${TAG_ARG}`); process.exit(1); }
+if (KIND_ARG && !['node', 'browser'].includes(KIND_ARG)) { console.error(`[verify-all] ✗ --kind 只认 node / browser：${KIND_ARG}`); process.exit(1); }
+const IN_CI = process.env.GITHUB_ACTIONS === 'true';
 
 /* ══ `--changed`：按改动面挑门（2026-10-31）══════════════════════════════════
    为什么要它：全量 93 道实测 1h50m，其中大头是**每道门各自起一次浏览器 + 装配全园**
@@ -925,12 +940,20 @@ if (changedPick && !changedPick.forcedAll && !LIST.length){
   console.error('[verify-all] ✗ --changed 没能挑出任何门 —— 拒绝以「0 道门全绿」收场。改用全量或 --gates=');
   process.exit(1);
 }
+/* `--tag / --kind / --shard`（polish5）在上面 LIST 的结果上再筛一次（LIST 那段被 changed-map-unit 原样抽取执行，别往里塞）。 */
+const RUN = (TAG_ARG || KIND_ARG || SHARD_ARG) && !SELFTEST
+  ? shardOf(LIST.filter(([, rel]) => gateMatches(rel, { tag: TAG_ARG, kind: KIND_ARG })), SHARD_ARG)
+  : LIST;
 const gitHead = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
 const gitDirty = spawnSync('git', ['status', '--porcelain', '-uno'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim().length > 0;
 say(`[verify-all] HEAD=${gitHead || '?'}${gitDirty ? ' DIRTY' : ''} · ${new Date().toISOString()}`);
-if (byGates) say(`[verify-all] 🎯 --gates=${GATES_ARG} ⇒ 只跑 ${LIST.length} 道：${LIST.map(([l]) => l).join('、')}`);
+if ((TAG_ARG || KIND_ARG || SHARD_ARG) && !SELFTEST){
+  if (!RUN.length){ console.error(`[verify-all] ✗ --tag/--kind/--shard 筛出 0 道门 —— 拒绝以「0 道门全绿」收场`); process.exit(1); }
+  say(`[verify-all] 🏷 筛选 tag=${TAG_ARG || '*'} kind=${KIND_ARG || '*'} shard=${SHARD_ARG || '全部'} ⇒ ${RUN.length} 道`);
+}
+if (byGates) say(`[verify-all] 🎯 --gates=${GATES_ARG} ⇒ 只跑 ${RUN.length} 道：${RUN.map(([l]) => l).join('、')}`);
 if (QUICK_MODE && !SELFTEST && !changedPick?.forcedAll){
-  say(`[verify-all] ⚡ quick 模式：${LIST.length}/${SUITES.length} 道（快门 + 广覆盖；发布前仍须跑全量 npm run verify）`);
+  say(`[verify-all] ⚡ quick 模式：${RUN.length}/${SUITES.length} 道（快门 + 广覆盖；发布前仍须跑全量 npm run verify）`);
 }
 
 /* ── 红门重跑 + FLAKY 标注（2026-09-24）────────────────────────────────────
@@ -963,18 +986,20 @@ if (changedPick){
 }
 if (CHANGED_WHY) process.exit(0);   // 只问"会跑哪些"，不执行
 say(`[verify-all] 完整日志：${path.relative(ROOT, LOG)}`);
-say(gpuTag());
+const NODE_ONLY = RUN.every(([, rel]) => GATE_TAGS[rel] && !GATE_TAGS[rel].browser);
+const gpuTagMaybe = () => NODE_ONLY ? '[GPU] （本轮全是纯 node 门，不探测）' : gpuTag();
+say(gpuTagMaybe());
 say('');
-const failed = [], flaky = [];
+const failed = [], flaky = [], rows = [];
 const dumpRed = (name, tag, r, dt) => {
   say(`✗✗ 红门明细开始（${name}${tag}）—— 完整 stdout / stderr`);
   say((r.stdout || '').trim() || '(stdout 为空)');
   if ((r.stderr || '').trim()) say('[stderr]\n' + (r.stderr || '').trim());
   if (r.signal) say(`[signal] ${r.signal}`);
   say(`✗✗ 红门明细结束（${name}${tag}）`);
-  say(gpuTag());
+  say(gpuTagMaybe());
 };
-for (const [name, rel] of LIST){
+for (const [name, rel] of RUN){
   say(`── ${name} ──────────────────────────`);
   const t0 = Date.now();
   const r1 = spawnSync(NODE, [path.join(ROOT, rel)], { cwd: ROOT, encoding: 'utf8', timeout: timeoutFor(rel) });
@@ -1013,6 +1038,14 @@ for (const [name, rel] of LIST){
   say('');
   if (!ok) failed.push(name);
   else if (retried) flaky.push(name);
+  const reason = ok ? '' : firstReason(r.stdout, r.stderr, r.status, r.signal);
+  rows.push({ name, ok, flaky: ok && retried, secs: +dt, reason });
+  if (!ok && IN_CI) console.log(annotation(name, reason));
+}
+/* CI：汇总表写进 $GITHUB_STEP_SUMMARY（运行页正文，不登录也能看）。 */
+if (process.env.GITHUB_STEP_SUMMARY){
+  const title = process.env.VERIFY_SUMMARY_TITLE || `门禁汇总${TAG_ARG ? ' · ' + TAG_ARG : ''}${KIND_ARG ? ' · ' + KIND_ARG : ''}${SHARD_ARG ? ' · 分片 ' + SHARD_ARG : ''}`;
+  try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(rows, { title }) + '\n', 'utf8'); } catch {}
 }
 
 const flakyNote = flaky.length ? `偶发（FLAKY，重跑通过）${flaky.length} 道：${flaky.join('、')}` : '';
@@ -1022,7 +1055,7 @@ if (failed.length){
   console.error(`[verify-all] 完整日志：${path.relative(ROOT, LOG)}`);
   process.exit(1);
 }
-say(gpuTag());
+say(gpuTagMaybe());
 if (flaky.length){
   say(`[verify-all] ALL GATES PASS ✓ —— 但有 **${flaky.length} 道 FLAKY**：${flaky.join('、')}`);
   say('[verify-all] ⚠️ FLAKY ≠ 通过：它们是"不稳的门"，按 GPU 档位 / 就绪竞态两条线查；');
