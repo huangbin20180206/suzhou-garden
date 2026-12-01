@@ -80,3 +80,62 @@ test('A-02 逃生口 ?wxrule=legacy 只认 legacy', () => {
   assert.equal(parseWxRuleParam('?a=1&wxrule=legacy#x'), true);
   for (const s of ['', '?wxrule=1', '?wxrule=legacyx', '?xwxrule=legacy']) assert.equal(parseWxRuleParam(s), false, s);
 });
+
+/* Q-02：S 弯茎法线随弯折导数修正 */
+import { S_STEM, sStemUnitArrays, injectSStemBend } from '../src/09b-batch.js';
+test('Q-02 sStemUnitArrays 计算有限 aLatSlope，且剪切后法线与切线正交', () => {
+  const prof = [];
+  for (let i = 0; i <= S_STEM.segs; i++){
+    const t = i / S_STEM.segs;
+    prof.push({ y: t, lat: 3 * t * t - 2 * t * t * t });
+  }
+  const a = sStemUnitArrays(prof);
+  assert.equal(a.aLatSlope.length, a.aLat.length);
+  for (let i = 0; i < a.aLatSlope.length; i++) assert.ok(Number.isFinite(a.aLatSlope[i]));
+  const cols = S_STEM.radial + 1;
+  const ox = 0.2, oz = -0.15;
+  for (let i = 0; i < prof.length; i++){
+    const slope = a.aLatSlope[i * cols];
+    const sx = ox * slope, sz = oz * slope;
+    for (let j = 0; j < cols; j++){
+      const k = i * cols + j;
+      const nx = a.normal[k * 3], ny = a.normal[k * 3 + 1], nz = a.normal[k * 3 + 2];
+      const nySheared = ny - (nx * sx + nz * sz);
+      const dot = nx * sx + nySheared * 1 + nz * sz;
+      close(dot, 0, 1e-6);
+    }
+  }
+});
+test('Q-02 injectSStemBend 在有 beginnormal_vertex 时注入法线修正，深度着色器跳过', () => {
+  const stdVs = 'void main(){\n#include <beginnormal_vertex>\n#include <begin_vertex>\n}';
+  const stdOut = injectSStemBend(stdVs);
+  assert.match(stdOut, /#include <beginnormal_vertex>[\s\S]*objectNormal = normalize\(/);
+  assert.match(stdOut, /dot\(objectNormal\.xz, aStemOff \* aLatSlope\)/);
+  const depthVs = 'void main(){\n#include <begin_vertex>\n}';
+  const depthOut = injectSStemBend(depthVs);
+  assert.doesNotMatch(depthOut, /objectNormal/);
+  assert.match(depthOut, /transformed\.xz \+= aStemOff \* aLat;/);
+});
+
+/* Q-01：闪电与烟花统一灯光与曝光仲裁器 */
+import { combineSkyLightBoost } from '../src/00c-ux.js';
+test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、并发取较大值', () => {
+  assert.deepEqual(combineSkyLightBoost(0, 0), {
+    active: false, sunMul: 1, ambMul: 1, hemiMul: 1, expMul: 1,
+  });
+  assert.deepEqual(combineSkyLightBoost(0, 0.0001), {
+    active: false, sunMul: 1, ambMul: 1, hemiMul: 1, expMul: 1,
+  });
+  const lnOnly = combineSkyLightBoost(0.5, 0);
+  assert.equal(lnOnly.active, true);
+  close(lnOnly.sunMul, 7); close(lnOnly.ambMul, 4); close(lnOnly.hemiMul, 3.5); close(lnOnly.expMul, 1.25);
+  const fwOnly = combineSkyLightBoost(0, 0.8);
+  assert.equal(fwOnly.active, true);
+  close(fwOnly.sunMul, 1.96); close(fwOnly.ambMul, 3.08); close(fwOnly.hemiMul, 4.6); close(fwOnly.expMul, 1.144);
+  const both = combineSkyLightBoost(0.5, 0.8);
+  assert.equal(both.active, true);
+  close(both.sunMul, 7);       // 闪电主光更强
+  close(both.ambMul, 4);       // 闪电环境光更强
+  close(both.hemiMul, 4.6);    // 烟花半球光更强
+  close(both.expMul, 1.25);    // 闪电曝光增益更强
+});

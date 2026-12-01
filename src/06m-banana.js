@@ -342,6 +342,7 @@ function sStemUnitGeo(){
   g.setAttribute('normal', new THREE.BufferAttribute(a.normal, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(a.uv, 2));
   g.setAttribute('aLat', new THREE.BufferAttribute(a.aLat, 1));
+  g.setAttribute('aLatSlope', new THREE.BufferAttribute(a.aLatSlope, 1));
   g.setIndex(a.index);
   /* 包围球要包住横向弯折（着色器里才加上的偏移，几何本身是直的）：横偏上限 0.2/0.16 ⇒ 放宽 0.3 */
   g.computeBoundingSphere(); g.boundingSphere.radius += 0.3;

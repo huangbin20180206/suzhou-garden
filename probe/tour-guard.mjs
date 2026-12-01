@@ -47,7 +47,7 @@ function loadPlaywright(){
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
                '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 /* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
-const server = RUN_MAIN ? makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' }) : null;
+const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' });
 
 const results = [];
 const check = (name, ok, detail = '') => {

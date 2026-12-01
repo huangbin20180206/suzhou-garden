@@ -12,7 +12,8 @@ import { THREE } from '../vendor.js';
 import { AUX_PASS_HIDDEN } from './01-materials.js';
 import { skyMesh, scene, camera, renderer } from './02-scene.js';
 /* 第 4 批：减弱动效下压闪电的整屏泛白（零依赖模块，不新增环） */
-import { MOTION, lightningFlashGain } from './00c-ux.js';
+import { MOTION, lightningFlashGain, combineSkyLightBoost } from './00c-ux.js';
+export { combineSkyLightBoost };
 import { sun, amb, fill, hemiLight } from './09-lights.js';
 import { TAU, HOOKS, mulberry32 } from './00-config.js';
 
@@ -254,9 +255,9 @@ export function tickLightning(dt, tNow){
       if (L._group){ L._group.visible = false; L._boltMat.opacity = 0; L._streakMat.opacity = 0; }
       skyMesh.material.uniforms.uFlash.value = 0;
     }
-    /* 2026-10-30（同烟花 M8 修法）：离开雷雨时若灯还停在闪光倍率上 ⇒ 交还 applyEnv 重算一次（含月光增益、
-       月光色、主光方向），而不是自己把 ENV.cur 的几项写回 —— ENV.cur.sunIntensity 不含月光增益。 */
-    if (_lnLit) _lnRelease();
+    /* 2026-10-30（同烟花 M8 修法）：离开雷雨时若灯还停在闪光倍率上 ⇒ 经统一仲裁器归还（若无其它天象，交还 applyEnv）。 */
+    _skyLnF = 0;
+    _applySkyLightBoost();
     return;
   }
   /* 定格模式（见 LIGHTNING.hold 的注释）：按指定 tau 重放包络，不排新事件、不动 t0 */
@@ -279,7 +280,7 @@ function lnApply(tau){
      _bolt/_streak 都是 null。上面的 lnFlashAt 空值兜底让执行走到这里，
      不挡一下就会换成 "Cannot read properties of null (reading 'visible')"。
      此时本来就还没有闪电 ⇒ 闪光归零、直接返回。 */
-  if (!L._group){ L.flash = 0; return; }
+  if (!L._group){ L.flash = 0; _skyLnF = 0; _applySkyLightBoost(); return; }
   const fRaw = lnFlashAt(L._pulses, tau);
   /* ⚠️ "先闪电、后照亮"是**硬约束**（老黄原话："一定是闪电后才有照亮场景的效果"）：
      把照亮**铆在闪电网格的可见期上** —— 网格不可见的帧一律不许有闪光量。
@@ -309,32 +310,29 @@ function lnApply(tau){
   } else L._streakMat.opacity = 0;
   /* ③ 天幕/云层泛白（空中电闪） */
   skyMesh.material.uniforms.uFlash.value = f;
-  /* ④ 照亮整体：乘系数。
-     ⚠️ 2026-10-30（M8 同类问题，审查 S5-1）：原来**每帧无条件**按 ENV.cur 写四项 ——
-       · 主光基准用 ENV.cur.sunIntensity，不含 applyEnv 叠上的月光增益（雨夜月光虽为 0，但雷雨→雨后
-         初晴的过渡里月光会回来，闪完主光就掉一截）；
-       · 不闪的帧也写，会把同帧别的效果（以后的第三种"天上事件"）踩回基准。
-     现在与烟花同一套两态：只在有闪光量时写（主光基准取 applyEnv 发布的 sun.userData.envI），
-     闪完那一帧交还 applyEnv 一次，之后一盏灯都不碰。 */
-  if (f > 0){
+  /* ④ 照亮整体：经统一天象灯光仲裁器按当前各活跃事件峰值乘系数（只在有闪光量时写，收尾交还 applyEnv）。 */
+  _skyLnF = f;
+  _applySkyLightBoost();
+}
+/* Q-01：天象灯光与曝光统一仲裁器（实现见 00c-ux combineSkyLightBoost，闪电 × 烟花共享同一套乘子）。 */
+let _skyLnF = 0, _skyFwF = 0, _skyLit = false, _fwFillLit = false;
+function _applySkyLightBoost(){
+  const b = combineSkyLightBoost(_skyLnF, _skyFwF);
+  if (b.active){
     const C = ENV.cur;
     const sunBase = sun.userData.envI ?? C.sunIntensity;
-    sun.intensity = sunBase * (1 + f * 12);
-    amb.intensity = C.ambIntensity * (1 + f * 6);
-    hemiLight.intensity = C.hemiIntensity * (1 + f * 5);
-    renderer.toneMappingExposure = C.exposure * (1 + f * 0.5);
-    _lnLit = true;
-  } else if (_lnLit){
-    _lnRelease();
-  }
-}
-let _lnLit = false;                              // 闪电是否正把灯停在闪光倍率上（收尾一次用）
-function _lnRelease(){
-  _lnLit = false;
-  if (_reapplyEnv) _reapplyEnv();
-  else {                                         // 未注入 reapply 的宿主（单测桩）：退回旧的写回
-    sun.intensity = sun.userData.envI ?? ENV.cur.sunIntensity; amb.intensity = ENV.cur.ambIntensity;
-    hemiLight.intensity = ENV.cur.hemiIntensity; renderer.toneMappingExposure = ENV.cur.exposure;
+    sun.intensity = sunBase * b.sunMul;
+    amb.intensity = C.ambIntensity * b.ambMul;
+    hemiLight.intensity = C.hemiIntensity * b.hemiMul;
+    renderer.toneMappingExposure = C.exposure * b.expMul;
+    _skyLit = true;
+  } else if (_skyLit){
+    _skyLit = false;
+    if (_reapplyEnv) _reapplyEnv();
+    else {                                         // 未注入 reapply 的宿主（单测桩）：退回旧的写回
+      sun.intensity = sun.userData.envI ?? ENV.cur.sunIntensity; amb.intensity = ENV.cur.ambIntensity;
+      hemiLight.intensity = ENV.cur.hemiIntensity; renderer.toneMappingExposure = ENV.cur.exposure;
+    }
   }
 }
 /* 探针用：下一次 tick 立刻打一条闪电 */
@@ -443,9 +441,6 @@ let _fwCursor = 0;
    fillIntensity 从没生效过。现在染色基准一律取 ENV.cur（每帧从基准重算，仍不会累积）。
    只有 fill 的**方向**不在参数集里（09-lights 固定值、applyEnv 不写），故仍存一份用于收尾复位。 */
 const FW_FILL_POS0 = fill.position.clone();
-/* 上一帧烟花有没有抬过 sun/amb/hemi（见 tickFireworks 里那段"只在闪的时候才写灯"的注释）：
-   用来在闪光结束的那一帧把基准写回一次，之后就不再碰这几盏灯 —— 否则会每帧覆写闪电的照亮。 */
-let _fwLit = false;
 export function setFireworksForce(v){ FIREWORKS.force = v === null ? null : !!v; }
 export function fireworksState(){
   return { on: FIREWORKS.on, force: FIREWORKS.force, t: +FIREWORKS.t.toFixed(2),
@@ -732,12 +727,9 @@ export function tickFireworks(dt){
      现在方向光 8→18 倍、半球光 3.2→4.5 —— 环境光**不抬**（它是无方向的，抬它只会变回"粉色滤镜"）。 */
   if (f > 0.0001 && best >= 0){
     const C = ENV.cur;
-    const sunBase = sun.userData.envI ?? C.sunIntensity;
-    sun.intensity        = sunBase           * (1 + f * 1.2);
-    amb.intensity        = C.ambIntensity    * (1 + f * 2.6);
-    hemiLight.intensity  = C.hemiIntensity   * (1 + f * 4.5);
+    _skyFwF = f;
+    _applySkyLightBoost();
     fill.intensity       = C.fillIntensity   * (1 + f * 18.0);
-    renderer.toneMappingExposure = C.exposure * (1 + f * 0.18);
     ci = best;
     const t = Math.min(1, f * 1.6);
     /* 方向光从爆点照向园子：DirectionalLight 的方向 = position → target（默认原点），
@@ -754,13 +746,17 @@ export function tickFireworks(dt){
                            hs.g + (_fwCol[ci*3+1] - hs.g) * t * 0.6,
                            hs.b + (_fwCol[ci*3+2] - hs.b) * t * 0.6);
     hemiLight.groundColor.copy(C.hemiGround);
-    _fwLit = true;
-  } else if (_fwLit){
-    /* 收尾**一次**：fill 方向复位（参数集里没有方向），其余整套交给 applyEnv(ENV.cur) 重算
-       （强度/颜色/月光增益/曝光与正常路径完全一致），然后彻底松手（别再覆写闪电等效果）。 */
-    fill.position.copy(FW_FILL_POS0);
-    _reapplyEnv();
-    _fwLit = false;
+    _fwFillLit = true;
+  } else {
+    _skyFwF = 0;
+    if (_fwFillLit){
+      /* 收尾**一次**：fill 方向复位（参数集里没有方向），色温/fill 强度交给 applyEnv(ENV.cur) 重算，
+         若此时闪电仍在闪则立即再叠回闪电倍率，否则由仲裁器一次交还。 */
+      fill.position.copy(FW_FILL_POS0);
+      _fwFillLit = false;
+      if (_skyLnF > 0 && _reapplyEnv) _reapplyEnv();
+    }
+    _applySkyLightBoost();
   }
 }
 

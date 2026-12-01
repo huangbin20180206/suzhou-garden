@@ -13,13 +13,14 @@
 // 删掉本文件 + 11-loop 里那几行接线，页面照常跑（只是少了这几项体验），与 11b 同一声明。
 import { HOOKS } from './00-config.js';
 import { camera, controls, CAM_MIN_DIST, CAM_MIN_POLAR, CAM_MAX_POLAR, PROBE_DRIVEN, QOS_IMMUNE, GPU_TIER_FORCED } from './02-scene.js';
-import { ENV, ENV_SEASON, applyState, settleEnv, envEl, REEL, toggleReel, stopSeasonDemo } from './12-env.js';
+import { ENV, ENV_SEASON, applyState, settleEnv, envEl, REEL, toggleReel, stopSeasonDemo, festivalState, fireworksState } from './12-env.js';
 import { ENV_WEATHER } from './12a-presets.js';
 import { SEASON_DOY } from './12g-phenology.js';
-import { introCancel, cancelCamFly, tourStop } from './08d-tour.js';
+import { introCancel, cancelCamFly, tourStop, gotoViewpoint } from './08d-tour.js';
 import {
   SOUND_PREF_KEY, parseSoundPrefs, serializeSoundPrefs, batteryShouldDowngrade,
   SEEN_KEY, parseSeen, serializeSeen, encodeView, decodeView,
+  MOTION, isHelpToggleKey, isZenToggleKey, CURATED_SCENES, findCuratedScene,
 } from './00c-ux.js';
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };   // 隐私模式：读不到当没有
@@ -34,8 +35,10 @@ export function toast(msg, ms = 3200){
     _toastEl.setAttribute('role', 'status');
     _toastEl.setAttribute('aria-live', 'polite');
     _toastEl.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:min(520px,86vw);' +
-      'padding:8px 16px;background:#fffbeee8;color:#302c25;border-radius:6px;z-index:14;pointer-events:none;' +
-      'font:13px/1.6 serif;box-shadow:0 4px 14px rgba(0,0,0,.25);transition:opacity .3s;opacity:0';
+      'padding:8px 16px;background:rgba(252,248,238,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
+      'color:#302c25;border:1px solid rgba(138,122,95,.32);border-radius:6px;z-index:14;pointer-events:none;' +
+      'font:13px/1.6 serif;box-shadow:0 8px 24px rgba(24,20,14,.22);' +
+      (MOTION.reduced ? 'opacity:0' : 'transition:opacity .3s;opacity:0');
     document.body.appendChild(_toastEl);
   }
   _toastEl.textContent = msg;
@@ -231,11 +234,254 @@ function initFreshDots(){
   document.getElementById('hourSlider')?.addEventListener('input', () => mark('hour'));
 }
 
+/* ── ⑥ 快捷键速查浮层（按 ? 切换，不占主面板尺寸）────────────────────────────── */
+const SHORTCUT_ITEMS = [
+  ['WASD / 方向键', '漫游行走'],
+  ['1~4 / QWER', '时段 / 四季'],
+  ['T / Z', '巡游 / 下一机位'],
+  ['L / Y', '时光流转 / 四季演示'],
+  ['C / M', '珠帘卷放 / 音景开关'],
+  ['X / P', '偶得一景 / 留影明信片'],
+  ['D / V / B / N', '灯会 / 烟花 / 虹桥 / 鱼趣'],
+  ['U', '纯净观景模式'],
+  ['0 / Home', '重置视角'],
+  ['Esc', '收起浮层 / 退出漫游或纯净'],
+];
+function initShortcutsOverlay(){
+  if (PROBE_DRIVEN) return () => {};
+  let el = null;
+  const isOpen = () => !!(el && !el.hidden);
+  const close = () => {
+    if (!el || el.hidden) return;
+    el.hidden = true;
+    el.style.opacity = '0';
+  };
+  const ensure = () => {
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'ux-shortcuts';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', '游园快捷键');
+    el.hidden = true;
+    el.style.cssText =
+      'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,88vw);' +
+      'padding:16px 20px;background:rgba(252,248,238,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
+      'color:#302c25;border:1px solid rgba(138,122,95,.34);border-radius:8px;z-index:15;' +
+      'font:13px/1.75 "Songti SC","SimSun","Noto Serif SC",serif;box-shadow:0 12px 34px rgba(24,20,14,.28);' +
+      (MOTION.reduced ? 'opacity:0' : 'transition:opacity .2s;opacity:0');
+    const rows = SHORTCUT_ITEMS.map(([k, desc]) =>
+      '<div style="display:flex;justify-content:space-between;gap:14px;padding:3px 0;border-bottom:1px dashed rgba(138,122,95,.18)">' +
+      '<kbd style="font:11.5px/1.4 ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:4px;' +
+      'background:rgba(96,72,48,.10);border:1px solid rgba(96,72,48,.22);color:#3b3124;white-space:nowrap">' + k + '</kbd>' +
+      '<span style="color:#463e32">' + desc + '</span></div>'
+    ).join('');
+    el.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+      '<b style="font-size:15px;letter-spacing:.14em;color:#262119">游园快捷键</b>' +
+      '<button type="button" aria-label="关闭快捷键说明" style="width:28px;height:28px;border:none;background:transparent;' +
+      'color:#8a7a5f;font-size:16px;line-height:1;cursor:pointer">✕</button></div>' +
+      rows +
+      '<div style="margin-top:8px;font-size:11.5px;color:#7a6d59;text-align:right">按 ? 切换显示</div>';
+    el.querySelector('button').addEventListener('click', close);
+    document.body.appendChild(el);
+    return el;
+  };
+  const toggle = () => {
+    const card = ensure();
+    if (!card.hidden){ close(); return; }
+    card.hidden = false;
+    requestAnimationFrame(() => { if (card && !card.hidden) card.style.opacity = '1'; });
+  };
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen()){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+      return;
+    }
+    if (isHelpToggleKey(e)){
+      e.preventDefault();
+      toggle();
+    }
+  }, true);
+  addEventListener('pointerdown', (e) => {
+    if (isOpen() && el && !el.contains(e.target)) close();
+  }, true);
+  return toggle;
+}
+
+/* ── ⑦ 右上角「佳境」速览条 + 纯净观景模式（仅终端用户，门禁下跳过）──────────── */
+const SCENE_BAR_CSS =
+  '#ux-scenes{position:fixed;top:18px;right:20px;z-index:9;display:flex;align-items:center;flex-wrap:wrap;gap:4px;' +
+  'max-width:min(760px,calc(100vw - 220px));padding:5px 8px;background:rgba(252,248,238,.86);' +
+  'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(138,122,95,.32);' +
+  'border-radius:8px;box-shadow:0 6px 20px rgba(24,20,14,.20);font:12px/1.2 "Songti SC","SimSun","Noto Serif SC",serif;' +
+  'color:#302c25;user-select:none;transition:opacity .35s ease,transform .35s ease}' +
+  '#ux-scenes .ux-sb-body{display:flex;align-items:center;flex-wrap:wrap;gap:3px}' +
+  '#ux-scenes.collapsed .ux-sb-body{display:none}' +
+  '#ux-scenes .ux-sb-sep{width:1px;height:14px;background:rgba(96,72,48,.24);margin:0 3px}' +
+  '#ux-scenes button{font:inherit;padding:5px 9px;border-radius:5px;border:1px solid transparent;' +
+  'background:transparent;color:#302c25;cursor:pointer;white-space:nowrap;' +
+  'transition:background .18s ease,color .18s ease,border-color .18s ease}' +
+  '#ux-scenes button:hover{background:rgba(96,72,48,.12)}' +
+  '#ux-scenes button.on{background:#282c2a;color:#faf5e8;border-color:rgba(240,228,200,.35)}' +
+  '#ux-scenes .ux-sb-toggle{font-weight:600;letter-spacing:.1em;display:inline-flex;align-items:center;gap:5px}' +
+  '#ux-scenes .ux-sb-toggle::before{content:"";width:6px;height:6px;border-radius:50%;background:#b84434}' +
+  '#ux-zen-exit{position:fixed;right:18px;bottom:18px;z-index:14;display:none;padding:7px 14px;border-radius:999px;' +
+  'background:rgba(20,22,26,.68);color:#f3efe5;border:1px solid rgba(240,228,200,.28);' +
+  'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;' +
+  'font:12px/1.2 "Songti SC","SimSun","Noto Serif SC",serif;box-shadow:0 4px 14px rgba(0,0,0,.28)}' +
+  '#ux-zen-exit:hover{background:rgba(20,22,26,.86)}' +
+  'body.ux-zen #hud,body.ux-zen #stats,body.ux-zen #env,body.ux-zen #ux-scenes{opacity:0!important;pointer-events:none!important}' +
+  'body.ux-zen #ux-zen-exit{display:block}' +
+  '@media (max-width:768px),(hover:none){' +
+  '#ux-scenes{top:10px;right:12px;max-width:calc(100vw - 24px)}' +
+  '#ux-scenes button{min-height:44px;padding:8px 11px}' +
+  '#ux-zen-exit{min-height:44px;padding:10px 16px}}' +
+  '@media (prefers-reduced-motion:reduce){#ux-scenes,#ux-scenes button{transition:none}}';
+
+function initSceneBar({ Snd, toggleShortcuts }){
+  let search = '';
+  try { search = location.search; } catch { search = ''; }
+  if (PROBE_DRIVEN && !/[?&]uxbar=1(?:&|#|$)/.test(search)) return;
+  const st = document.createElement('style');
+  st.id = 'ux-scenes-css';
+  st.textContent = SCENE_BAR_CSS;
+  document.head.appendChild(st);
+
+  const bar = document.createElement('nav');
+  bar.id = 'ux-scenes';
+  bar.setAttribute('aria-label', '佳境速览与快捷入口');
+  if (innerWidth < 960) bar.classList.add('collapsed');
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'ux-sb-toggle';
+  toggleBtn.textContent = '佳境';
+  toggleBtn.setAttribute('aria-expanded', bar.classList.contains('collapsed') ? 'false' : 'true');
+  toggleBtn.addEventListener('click', () => {
+    const collapsed = bar.classList.toggle('collapsed');
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+  bar.appendChild(toggleBtn);
+
+  const body = document.createElement('div');
+  body.className = 'ux-sb-body';
+  const sceneBtns = new Map();
+  const clearSceneMarks = () => { for (const b of sceneBtns.values()) b.classList.remove('on'); };
+
+  const applyCuratedScene = (id) => {
+    const sc = findCuratedScene(id);
+    if (!sc) return;
+    HOOKS.walkExit?.();
+    if (REEL.on) toggleReel();
+    stopSeasonDemo('scene');
+    introCancel(); tourStop(); cancelCamFly();
+    const festBtn = envEl && envEl.querySelector('[data-act="festival"]');
+    const fwBtn = envEl && envEl.querySelector('[data-act="fireworks"]');
+    if (festivalState().on && sc.act !== 'festival') festBtn?.click();
+    if (fireworksState().on && sc.act !== 'fireworks') fwBtn?.click();
+    applyState({ season: sc.season, hour: sc.hour, weather: sc.weather }, { via: 'ui' });
+    if (sc.act === 'festival' && !festivalState().on) festBtn?.click();
+    if (sc.act === 'fireworks' && !fireworksState().on) fwBtn?.click();
+    gotoViewpoint(sc.view, 1.5, 'manual');
+    clearSceneMarks();
+    sceneBtns.get(id)?.classList.add('on');
+    toast(`${sc.label} · ${sc.desc}`);
+  };
+
+  for (const sc of CURATED_SCENES){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.scene = sc.id;
+    b.textContent = sc.label;
+    b.title = sc.desc;
+    b.addEventListener('click', () => applyCuratedScene(sc.id));
+    sceneBtns.set(sc.id, b);
+    body.appendChild(b);
+  }
+
+  const sep = document.createElement('span');
+  sep.className = 'ux-sb-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  body.appendChild(sep);
+
+  const mkQuick = (label, title, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', onClick);
+    body.appendChild(b);
+    return b;
+  };
+  const walkQuick = mkQuick('漫游', '第一人称漫游（WASD）', () => {
+    envEl?.querySelector('button[data-act="walk"]')?.click();
+    setTimeout(syncQuick, 0);
+  });
+  const soundQuick = mkQuick('音景', '开关环境音景（M）', () => {
+    envEl?.querySelector('button[data-act="sound"]')?.click();
+    setTimeout(syncQuick, 0);
+  });
+  const setZen = (on) => {
+    const next = !!on;
+    document.body.classList.toggle('ux-zen', next);
+    if (next) toast('已进入纯净观景（按 U 或 Esc 退出）', 2200);
+  };
+  mkQuick('纯净', '隐藏全部界面，沉浸观景（U）', () => setZen(!document.body.classList.contains('ux-zen')));
+  mkQuick('?', '快捷键说明（?）', () => toggleShortcuts());
+
+  bar.appendChild(body);
+  document.body.appendChild(bar);
+
+  const exitZenBtn = document.createElement('button');
+  exitZenBtn.id = 'ux-zen-exit';
+  exitZenBtn.type = 'button';
+  exitZenBtn.textContent = '退出纯净（U / Esc）';
+  exitZenBtn.addEventListener('click', () => setZen(false));
+  document.body.appendChild(exitZenBtn);
+
+  function syncQuick(){
+    const walkOn = !!envEl?.querySelector('button[data-act="walk"]')?.classList.contains('on');
+    walkQuick.classList.toggle('on', walkOn);
+    soundQuick.classList.toggle('on', !!(Snd && Snd.on));
+  }
+  envEl?.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('button[data-axis]')) clearSceneMarks();
+    setTimeout(syncQuick, 0);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.body.classList.contains('ux-zen')){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setZen(false);
+      return;
+    }
+    if (isZenToggleKey(e)){
+      e.preventDefault();
+      setZen(!document.body.classList.contains('ux-zen'));
+      return;
+    }
+    setTimeout(syncQuick, 0);
+  }, true);
+  syncQuick();
+}
+
 /* ── 总装：11-loop 在 Snd / QOS / WALK 建好之后调一次 ── */
 export function initUx({ Snd, QOS }){
   const saveSound = bindSoundPrefs(Snd);
   watchBattery(QOS);
   initFreshDots();
+  const toggleShortcuts = initShortcutsOverlay();
+  initSceneBar({ Snd, toggleShortcuts });
+  if (!PROBE_DRIVEN){
+    let fedHintShown = false;
+    HOOKS.onPondClick = () => {
+      if (fedHintShown) return;
+      fedHintShown = true;
+      toast('投饵惊鲤 · 水波漾开，锦鲤循声而来');
+    };
+  }
   addEventListener('hashchange', () => { if (applySharedView(location.hash)) toast('已按链接换到分享的景色'); });
   return { saveSound };
 }

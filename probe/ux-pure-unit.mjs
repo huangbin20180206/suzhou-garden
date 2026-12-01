@@ -9,7 +9,8 @@ import {
   batteryShouldDowngrade, parseSoundPrefs, serializeSoundPrefs, parseSeen, serializeSeen, SEEN_ENTRIES,
   VISTA_COOLDOWN_MS, vistaMayShow, classifyCardGesture, pickVistaSpot, VISTA_HOLD_MS, touchLookGain, TOUCH_LOOK_BASE, walkHintMode, walkHintVerdict, WALK_HINT,
   stickResponse, combineMove, STICK_RADIUS, STICK_DEAD,
-  encodeView, decodeView,
+  encodeView, decodeView, isHelpToggleKey,
+  isZenToggleKey, parseMotesParam, sunMoteOpacity, CURATED_SCENES, findCuratedScene,
 } from '../src/00c-ux.js';
 
 const OPTS = { seasons:['spring','summer','autumn','winter'],
@@ -248,4 +249,68 @@ test('步行提示：首次出、记过不出、门禁常驻；真走起来（�
   assert.equal(walkHintVerdict(10000, 5), null, '只挪了一点：继续显示');
   assert.equal(walkHintVerdict(WALK_HINT.maxMs, 0), 'timeout');
   assert.equal(walkHintVerdict(WALK_HINT.maxMs, 99), 'learned', '超时那刻已走够 ⇒ 仍算学会');
+});
+
+test('快捷键速查浮层触发键：只认 ?（H 归「细雨」天气），带修饰键或焦点在输入框内跳过', () => {
+  assert.equal(isHelpToggleKey({ key: '?' }), true);
+  assert.equal(isHelpToggleKey({ key: 'h' }), false, 'H 是细雨天气键，不能再抢');
+  assert.equal(isHelpToggleKey({ key: 'H' }), false);
+  assert.equal(isHelpToggleKey({ key: '/' }), false);
+  assert.equal(isHelpToggleKey({ key: '?', ctrlKey: true }), false);
+  assert.equal(isHelpToggleKey({ key: '?', metaKey: true }), false);
+  assert.equal(isHelpToggleKey({ key: '?', altKey: true }), false);
+  assert.equal(isHelpToggleKey({ key: '?', target: { tagName: 'INPUT' } }), false);
+  assert.equal(isHelpToggleKey({ key: '?', target: { tagName: 'textarea' } }), false);
+  assert.equal(isHelpToggleKey({ key: '?', target: { isContentEditable: true, tagName: 'DIV' } }), false);
+  assert.equal(isHelpToggleKey(null), false);
+});
+
+test('纯净模式触发键 U：大小写都认；修饰键 / 长按 / 输入法 / 输入框跳过', () => {
+  assert.equal(isZenToggleKey({ key: 'u' }), true);
+  assert.equal(isZenToggleKey({ key: 'U' }), true);
+  assert.equal(isZenToggleKey({ key: 'y' }), false);
+  assert.equal(isZenToggleKey({ key: 'u', ctrlKey: true }), false);
+  assert.equal(isZenToggleKey({ key: 'u', repeat: true }), false);
+  assert.equal(isZenToggleKey({ key: 'u', isComposing: true }), false);
+  assert.equal(isZenToggleKey({ key: 'u', target: { tagName: 'INPUT' } }), false);
+  assert.equal(isZenToggleKey({ key: 'u', target: { isContentEditable: true, tagName: 'DIV' } }), false);
+  assert.equal(isZenToggleKey(null), false);
+});
+
+test('晨昏光尘：正午 / 夜 / 雨 / 雪 / 雾 / 关闭 ⇒ 0；金色时刻 > 0 且不超过 0.38', () => {
+  assert.equal(parseMotesParam('?motes=0'), false);
+  assert.equal(parseMotesParam('?a=1&motes=0#x'), false);
+  for (const s of ['', '?motes=1', '?motes=00', '?xmotes=0']) assert.equal(parseMotesParam(s), true, s);
+  assert.equal(sunMoteOpacity({ hour: 12.5 }), 0, '正午默认画面零光尘');
+  assert.equal(sunMoteOpacity({ hour: 3 }), 0);
+  assert.equal(sunMoteOpacity({ hour: 22 }), 0);
+  assert.equal(sunMoteOpacity({ hour: 7.5, enabled: false }), 0);
+  assert.equal(sunMoteOpacity({ hour: 7.5, starAmount: 0.4 }), 0);
+  assert.equal(sunMoteOpacity({ hour: 7.5, rain: 0.2 }), 0);
+  assert.equal(sunMoteOpacity({ hour: 17.4, snow: 0.2 }), 0);
+  assert.equal(sunMoteOpacity({ hour: 17.4, fog: 0.012 }), 0);
+  const am = sunMoteOpacity({ hour: 7.5 }), pm = sunMoteOpacity({ hour: 17.4 });
+  assert.ok(am > 0.3 && am <= 0.38, 'am=' + am);
+  assert.ok(pm > 0.3 && pm <= 0.38, 'pm=' + pm);
+  assert.ok(sunMoteOpacity({ hour: 6.0 }) < am, '边缘比峰值淡');
+  assert.ok(Math.abs(sunMoteOpacity({ hour: 31.5 }) - sunMoteOpacity({ hour: 7.5 })) < 1e-12, '小时回绕');
+  assert.equal(sunMoteOpacity({ hour: NaN }), 0);
+});
+
+test('佳境六景：id 唯一、冻结、三轴全部合法（天气 × 季节互斥）、机位 id 与节庆动作取值合法', async () => {
+  assert.equal(CURATED_SCENES.length, 6);
+  assert.equal(new Set(CURATED_SCENES.map(s => s.id)).size, 6);
+  assert.ok(Object.isFrozen(CURATED_SCENES) && CURATED_SCENES.every(s => Object.isFrozen(s)));
+  const { weatherMutexReason } = await import('../src/12a-presets.js');
+  const VIEWS = ['hero', 'stele', 'hall', 'pavilion', 'overview', 'koi', 'plaque', 'bridge', 'lantern', 'heroPeak',
+                 'fireworks', 'plumRed', 'plumYellow', 'osmanthus', 'rainbow', 'meteor', 'stable', 'stableNear'];
+  for (const s of CURATED_SCENES){
+    assert.equal(weatherMutexReason(s.weather, s.season), null, `${s.id}：${s.weather} × ${s.season} 不合法`);
+    assert.ok(s.hour >= 0 && s.hour < 24, s.id + ' hour');
+    assert.ok(VIEWS.includes(s.view), s.id + ' view=' + s.view);
+    assert.ok(s.act === undefined || s.act === 'festival' || s.act === 'fireworks', s.id + ' act');
+    assert.ok(s.label && s.desc, s.id + ' 文案');
+  }
+  assert.equal(findCuratedScene('autumnGold').hour, 17.15);
+  assert.equal(findCuratedScene('nope'), null);
 });

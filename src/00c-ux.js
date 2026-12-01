@@ -55,6 +55,21 @@ export function autoFlyDur(dur, owner, reduced){
 export const LIGHTNING_REDUCED_GAIN = 0.25;
 export function lightningFlashGain(reduced){ return reduced ? LIGHTNING_REDUCED_GAIN : 1; }
 
+/* Q-01：天象灯光与曝光统一仲裁器（闪电 × 烟花共享同一套 sun/amb/hemi/exposure 乘子，取活跃峰值）。
+   放在零依赖纯模块 00c-ux，供 12b-sky 运行时使用及纯 node 单测直接导入。 */
+export function combineSkyLightBoost(lnF, fwF){
+  const ln = Math.max(0, Number(lnF) || 0);
+  const fw = Math.max(0, Number(fwF) || 0);
+  const lnOn = ln > 0, fwOn = fw > 0.0001;
+  return {
+    active: lnOn || fwOn,
+    sunMul: Math.max(lnOn ? 1 + ln * 12 : 1, fwOn ? 1 + fw * 1.2 : 1),
+    ambMul: Math.max(lnOn ? 1 + ln * 6 : 1, fwOn ? 1 + fw * 2.6 : 1),
+    hemiMul: Math.max(lnOn ? 1 + ln * 5 : 1, fwOn ? 1 + fw * 4.5 : 1),
+    expMul: Math.max(lnOn ? 1 + ln * 0.5 : 1, fwOn ? 1 + fw * 0.18 : 1),
+  };
+}
+
 /* ══ 2. 省电降档判据 ═══════════════════════════════════════════════════════
    电量 < 20% 且**未充电**才降。level 非数 / 越界一律当"不知道"⇒ 不降（宁可不动也别误降）。 */
 export const BATTERY_LOW = 0.2;
@@ -430,4 +445,59 @@ export function createHealth({ now = () => 0, capacity = 1200 } = {}){
       };
     },
   };
+}
+
+/* ══ 10. 快捷键速查浮层触发键判定（纯函数）══════════════════════════════════
+   按 `?` 或 `H` 切换速查浮层；组合键或焦点在可编辑输入框内时不触发，避免抢占输入。 */
+export function isHelpToggleKey(e){
+  if (!e || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || '').toUpperCase()))) return false;
+  /* 只认 ?：H 已被「细雨」天气占用（12-env 的 wmap），不能再抢。 */
+  return e.key === '?';
+}
+
+/* ══ 11. 纯净观景模式（U）触发键 ═══════════════════════════════════════════
+   隐藏全部界面只留画面；与 isHelpToggleKey 同口径（修饰键 / 长按 / 输入法 / 输入框一律不触发）。 */
+export function isZenToggleKey(e){
+  if (!e || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing) return false;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || '').toUpperCase()))) return false;
+  return e.key === 'u' || e.key === 'U';
+}
+
+/* ══ 12. 晨昏光尘（金色时刻的阳光微尘）══════════════════════════════════════
+   复用萤火粒子（零新增 draw call）：晨 5.6~9.4h、暮 16.0~19.1h 两段钟形曲线，正午为 0；
+   夜（starAmount）/ 雨雪 / 浓雾一律压到 0。逃生口 ?motes=0。 */
+export function parseMotesParam(search){
+  return !/[?&]motes=0(?:&|#|$)/.test(String(search || ''));
+}
+const _bell = (h, lo, hi) => {
+  if (!(h > lo && h < hi)) return 0;
+  const t = (h - lo) / (hi - lo);
+  return Math.sin(Math.PI * t) ** 2;
+};
+export function sunMoteOpacity({ hour, rain = 0, snow = 0, fog = 0, starAmount = 0, enabled = true } = {}){
+  if (!enabled) return 0;
+  const h = ((Number(hour) % 24) + 24) % 24;
+  if (!Number.isFinite(h)) return 0;
+  if (starAmount > 0.15 || rain > 0.05 || snow > 0.05 || fog > 0.0085) return 0;
+  const golden = Math.max(_bell(h, 5.6, 9.4), _bell(h, 16.0, 19.1));
+  const calm = Math.max(0, Math.min(1, 1 - starAmount / 0.15)) * Math.max(0, Math.min(1, 1 - Math.max(rain, snow) / 0.05));
+  return 0.38 * golden * calm;
+}
+
+/* ══ 13. 「佳境」六景（一键直达的代表景色）═════════════════════════════════
+   每一景都是合法三轴组合（单测对着 weatherMutexReason 断言）；act = 附带开启的节庆演出。
+   view = 08d-tour 的机位 id。 */
+export const CURATED_SCENES = Object.freeze([
+  Object.freeze({ id: 'summerLotus', label: '荷风盛夏', season: 'summer', hour: 8.5, weather: 'clear', view: 'hall', desc: '晨光荷池 · 远香堂对景' }),
+  Object.freeze({ id: 'autumnGold', label: '秋夕金波', season: 'autumn', hour: 17.15, weather: 'clear', view: 'overview', desc: '黄金暮色 · 满园秋波' }),
+  Object.freeze({ id: 'springMist', label: '烟雨江南', season: 'spring', hour: 10.2, weather: 'drizzle', view: 'bridge', desc: '春雨烟岚 · 石拱桥映水' }),
+  Object.freeze({ id: 'lanternNight', label: '上元灯夜', season: 'autumn', hour: 21.3, weather: 'clear', act: 'festival', view: 'hall', desc: '河灯映水 · 满园灯火' }),
+  Object.freeze({ id: 'fireworksNight', label: '除夕烟火', season: 'winter', hour: 21.3, weather: 'clear', act: 'fireworks', view: 'fireworks', desc: '漫天烟火 · 彩光照庭院' }),
+  Object.freeze({ id: 'snowPlum', label: '踏雪寻梅', season: 'winter', hour: 10.0, weather: 'snowclear', view: 'plumRed', desc: '雪霁初晴 · 暗香红梅' }),
+]);
+export function findCuratedScene(id){
+  return CURATED_SCENES.find(s => s.id === id) || null;
 }

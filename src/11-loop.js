@@ -3,7 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView } from './11c-ux.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -220,6 +220,11 @@ const _swimmerWorld = new THREE.Vector3();   // 鱼/龟起涟漪要世界坐标�
    collectAOSkip 补收一次：08 body 末尾的首次收集早于本模块。 */
 const fireflies = makeFireflies();
 world.add(fireflies);
+const MOTES_ON = (() => {
+  let s = '';
+  try { s = location.search; } catch { s = ''; }
+  return parseMotesParam(s) && (!PROBE_DRIVEN || /[?&]motes=1(?:&|#|$)/.test(s));
+})();
 const lensWeather = makeLensWeather(camera);
 const _lensWindOut = { x: 0, y: 0 }, _lensWindV2 = new THREE.Vector2();   // A-01 复用（帧内零分配）
 collectAOSkip();
@@ -277,7 +282,8 @@ renderer.domElement.addEventListener('pointerup', (e)=>{
      "点水面出涟漪"共存而不是抢事件（计划书 v2.0 补注①），因此不需要新增手势，
      iPad 触摸也天然可用（pointer 事件本就覆盖触摸）。饵点由 dropBait 夹紧在池域内（防鱼上岸）。 */
   if (ok){ spawnRipple(hit.point.x, hit.point.z, frameT, 5, 1.6);
-           dropBait(hit.point.x, hit.point.z, frameT); }
+           dropBait(hit.point.x, hit.point.z, frameT);
+           HOOKS.onPondClick?.(); }
   lastClickRipple = { at: performance.now(), hit: ok, bait: ok,
     x: hit ? hit.point.x : null, z: hit ? hit.point.z : null };
 });
@@ -1336,7 +1342,15 @@ function frameWork(){
     const fireWant = natureGates(ENV.cur, ENV.season, effW, _ngOut).fireflies;   // 复用对象（第 5 批）
     const fu = fireflies.material.uniforms.uOpacity;
     fu.value += (fireWant - fu.value) * Math.min(1, dt * 1.6);
-    fireflies.visible = fu.value > 0.01;
+    /* 晨昏光尘（2026-12-01）：复用萤火粒子的第二路不透明度 uMoteOpacity，零新增 draw call。
+       门禁（webdriver）默认关：晨/暮的像素门不该被新增的粒子改写；?motes=1 可在门禁下强开。 */
+    const mu = fireflies.material.uniforms.uMoteOpacity;
+    const moteWant = sunMoteOpacity({
+      hour: ENV.hour, rain: rainNow, snow: ENV.cur.snowAmount || 0,
+      fog: scene.fog ? scene.fog.density : 0, starAmount: ENV.cur.starAmount || 0, enabled: MOTES_ON,
+    });
+    mu.value += (moteWant - mu.value) * Math.min(1, dt * 1.4);
+    fireflies.visible = fu.value > 0.01 || mu.value > 0.01;
     /* A-01（2026-11-29）：世界风 → 屏幕风（投到相机右向量上），?rainwind=0 回原样传世界向量。
        matrixWorld 第 0 列 = 相机右向量（世界）；此处是上一帧的相机矩阵，差一帧对雨丝倾向无感。 */
     const _wv = WIND.uWindVec.value, _me = camera.matrixWorld.elements;
@@ -1893,7 +1907,8 @@ function startAfterWarm(){
             /* 开场运镜：loading 层淡出的 0.7s 正好遮住起幅跳切。探针/减弱动效默认不播（?intro=1 强制）。 */
             /* 第 4 批：带分享 hash 打开 ⇒ 先按链接落景（环境走 applyState、机位直接就位），
                用上了就不再放开场运镜 —— 收链接的人要看的是"那一幅画"，不是开场飞行。 */
-            if (!applySharedView(location.hash)) introMaybeAuto();
+            // 自测先于收层启动；固定采样中的机位/环境不再被开场或分享落景覆盖。
+            if (!/[?&]selftest=1(?:&|#|$)/.test(location.search) && !applySharedView(location.hash)) introMaybeAuto();
             /* ?precompile=1：开园后等主线程空下来，把"初始隐藏"的对象（雨/雪/萤火/镜前雨/烟花…）并行预编掉，
                让第一次切到雨/雪/夜/灯会时不再现场编译着色器（见 parallelPrecompile 注释）。 */
             if (PERF.precompile){
@@ -2101,6 +2116,7 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   lampVolState, setLampVol,
                   /* 氛围粒子：门禁断言"夏夜晴有萤火 / 暴雨有镜前雨" */
                   fireflyOpacity: () => fireflies.material.uniforms.uOpacity.value,
+                  moteOpacity: () => fireflies.material.uniforms.uMoteOpacity.value,
                   lensLevel: () => lensWeather.level(),
                   clickRippleLast: () => lastClickRipple,
                   /* 涟漪声（批次 #22）：门禁要能按 kind/strength 三类分别触发一次，

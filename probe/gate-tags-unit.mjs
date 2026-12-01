@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { GATE_TAGS, gateMatches, shardOf } from './_gate-tags.mjs';
 import { escapeData, escapeProp, firstReason, annotation, summaryMarkdown } from './_ci-report.mjs';
 
@@ -96,4 +97,25 @@ test('ci.yml：推送即跑 logic 浏览器门（分片与 matrix 一致），pi
   assert.match(pixelJob, /--tag=pixel/);
   assert.match(y, /--kind=node/, 'node 门应经 verify-all 跑以获得注解与汇总');
   assert.match(y, /HARK_TIMEOUT_SCALE/);
+});
+
+test('ci.yml：标签事件与常规 PR 验证、其它标签事件互不取消', () => {
+  const y = read('.github/workflows/ci.yml');
+  const group = /^  group: (.+)$/m.exec(y)?.[1];
+  assert.ok(group, '缺少 concurrency group');
+  assert.match(y, /cancel-in-progress: true/);
+  // 只求值工作流实际使用的 GitHub 表达式子集，不另写一份分组逻辑。
+  const key = ({ action = 'synchronize', label = '', number = 42, ref = 'refs/pull/42/merge' } = {}) => {
+    const github = { workflow: 'CI', ref, event: { action, label: { name: label }, pull_request: { number } } };
+    const format = (s, ...args) => s.replace(/\{(\d+)\}/g, (_, n) => args[+n]);
+    return group.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_, expr) => runInNewContext(expr, { github, format }));
+  };
+  const checks = key(), pixel = key({ action: 'labeled', label: 'browser-gates' });
+  const other = key({ action: 'labeled', label: 'documentation' });
+  assert.equal(key({ action: 'opened' }), checks, '同 PR 的常规事件应合并');
+  assert.notEqual(key({ number: 43 }), checks, '不同 PR 应分组');
+  assert.notEqual(pixel, checks, `标签事件会取消常规验证：${pixel}`);
+  assert.notEqual(other, checks, `无关标签会取消常规验证：${other}`);
+  assert.notEqual(other, pixel, `无关标签会取消 pixel 验证：${other}`);
+  assert.equal(key({ action: 'labeled', label: 'browser-gates' }), pixel, '同标签的重复事件应合并');
 });

@@ -415,7 +415,7 @@ test('injectSStemBend：声明属性、弯折插在 begin_vertex 之后且只在
   assert.ok(out.indexOf('transformed.xz') < out.indexOf('foo();'), '在后续注入（风摆）之前');
   assert.match(out, /#ifdef USE_INSTANCING\n {2}transformed\.xz \+= aStemOff \* aLat;\n#endif/);
   assert.equal(injectSStemBend(out), out);
-  assert.deepEqual(S_STEM_ATTRS, { aLat: [0], aStemOff: [0, 0] });
+  assert.deepEqual(S_STEM_ATTRS, { aLat: [0], aLatSlope: [0], aStemOff: [0, 0] });
 });
 test('S 弯茎接线（静态）：缓存键加 |sstem、阴影用注入过的 customDepthMaterial、名字/noMerge/折射层、?instancing=0 回 TubeGeometry', async () => {
   const fs = await import('node:fs');

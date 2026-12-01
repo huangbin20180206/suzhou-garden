@@ -160,36 +160,49 @@ export function sStemUnitProfile(pointAt, segs = S_STEM.segs){
   return out;
 }
 /* 单位几何的顶点数组（与 TubeGeometry 同拓扑：(segs+1)×(radial+1) 顶点，segs×radial×2 三角形）。
-   截面是水平圆，法线水平向外；aLat 逐环。 */
+   截面是水平圆，法线水平向外；aLat 与纵向导数 aLatSlope = d(lat)/dy 逐环。 */
 export function sStemUnitArrays(profile, radial = S_STEM.radial, r = S_STEM.r){
   const rings = profile.length, cols = radial + 1;
   const position = new Float32Array(rings * cols * 3), normal = new Float32Array(rings * cols * 3);
   const uv = new Float32Array(rings * cols * 2), aLat = new Float32Array(rings * cols);
+  const aLatSlope = new Float32Array(rings * cols);
   const index = [];
   for (let i = 0; i < rings; i++){
+    let slope = 0;
+    if (rings >= 2){
+      const i0 = Math.max(0, i - 1), i1 = Math.min(rings - 1, i + 1);
+      const dy = profile[i1].y - profile[i0].y;
+      slope = (profile[i1].lat - profile[i0].lat) / (dy || 1e-6);
+    }
     for (let j = 0; j < cols; j++){
       const a = j / radial * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = i * cols + j;
       position.set([c * r, profile[i].y, s * r], k * 3);
       normal.set([c, 0, s], k * 3);
       uv.set([j / radial, i / (rings - 1)], k * 2);
       aLat[k] = profile[i].lat;
+      aLatSlope[k] = slope;
     }
   }
   for (let i = 0; i < rings - 1; i++) for (let j = 0; j < radial; j++){
     const a = i * cols + j, b = (i + 1) * cols + j, c = (i + 1) * cols + j + 1, d = i * cols + j + 1;
     index.push(a, b, d, b, c, d);
   }
-  return { position, normal, uv, aLat, index };
+  return { position, normal, uv, aLat, aLatSlope, index };
 }
 /* 每根茎的实例参数：平移（世界）、纵向缩放、横向偏移 */
 export function sStemInstance(x, z, water, h, bend, lean){
   return { tx: x, ty: water + S_STEM.root, tz: z, sy: h - S_STEM.root, ox: bend, oz: lean };
 }
-/* 顶点着色器注入：声明两个属性，在 begin_vertex 之后（风摆之前）做横向弯折。只在 USE_INSTANCING 下生效；
-   同材质的其它网格没有这两个属性 ⇒ 由 material.defaultAttributeValues 给 0（别依赖 GL 通用属性的残值）。 */
-export const S_STEM_ATTRS = Object.freeze({ aLat: [0], aStemOff: [0, 0] });
+/* 顶点着色器注入：声明属性，在 beginnormal_vertex 后按剪切逆转置修正法线，在 begin_vertex 后（风摆前）做横向弯折。
+   只在 USE_INSTANCING 下生效；同材质的其它网格没有这些属性 ⇒ 由 material.defaultAttributeValues 给 0。 */
+export const S_STEM_ATTRS = Object.freeze({ aLat: [0], aLatSlope: [0], aStemOff: [0, 0] });
 export function injectSStemBend(vs){
   if (vs.includes('aStemOff')) return vs;
-  return 'attribute float aLat;\nattribute vec2 aStemOff;\n' + vs.replace('#include <begin_vertex>',
+  let out = 'attribute float aLat;\nattribute vec2 aStemOff;\nattribute float aLatSlope;\n' + vs;
+  if (out.includes('#include <beginnormal_vertex>')){
+    out = out.replace('#include <beginnormal_vertex>',
+      '#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\n  objectNormal = normalize(vec3(objectNormal.x, objectNormal.y - dot(objectNormal.xz, aStemOff * aLatSlope), objectNormal.z));\n#endif');
+  }
+  return out.replace('#include <begin_vertex>',
     '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  transformed.xz += aStemOff * aLat;\n#endif');
 }

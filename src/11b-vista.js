@@ -29,7 +29,7 @@
 //   · 关掉 ≠ 走开：用户主动关掉的那一条进 VISTA_COOLDOWN_MS（2 分钟）冷却，重开步行也不再弹；
 //     冷却表放在模块级（跨 reset() 存活）—— reset 只清"本轮已弹过"。判定在 00c-ux（纯 node 可测）。
 import { HALL_COUPLET, SITE_NAMES } from './03a-names.js';
-import { VISTA_COOLDOWN_MS, pickVistaSpot, classifyCardGesture } from './00c-ux.js';
+import { VISTA_COOLDOWN_MS, pickVistaSpot, classifyCardGesture, MOTION } from './00c-ux.js';
 
 const RADIUS = 3.5;        // 进入半径（m）；单条可用 SPOT_DEFS 的 r 覆盖
 const REENTER_GAP = 1.5;    // 离开这么多米才允许重弹（防边界抖动反复弹）
@@ -83,11 +83,13 @@ function ensureEl(){
   _el = document.createElement('div');
   _el.id = 'vista-card';
   _el.hidden = true;
+  const motionCss = MOTION.reduced ? 'transform:none;' : 'transition:opacity .3s,transform .3s;transform:translateY(8px);';
   _el.style.cssText =
     'position:fixed;right:24px;bottom:24px;max-width:340px;padding:14px 18px;' +
-    'background:#fffbeee8;color:#302c25;border-radius:6px;z-index:12;' +
-    'font:13px/1.7 serif;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none;' +
-    'transition:opacity .3s;opacity:0';
+    'background:rgba(252,248,238,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
+    'color:#302c25;border:1px solid rgba(138,122,95,.28);border-left:3px solid #b84434;' +
+    'border-radius:6px;z-index:12;font:13px/1.7 serif;box-shadow:0 10px 28px rgba(24,20,14,.26);' +
+    'pointer-events:none;opacity:0;' + motionCss;
   _el.innerHTML = '<b style="font-size:15px;display:block;margin-bottom:4px;padding-right:28px"></b>' +
     '<span></span>' +
     '<button type="button" aria-label="关闭介绍" style="position:absolute;top:8px;right:8px;' +
@@ -145,6 +147,7 @@ export function createVista({ walkState }){  let spots = null;         // [{x,z,
     current = -1;
     if (!_el || _el.hidden) return;
     _el.hidden = true; _el.style.opacity = '0';
+    if (!MOTION.reduced) _el.style.transform = 'translateY(8px)';
   }
   /* 用户主动关（✕ / Esc / 下滑 / 点卡外）：记冷却再收。走开自动收走 hide()，不记冷却。 */
   function dismiss(){
@@ -204,7 +207,10 @@ export function createVista({ walkState }){  let spots = null;         // [{x,z,
       el.querySelector('b').textContent = s.title;
       el.querySelector('span').textContent = s.text;
       el.hidden = false;
-      requestAnimationFrame(() => { el.style.opacity = '1'; });
+      requestAnimationFrame(() => {
+        el.style.opacity = '1';
+        el.style.transform = 'none';
+      });
       visited.add(best);
       current = best; shownAt = now;
     } else if (current >= 0){

@@ -273,11 +273,13 @@ export function makeFireflies(){
   geo.setAttribute('aAmp', new THREE.BufferAttribute(amp, 1));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: WIND.uTime, uOpacity: { value: 0 } },
+    uniforms: { uTime: WIND.uTime, uOpacity: { value: 0 }, uMoteOpacity: { value: 0 } },
     vertexShader: `
       attribute float aPhase;
       attribute float aAmp;
       uniform float uTime;
+      uniform float uOpacity;
+      uniform float uMoteOpacity;
       varying float vGlow;
       void main(){
         vec3 p = position;
@@ -287,17 +289,23 @@ export function makeFireflies(){
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float tw = 0.5 + 0.5*sin(uTime*(1.1 + aAmp*1.3) + aPhase*40.0);
         tw = pow(tw, 2.2);                         /* 呼吸：比 3.0 缓，暗态仍留微光（否则远景看不到虫） */
+        /* 晨昏光尘（2026-12-01）：只有光尘在场（uOpacity≈0）时才换成缓慢的明暗起伏，
+           夜里萤火的呼吸节奏一位不动。 */
+        float moteMode = step(uOpacity, 0.001) * step(0.001, uMoteOpacity);
+        tw = mix(tw, 0.55 + 0.45*sin(uTime*0.35 + aPhase*20.0), moteMode);
         vGlow = tw;
         /* 尺寸档（F3 二轮，2026-09-21）：旧版峰值 140px 糊团 → 首修 52/dist 钳 12px，
            但默认机位 30m 外全员被钳到 2.2px，夏夜截图里萤火"集体失踪"。
            108/dist：30m 处 3.6×(1~2.3)≈3.6~8px 清晰可点；10m 内钳到 15px 封顶，
            近景仍是亮点而不是光斑。辉光依旧交给 bloom。 */
         float dist = max(2.0, -mv.z);
-        gl_PointSize = clamp((1.05 + aAmp*1.25) * (108.0 / dist), 2.6, 15.0);
+        float sz = clamp((1.05 + aAmp*1.25) * (108.0 / dist), 2.6, 15.0);
+        gl_PointSize = mix(sz, min(sz, 7.0), moteMode);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform float uOpacity;
+      uniform float uMoteOpacity;
       varying float vGlow;
       void main(){
         float d = length(gl_PointCoord - 0.5);
@@ -305,7 +313,10 @@ export function makeFireflies(){
            晕径 0.34→0.40、强度 0.45→0.55，亮灭两态都读得出"虫"而不是像素噪点。 */
         float core = smoothstep(0.14, 0.0, d);
         float halo = smoothstep(0.40, 0.10, d) * 0.55;
-        float a = (core + halo) * (0.20 + 0.80*vGlow) * uOpacity;
+        float aFire = (core + halo) * (0.20 + 0.80*vGlow) * uOpacity;
+        /* 光尘：只有柔和的圆晕、没有亮芯，暖金色，亮度压在 bloom 阈值之下。 */
+        float aMote = smoothstep(0.46, 0.04, d) * (0.35 + 0.65*vGlow) * uMoteOpacity;
+        float a = aFire + aMote;
         if (a < 0.003) discard;
         vec3 warm  = vec3(1.0, 0.83, 0.42);
         vec3 green = vec3(0.72, 1.0, 0.55);
@@ -313,6 +324,8 @@ export function makeFireflies(){
         /* 亮起瞬间芯部 >1：加法混合在暗背景上稳稳越过夜阈值 0.86，bloom 给它拖光点；
            晕部仍 <1，不会炸成白饼。 */
         rgb *= 1.0 + core * 0.9 * vGlow;
+        vec3 moteRgb = vec3(1.0, 0.90, 0.68);
+        rgb = mix(moteRgb, rgb, aFire / max(a, 1e-4));
         gl_FragColor = vec4(rgb, a);
       }`,
   });
