@@ -1000,7 +1000,9 @@ function hideProcedural(poseName, near){
      ⚠️ 必须在这里挡：`poseName === undefined` 会匹配上**所有没有 poseName 的人物**，
         过滤器一放开就会静默藏掉别人。 */
   if (!poseName) return;
-  const all = figures.filter(x => x.userData && x.userData.poseName === poseName);
+  /* 必须过滤已替换项：同 poseName（如两个书童 'child' / 两位对弈者 'go'）会按先后各调一次，
+     不排除已标记项会两次选中离得最近的那同一个低模，导致另一个低模一直留在画面里。 */
+  const all = figures.filter(x => x.userData && x.userData.poseName === poseName && !x.userData.replacedByGLB);
   if (!all.length) return;
   let f = all[0];
   if (near){

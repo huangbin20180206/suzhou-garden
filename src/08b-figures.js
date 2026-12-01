@@ -842,7 +842,9 @@ const D_SCHEDULES = [
     yaw: Math.atan2(WALK_PATH.pts[1].x - WALK_PATH.pts[0].x,
                     WALK_PATH.pts[1].z - WALK_PATH.pts[0].z),
     s: 1.0, leanX: 0.05, headDown: 0.20, walk: true,
-    h0: 7.5, h1: 12.0, stroll: null },
+    /* 2026-12-01：白天园内巡游已改由 16-actors 的 AI 人物主客承担，程序化低模观鱼者默认收起；
+       保留实例与 WALKERS 供 figure-foot-guard 沿 WALK_PATH 量测，jr() 序列一位不变。 */
+    h0: 99, h1: 99, hidden: true, stroll: null },
   /* 仕女（2026-10-05 落点 / 2026-10-06 老黄 B 改倾角）：**井边汲水**。
      ⚠️ 落点**读 PROP_SPOTS.ladyWell**（14-props 的表）而不是在这里重写一份坐标：
      那张表同时被 14-props 的 buildProps 用来算辘轳摇柄朝哪一端（"井 / 架子 / 人"三者的
@@ -881,6 +883,7 @@ D_SCHEDULES.forEach((d, i)=>{
   fg.userData.slot = { h0: d.h0, h1: d.h1, stroll: d.stroll };
   fg.userData.skin = d.skin;                 // 供 probe/figure-audit.mjs 读角色服色做门禁
   fg.userData.poseName = d.pose;
+  if (d.hidden){ fg.visible = false; fg.userData.replacedByGLB = true; }
   world.add(fg);
   if (d.walk) attachWalker(fg);              // 巡游观鱼者：沿 WALK_PATH 走（见下面 driveWalkers）
   if (d.lady) attachWoodBucket(fg);          // 井边仕女：右手提一只木桶（老黄 A4）
@@ -928,6 +931,7 @@ function walkAt(s, cursor){
 }
 function driveWalkers(dt){
   for (const f of WALKERS){
+    if (!f.visible) continue;
     const w = f.userData.walk;
     w.s += WALK_SPEED * dt;
     if (w.s >= WALK_PATH.len) w.s -= WALK_PATH.len;
