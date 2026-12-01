@@ -134,3 +134,33 @@ export function festivalFor(kind, season){
   }
   return null;
 }
+
+/* ── season/doy 归一化（P3 审计：season 与 day-of-year 同传时不能各说各话）──────
+   规则（被 env-state-unit.mjs 锁定）：
+     · 显式 doy 优先：只要给了合法 doy，就用它反推季节（season 参数只作无 doy 时的回退）；
+     · 只给 season：落到该季代表日（SEASON_DOY）；
+     · 都不给 / 非法：保守回 spring 代表日。
+   这样"冬 + 7/10"会被归一成 summer/SEASON_DOY.summer，而不是留下互相矛盾的状态。 */
+export function resolveSeasonDoy(season, doy){
+  const hasDoy = Number.isFinite(doy);
+  if (hasDoy){
+    const d = wrapDoy(doy);
+    return { season: seasonOfDoy(d), doy: d };
+  }
+  const s = (season && SEASON_DOY[season] != null) ? season : 'spring';
+  return { season: s, doy: SEASON_DOY[s] };
+}
+
+/* ── 季节材质目标通道（P3 审计：春↔夏叶色/冬季香蕉材质不能在季节赋值瞬间跳变）────
+   这些值是"预设端点"，由 12a-presets 的 env mixer（mixInto）在过渡时连续插值。
+   只列审计点名的通道；未列通道保持既有行为。 */
+const SEASON_MATERIAL_TARGETS = {
+  spring: { willowLeafBrightness: 1.30, bambooLeafBrightness: 1.35, bambooDeepLeafBrightness: 1.25, bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
+  summer: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
+  autumn: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
+  winter: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.05, bananaRoughness: 0.96 },
+};
+export function seasonMaterialTargets(season){
+  const src = SEASON_MATERIAL_TARGETS[season] || SEASON_MATERIAL_TARGETS.spring;
+  return { ...src };
+}

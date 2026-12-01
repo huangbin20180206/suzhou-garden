@@ -6,6 +6,7 @@ import { MAT, makeInkWashTex, makePlaqueTex } from './01-materials.js';
 import { bootMark } from './00-config.js';
 /* 匾额文字取自景点名常量（主堂/凉亭以后改名只改 03a-names 一处） */
 import { SITE_LABELS, HALL_COUPLET } from './03a-names.js';
+import { groundHeight } from './05-water.js';
 /* ══════════════════════════════════════════════════════════════
    4 · 建筑：远香堂 / 水榭 / 游廊
    ══════════════════════════════════════════════════════════════ */
@@ -577,60 +578,95 @@ export function makeWaterPavilion(){
 export function makeCorridor(points, width = 3.0){
   const g = new THREE.Group();
   const colH = 2.9;
+  const deckY = 0.16;                         // 廊面高于草地，形成可走廊道
+  const deckTh = 0.22;
+  const deckTop = deckY + deckTh / 2;
   for (let i = 0; i < points.length - 1; i++){
     const a = points[i], b = points[i+1];
     const dx = b.x - a.x, dz = b.z - a.z;
     const len = Math.hypot(dx, dz);
     const ang = Math.atan2(-dz, dx);         // 绕 Y 轴朝向（局部 +X 对齐走向）
     const seg = new THREE.Group();
+    const segCx = (a.x + b.x) / 2, segCz = (a.z + b.z) / 2;
+    const cosA = Math.cos(ang), sinA = Math.sin(ang);
+    const toWorld = (lx, ly, lz) => ({
+      x: segCx + cosA * lx + sinA * lz,
+      y: ly,
+      z: segCz - sinA * lx + cosA * lz,
+    });
+
+    // 廊道铺面：青石板落地，避免廊柱/美人靠悬空在草地上
+    const deck = mesh(box(len + 0.18, deckTh, width + 0.18), MAT.paving, { name:'corridorDeck' });
+    deck.position.set(0, deckY, 0);
+    deck.receiveShadow = true;
+    seg.add(deck);
+    const deckEdge = mesh(box(len + 0.22, 0.08, 0.12), MAT.stoneDark, { name:'corridorDeckEdge' });
+    deckEdge.position.set(0, deckY + deckTh / 2 - 0.03, width / 2 + 0.05);
+    deckEdge.castShadow = false; deckEdge.receiveShadow = true;
+    seg.add(deckEdge);
+    const deckEdge2 = deckEdge.clone();
+    deckEdge2.position.z = -(width / 2 + 0.05);
+    seg.add(deckEdge2);
 
     // 双坡顶（两片斜面 + 檐口封边）：中间高、两侧低
     [-1, 1].forEach(sgn=>{
       const slope = mesh(makeCorrugatedSlab(len + 0.36, 0.16, width*0.66), MAT.roof, { name:'corridorRoof' });
-      slope.position.set(0, colH + 0.84, sgn*width*0.28);
+      slope.position.set(0, deckTop + colH + 0.84, sgn*width*0.28);
       slope.rotation.x = sgn * 0.38;          // 外沿向下
       seg.add(slope);
       const fascia = mesh(box(len + 0.4, 0.22, 0.1), MAT.ridge, { name:'corridorFascia' });
-      fascia.position.set(0, colH + 0.44, sgn*(width*0.28 + 0.92));
+      fascia.position.set(0, deckTop + colH + 0.44, sgn*(width*0.28 + 0.92));
       seg.add(fascia);
     });
     const ridge = mesh(box(len + 0.4, 0.2, 0.26), MAT.ridge);
-    ridge.position.set(0, colH + 1.28, 0); seg.add(ridge);
+    ridge.position.set(0, deckTop + colH + 1.28, 0); seg.add(ridge);
     // 天花（望板）
     const cCeil = mesh(box(len, 0.07, width), MAT.woodDark, { cast:false, name:'corridorCeiling' });
-    cCeil.position.set(0, colH + 0.34, 0); seg.add(cCeil);
+    cCeil.position.set(0, deckTop + colH + 0.34, 0); seg.add(cCeil);
 
     // 柱列（两侧，每 2.6 米一对）
     const n = Math.max(2, Math.round(len / 2.6));
     for (let k = 0; k <= n; k++){
       const t = k / n, px = -len/2 + len*t;
       [-1, 1].forEach(sgn=>{
+        const pz = sgn * (width / 2 - 0.16);
+        const w = toWorld(px, 0, pz);
+        const gh = groundHeight(w.x, w.z);
+        const footingH = Math.max(0.18, deckTop - gh + 0.08);
+        const footing = mesh(box(0.42, footingH, 0.42), MAT.stoneDark, { name:'corridorFooting' });
+        footing.position.set(px, gh + footingH / 2, pz);
+        footing.castShadow = false; footing.receiveShadow = true;
+        seg.add(footing);
+        const base = mesh(box(0.34, 0.08, 0.34), MAT.stone, { name:'corridorColumnBase' });
+        base.position.set(px, deckTop + 0.04, pz);
+        base.castShadow = false; base.receiveShadow = true;
+        seg.add(base);
         const c = makeColumn(colH, 0.16);
-        c.position.set(px, colH/2 + 0.2, sgn*(width/2 - 0.16));
+        c.position.set(px, deckTop + colH / 2, pz);
         seg.add(c);
       });
     }
     // 额枋
     [-1, 1].forEach(sgn=>{
       const b = mesh(box(len, 0.24, 0.18), MAT.woodRed);
-      b.position.set(0, colH + 0.22, sgn*(width/2 - 0.16));
+      b.position.set(0, deckTop + colH + 0.22, sgn*(width/2 - 0.16));
       seg.add(b);
     });
     // 挂落（檐下花牙子，实例化）
     const drops = [];
     for (let k = 0; k < Math.floor(len/0.75); k++){
-      drops.push({ x: -len/2 + 0.75*k + 0.4, y: colH + 0.02, z: width/2 - 0.16, ry:0 });
-      drops.push({ x: -len/2 + 0.75*k + 0.4, y: colH + 0.02, z: -(width/2 - 0.16), ry:0 });
+      drops.push({ x: -len/2 + 0.75*k + 0.4, y: deckTop + colH + 0.02, z: width/2 - 0.16, ry:0 });
+      drops.push({ x: -len/2 + 0.75*k + 0.4, y: deckTop + colH + 0.02, z: -(width/2 - 0.16), ry:0 });
     }
     const dropInst = instancedBoxes(drops, MAT.woodDark, [0.14, 0.34, 0.12]);
     if (dropInst) seg.add(dropInst);
     // 美人靠（一侧座栏）
     const rail = mesh(box(len, 0.12, 0.42), MAT.wood, { name:'meirenkao' });
-    rail.position.set(0, 1.05, width/2 - 0.28); seg.add(rail);
+    rail.position.set(0, deckTop + 0.85, width/2 - 0.28); seg.add(rail);
     const railBack = mesh(box(len, 0.1, 0.14), MAT.wood);
-    railBack.position.set(0, 1.52, width/2 - 0.12); seg.add(railBack);
+    railBack.position.set(0, deckTop + 1.32, width/2 - 0.12); seg.add(railBack);
 
-    seg.position.set((a.x + b.x)/2, 0, (a.z + b.z)/2);
+    seg.position.set(segCx, 0, segCz);
     seg.rotation.y = ang;
     g.add(seg);
 
@@ -639,7 +675,7 @@ export function makeCorridor(points, width = 3.0){
     for (let k = 0; k < nW; k++){
       const px = -len/2 + len * ((k + 0.5) / nW);
       const w = makeWisteria(3);
-      w.position.set(px, colH + 0.26, width/2 - 0.16);
+      w.position.set(px, deckTop + colH + 0.26, width/2 - 0.16);
       seg.add(w);
     }
   }

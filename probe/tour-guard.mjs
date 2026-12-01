@@ -22,6 +22,22 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const RUN_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+/* 固定步长更新每帧最多消化 0.1s；按 RAF 相邻样本累计并封顶，避免页面卡顿墙钟被误算成落定停留。 */
+export function analyzeTourDwellSamples(samples, { stationCount = 10, minDwellMs = 5800, frameCapMs = 100 } = {}){
+  const elapsed = Array(stationCount).fill(0);
+  for (let i = 1; i < samples.length; i++){
+    const prev = samples[i - 1], cur = samples[i];
+    if (!prev?.on || !cur?.on || prev.fly || cur.fly || prev.idx !== cur.idx) continue;
+    if (!Number.isInteger(cur.idx) || cur.idx < 0 || cur.idx >= stationCount) continue;
+    const dt = cur.at - prev.at;
+    if (Number.isFinite(dt) && dt > 0) elapsed[cur.idx] += Math.min(dt, frameCapMs);
+  }
+  const stations = elapsed.map((elapsedMs, idx) => ({ idx, elapsedMs, ok: elapsedMs >= minDwellMs }));
+  return { ok: stations.every(s => s.ok), stations };
+}
+
 function loadPlaywright(){
   const require = createRequire(import.meta.url);
   try { return require('playwright'); } catch { /* 走全局 */ }
@@ -31,7 +47,7 @@ function loadPlaywright(){
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
                '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 /* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
-const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' });
+const server = RUN_MAIN ? makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'notfound' }) : null;
 
 const results = [];
 const check = (name, ok, detail = '') => {
@@ -41,7 +57,7 @@ const check = (name, ok, detail = '') => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const norm = s => String(s || '').replace(/[\s·・]/g, '');
 
-(async () => {
+if (RUN_MAIN) (async () => {
   const port = await listenEphemeral(server);
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
@@ -66,10 +82,15 @@ const norm = s => String(s || '').replace(/[\s·・]/g, '');
   /* 逐帧记录相机位置（跨墙判据要吃整条飞行轨迹，不能只抓到站点） */
   await page.evaluate(() => {
     window.__tourSamples = [];
+    window.__tourFrameSamples = [];
     const rec = () => {
-      const c = window.__garden.camera;
+      const g = window.__garden, c = g.camera;
       if (window.__tourSamples.length < 20000)
         window.__tourSamples.push([c.position.x, c.position.y, c.position.z]);
+      if (window.__tourFrameSamples.length < 20000){
+        const st = g.tourState();
+        window.__tourFrameSamples.push({ idx: st.idx, on: st.on, fly: g.camFly(), at: performance.now() });
+      }
       requestAnimationFrame(rec);
     };
     requestAnimationFrame(rec);

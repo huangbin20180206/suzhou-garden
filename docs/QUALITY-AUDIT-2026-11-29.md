@@ -109,8 +109,10 @@
 - 状态：不修，记录。
 
 **A-04 / 现实感 / P3：大雁东西向横穿，速度 6 m/s**
-- 证据：`src/08e-birds.js:107-127`。真实雁阵南北迁徙，速度约 15–20 m/s。这是为构图（横穿画面）做的艺术取舍。
-- 状态：不修，记录。
+- 证据：`src/08e-birds.js` 的 GOOSE 航线与速度。真实雁阵南北迁徙，速度约 15–20 m/s。这是为构图（横穿画面）做的艺术取舍。
+- 2026-12 P2–P3 补修：保留横穿艺术取舍，但修了季节切换行为——`GOOSE_TURN_SECONDS` + `createGooseDirectionState/stepGooseDirection` 让春↔秋切换时速度连续过零、朝向平滑插值（不再一帧翻向）；`12-env` 仍按季节写 `GOOSE.dirSign`，恶劣天气落地显隐保持原判据。
+- 验收：`probe/geese-transition-unit.mjs` 覆盖连续转向、过零、途中重定向、非法方向归一。
+- 状态：**已修（方向/显隐过渡）**；横穿航线/速度取舍仍保留记录。
 
 **A-05 / 现实感 / P3：日高与影长（已核）**
 - 苏州约北纬 31.3°，夏至正午理论日高 82.1°，扫描得 81.0°（夏季代表日）。影长由真实太阳方向驱动，与日高一致。
@@ -125,9 +127,10 @@
 - 状态：**已修**（B3）。
 
 **E-02 / 效率 / P2：CI 每次 push 都跑软渲染 smoke（约 15–40 分钟）**
-- 证据：`.github/workflows/ci.yml:51-71`。慢、脆，而且挡在纯 node 门前面。
-- 修法：B3 把浏览器门改成手动或打标签触发。
-- 状态：**已修**（B3）。
+- 证据：`.github/workflows/ci.yml`。慢、脆，而且挡在纯 node 门前面。
+- 修法：B3 把浏览器门改成手动或打标签触发；2026-12 P2–P3 进一步把纯 Node verify 门设为严格模式（`VERIFY_STRICT: '1'`），CI/release 不允许 FLAKY 重跑误绿。
+- 验收：`probe/release-unit.mjs` 锁定 CI/release workflow 含 `VERIFY_STRICT`。
+- 状态：**已修**（B3 + 严格 FLAKY）。
 
 **E-03 / 效率 / P3：闪电每次劈分配若干 Vector3**
 - 证据：`src/12b-sky.js:82` 的 `skyAt` 每次 new Vector3。按事件分配，每次劈几十个，不是每帧。
@@ -202,5 +205,6 @@
 ## 四、修复汇总
 
 - 已修 10 条：L-01、L-02、L-03、L-05、A-01、A-02、E-01、E-02、G-01、G-02（L-02 随 A-02 一并修）。具体提交见 HANDOFF polish4 第七节。
-- 不修或留本机 13 条：Q-01、Q-02、Q-04、L-04、A-03、A-04、E-03、E-04、E-05、G-03，加已核无问题的 Q-03、Q-05、A-05。
+- 2026-12 P2–P3 追加：A-04 大雁季节切换方向/显隐过渡（GOOSE_TURN_SECONDS/dirState + probe/geese-transition-unit.mjs）；E-02 补强 CI/release VERIFY_STRICT 严格 FLAKY；连廊落地/青石铺面/柱脚支撑（src/04-buildings.js + probe/corridor-support-unit.mjs）；雪霁与 season-doy 状态一致性（esolveSeasonDoy/seasonMaterialTargets + probe/env-state-unit.mjs + probe/env-nature-unit.mjs 覆盖）；巡游驻留/随机标签门控（probe/tour-guard.mjs/probe/random-guard.mjs/probe/gate-coverage-unit.mjs）。角色送客流程与雪霁访客门控保持既有契约，由 probe/visit-edge-unit.mjs 回归守护。
+- 不修或留本机 13 条：Q-01、Q-02、Q-04、L-04、A-03、A-04（横穿航线/速度取舍）、E-03、E-04、E-05、G-03，加已核无问题的 Q-03、Q-05、A-05。
 - 需人眼：A-01（雨丝倾向）、Q-02（S 弯茎侧光）。A-02 是规则改动，不需要看画面，只需确认冬季的"电闪雷鸣"分享链接会降级成晴。

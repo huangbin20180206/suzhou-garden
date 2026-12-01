@@ -12,6 +12,42 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const RUN_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+const TIMES = ['morning', 'noon', 'dusk', 'night'];
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const SCENE_LABELS = {
+  season: { spring: '春', summer: '夏', autumn: '秋', winter: '冬' },
+  time: { morning: '晨', noon: '午', dusk: '暮', night: '夜' },
+  weather: {
+    clear: '晴空万里', overcast: '阴云低垂', drizzle: '细雨霏霏', afterrain: '雨后初晴',
+    storm: '狂风暴雨', mist: '薄雾氤氲', snow: '银装素裹', snowclear: '雪霁初晴',
+    winterrain: '冬雨潇潇', thunder: '电闪雷鸣',
+  },
+};
+
+/* 纯函数：偶得结果的“标签三段”必须分别对应实际返回的 season/time/weather 目标。
+   gate-coverage-unit.mjs 直接导入，避免把浏览器门禁当成单测依赖。 */
+export function randomSceneMappingMatches(result){
+  if (!result || typeof result !== 'object') return false;
+  const target = result.target && typeof result.target === 'object' ? result.target : result;
+  const season = target.season ?? result.season;
+  const time = target.time ?? result.time;
+  const weather = target.weather ?? result.weather;
+  if (!SEASONS.includes(season) || !TIMES.includes(time) || typeof weather !== 'string') return false;
+  // 顶层字段若存在，不得与 target/实际目标矛盾（防“返回对象自相矛盾”）。
+  if (result.season != null && result.season !== season) return false;
+  if (result.time != null && result.time !== time) return false;
+  if (result.weather != null && result.weather !== weather) return false;
+  const label = String(result.label || '').trim();
+  const parts = label.split('·').map(s => s.trim()).filter(Boolean);
+  if (parts.length !== 3) return false;
+  const [sLabel, tLabel, wLabel] = parts;
+  return sLabel === SCENE_LABELS.season[season]
+    && tLabel === SCENE_LABELS.time[time]
+    && wLabel === (SCENE_LABELS.weather[weather] || weather);
+}
+
 function loadPlaywright(){
   const require = createRequire(import.meta.url);
   try { return require('playwright'); } catch {}
@@ -20,21 +56,19 @@ function loadPlaywright(){
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
                '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg' };
 /* 2026-11-29（polish4）迁到公共 harness：MIME 表原样、mimeMode exact、404 正文原样；路径边界改走 resolveStaticPath（合法请求逐字节等价，见 probe/static-migrate-unit.mjs）。 */
-const server = makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'nf' });
+const server = RUN_MAIN ? makeStaticServer(ROOT, MIME, { mimeMode: 'exact', notFoundBody: 'nf' }) : null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const results = [];
-const check = (label, ok, extra) => { results.push({ label, ok, extra }); console.log(`${ok ? '✓' : '✗'} ${label}${extra ? ' — ' + extra : ''}`); };
 
 const N = 600;                 // 样本量：比例类判据（夜间天气偏置）要压到 ~6σ，120 抽只够 ~2σ，会偶发假红
-const TIMES = ['morning', 'noon', 'dusk', 'night'];
-const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
 /* ⚠️ 可见天气清单**不在门禁里维护**：运行时从产品的 `ENV_WEATHER`
    （12a-presets.js，去掉 hidden 的那些）读，见下面 page.evaluate 里的 presets import。
    2026-10-31（batch3）加 drizzle/snowclear 时这里曾有一份手写副本没跟上 ⇒ 报红且
    首例看着完全正常，极难判读。本项目已有三次「判据常量与来源脱节」的实例，
    索性改成同源 —— 产品加天气，门禁自动跟上。 */
 
-(async () => {
+if (RUN_MAIN) (async () => {
+  const results = [];
+  const check = (label, ok, extra) => { results.push({ label, ok, extra }); console.log(`${ok ? '✓' : '✗'} ${label}${extra ? ' — ' + extra : ''}`); };
   const port = await listenEphemeral(server);
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);

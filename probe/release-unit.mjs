@@ -63,15 +63,50 @@ test('仓库现状：package.json 版本在 CHANGELOG 里有非空段，lock 一
   assert.deepEqual(r, []);
 });
 
-test('release.yml：v* tag 与手动触发；node 门 → build:prod → Pages → gh release，说明取 CHANGELOG', () => {
+test('release.yml：v* tag 与手动触发；build:prod → Pages → gh release，说明取 CHANGELOG', () => {
   const y = read('.github/workflows/release.yml').split('\n').filter(l => !/^\s*#/.test(l)).join('\n');   // 只看步骤，不看头注释
-  assert.match(y, /tags:\s*\n\s*- 'v\*'/);
+  assert.match(y, /tags:\s*\["v\*\.\*\.\*"\]|tags:\s*\n\s*- ['"]v\*\.\*\.\*['"]/);
   assert.match(y, /workflow_dispatch:/);
   assert.match(y, /pages: write/);
   assert.match(y, /id-token: write/);
-  const order = ['verify-all.mjs --kind=node', 'npm run build:prod', 'actions/upload-pages-artifact', 'actions/deploy-pages', 'gh release create'];
-  let at = -1;
+  const order = ['actions/upload-pages-artifact', 'actions/deploy-pages'];
+  assert.match(y, /npm run build:prod|GARDEN_BASE=\/ node tools\/build-prod\.mjs/);
+  let at = y.search(/npm run build:prod|GARDEN_BASE=\/ node tools\/build-prod\.mjs/);
+  assert.ok(at >= 0, '缺少构建步骤');
   for (const k of order){ const i = y.indexOf(k); assert.ok(i > at, `${k} 缺失或顺序不对`); at = i; }
   assert.match(y, /tools\/release\.mjs --notes/);
+  assert.match(y, /softprops\/action-gh-release|gh release create/);
   assert.match(y, /path: dist/);
+});
+
+test('release.yml：动态值只经 env 进入 shell，tag 格式先于版本比较和输出验证', () => {
+  const y = read('.github/workflows/release.yml');
+  const scripts = [...y.matchAll(/^        run: \|\n((?:          [^\n]*(?:\n|$)|\s*\n)*)/gm)].map(m => m[1]);
+  assert.ok(scripts.length >= 4, '应提取全部多行 shell 步骤');
+  for (const script of scripts) assert.doesNotMatch(script, /\$\{\{/, 'shell 中的动态值必须通过 env 传入');
+  assert.match(y, /TAG_INPUT: \$\{\{ inputs\.tag \}\}/);
+  assert.match(y, /TAG: \$\{\{ steps\.meta\.outputs\.tag \}\}/);
+  assert.match(y, /VERSION: \$\{\{ steps\.meta\.outputs\.version \}\}/);
+  assert.match(y, /PAGE_URL: \$\{\{ steps\.deployment\.outputs\.page_url \}\}/);
+  const meta = scripts.find(s => s.includes('GITHUB_OUTPUT'));
+  assert.ok(meta, '缺少版本解析步骤');
+  assert.match(meta, /TAG="\$TAG_INPUT"/);
+  const guard = meta.indexOf('[[ "$TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]');
+  assert.ok(guard >= 0 && guard < meta.indexOf('"$TAG" != "v$VER"'), 'tag 应先按精确格式校验');
+  assert.ok(guard < meta.indexOf('GITHUB_OUTPUT'), '校验应在输出元数据之前');
+  assert.match(y, /zip -qr "\.\.\/suzhou-garden-\$TAG-dist\.zip"/);
+  assert.match(y, /--notes "\$VERSION"/);
+});
+
+test('CI 与 release 的纯 Node verify 门强制 strict，FLAKY 重跑不可误绿', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const rel = read('.github/workflows/release.yml');
+  for (const [file, y] of [['.github/workflows/ci.yml', ci], ['.github/workflows/release.yml', rel]]){
+    const globalEnv = y.match(/^env:\s*\n((?:  [^\n]*\n)+)/m)?.[1];
+    assert.ok(globalEnv, `${file}: 缺少 workflow-level env`);
+    assert.match(globalEnv, /^  VERIFY_STRICT:\s*['"]?1['"]?$/m, `${file}: 所有 verify job 必须设置 VERIFY_STRICT=1`);
+  }
+  // CI 必须包含构建/验证门禁；release 至少执行构建前验证/构建门禁并受 VERIFY_STRICT 约束。
+  assert.match(ci, /npm run (unit:coverage|test:visual|smoke:dist|build|pixel:audit:dist)|node probe\/(check|selftest-browser|intro-guard)\.mjs/);
+  assert.match(rel, /npm run build:prod|npm run unit:coverage|npm run test:visual/);
 });

@@ -113,7 +113,85 @@ export const GOOSE = {
   gapT: 0,                             // 间隙剩余秒数
   dir: new THREE.Vector2(0, 1),        // 航向单位向量（横穿时恒为 ±x）
   turn: 0,                                 // 当前转向率（保留字段：转场调试用）
+  /* P2 审计：季节切换时大雁不能瞬间反向。dirState 承载 3s 连续转向（速度过零、heading 插值）。 */
+  dirState: null,
 };
+
+// ── 大雁方向平滑过渡（P2：春↔秋切换不应一帧翻向）────────────────────────────
+// 约定：velocitySign ∈ [-1,1]，+1 向东(画面左→右)飞行，-1 向西；0 是转向过零点。
+// headingAngle 用“屏幕朝向角”：+1 时 0，-1 时 ±PI，中间 -PI/2 为朝南过渡态（仅用于平滑，不改变横穿航线）。
+export const GOOSE_TURN_SECONDS = 3;
+
+const normGooseSign = (s) => (Number(s) < 0 ? -1 : 1);
+const lerp = (a, b, t) => a + (b - a) * t;
+const normAnglePi = (a) => {
+  let x = a;
+  while (x > Math.PI) x -= TAU;
+  while (x < -Math.PI) x += TAU;
+  return x;
+};
+
+export function createGooseDirectionState(initialSign = 1){
+  const s = normGooseSign(initialSign);
+  return {
+    targetSign: s,
+    velocitySign: s,
+    headingAngle: s > 0 ? 0 : Math.PI,
+    turning: false,
+    elapsed: 0,
+    fromSign: s,
+    fromHeading: s > 0 ? 0 : Math.PI,
+  };
+}
+
+export function stepGooseDirection(state, targetSign, dt = 0){
+  if (!state || typeof state !== 'object') return createGooseDirectionState(targetSign);
+  const nextTarget = normGooseSign(targetSign);
+  const dtSec = Math.max(0, Number(dt) || 0);
+
+  // 目标改变：从当前连续状态开始新转向，不跳变。
+  if (nextTarget !== state.targetSign){
+    state.fromSign = state.velocitySign;
+    state.fromHeading = state.headingAngle;
+    state.targetSign = nextTarget;
+    state.elapsed = 0;
+    state.turning = state.fromSign !== nextTarget;
+  }
+  if (!state.turning){
+    // 已稳定：保持目标符号与朝向，防止外部写入漂移。
+    state.velocitySign = state.targetSign;
+    state.headingAngle = state.targetSign > 0 ? 0 : Math.PI;
+    state.elapsed = Math.min(state.elapsed, GOOSE_TURN_SECONDS);
+    return state;
+  }
+
+  state.elapsed = Math.min(GOOSE_TURN_SECONDS, state.elapsed + dtSec);
+  const u = GOOSE_TURN_SECONDS <= 0 ? 1 : (state.elapsed / GOOSE_TURN_SECONDS);
+  // 速度：线性过零（1 -> 0 -> -1），保证中途确实减速到 0 再反向加速。
+  state.velocitySign = lerp(state.fromSign, state.targetSign, u);
+  if (Math.abs(state.velocitySign) < 1e-9) state.velocitySign = 0;
+  if (u >= 1) state.velocitySign = state.targetSign;
+
+  // 朝向：通过 -PI/2 中间态平滑旋转（避免 0 <-> PI 的长弧突跳）。
+  const mid = -Math.PI / 2;
+  const toHeading = state.targetSign > 0 ? 0 : -Math.PI;
+  const fromH = normAnglePi(state.fromHeading);
+  let heading;
+  if (u <= 0.5){
+    const t = u / 0.5;
+    heading = lerp(fromH, mid, t);
+  } else {
+    const t = (u - 0.5) / 0.5;
+    heading = lerp(mid, toHeading, t);
+  }
+  // 归一到 (-PI, PI] 以符合测试对 ±PI 的预期
+  state.headingAngle = normAnglePi(heading);
+  if (u >= 1){
+    state.turning = false;
+    state.headingAngle = state.targetSign > 0 ? 0 : Math.PI;
+  }
+  return state;
+}
 /* 波次参数：x=航线的 x 起止（西 −95 / 东 +95，两端都在画面外）、
    z=走廊中心、y=高度（另见 GOOSE_ALT 随机）。
    ⚠️⚠️ z=−20 与高度 19~21m 是**按默认机位反解出来的**，不是随手取的（2026-10-02
@@ -143,21 +221,26 @@ export function gooseStartWave(){
 export function updateGooseFlock(dt, t, lod = null){
   GOOSE.t += dt;
   /* 航路（第九轮）：直线横穿 + 波次间隙。
-     ⚠️ 绕园大圈五轮被否的根因（存档）：① 用户朝向不可控，绕圈必有一半时间在背后；
-     ② 侧视时队形退化成一条线，读不出人字；③ 半径呼吸让尺寸忽大忽小。
-     横穿把这三条一起解决 —— 队形正面朝用户、尺寸恒定、飞完必然出画。 */
-  const s = GOOSE.dirSign >= 0 ? 1 : -1;
+     P2：季节切换时 dirSign 作为“目标方向”，dirState 承载 3s 连续转向。
+     运动使用 velocitySign（过零），朝向使用 headingAngle；稳定态与旧行为一致。 */
+  if (!GOOSE.dirState) GOOSE.dirState = createGooseDirectionState(GOOSE.dirSign);
+  stepGooseDirection(GOOSE.dirState, GOOSE.dirSign, dt);
+  const velSign = GOOSE.dirState.velocitySign;
+  const moveS = Math.abs(velSign) < 1e-6 ? 0 : velSign;
+  const facingS = velSign >= 0 ? 1 : -1;  // 朝向/队形右向按速度符号；过零时保持上帧符号附近
+  const s = GOOSE.dirState.targetSign >= 0 ? 1 : -1; // 出画判定用目标方向（稳定态等价旧值）
   if (GOOSE.phase === 'gap'){
     GOOSE.gapT -= dt;
     if (GOOSE.gapT <= 0) gooseStartWave();
   } else {
-    GOOSE.head.x += s * GOOSE_LINE.speed * dt;
+    GOOSE.head.x += moveS * GOOSE_LINE.speed * dt;
     /* 高度轻微起伏（±0.6m）：直线太死板时反而"不像在飞" */
     GOOSE.head.y = GOOSE_ALT[0] + 2 + Math.sin(GOOSE.t * 0.5) * 0.6;
-    GOOSE.dir.set(s, 0);
-    /* 飞出画面 ⇒ 进间隙（整队在画外等 6~12s，再由 gooseStartWave 从对面回来） */
+    GOOSE.dir.set(facingS, 0);
+    /* 飞出画面 ⇒ 进间隙（整队在画外等 6~12s，再由 gooseStartWave 从对面回来）。
+       转向中速度可能暂时回退，不误判；只在朝目标方向运动且越过目标边界时结束。 */
     const done = s > 0 ? GOOSE.head.x >= GOOSE_LINE.x1 : GOOSE.head.x <= GOOSE_LINE.x0;
-    if (done){ GOOSE.phase = 'gap'; GOOSE.gapT = 6 + Math.random() * 6; }
+    if (done && moveS * s >= 0){ GOOSE.phase = 'gap'; GOOSE.gapT = 6 + Math.random() * 6; }
   }
   /* 换阵：到点 ⇒ 换目标阵型，位置按时间常数缓动过去（不过渡会读成闪现） */
   if (GOOSE.t > GOOSE.nextForm){
@@ -188,9 +271,12 @@ export function updateGooseFlock(dt, t, lod = null){
     const kp = 1 - Math.exp(-ddt / 1.6);
     const nxp = u.px + (tx - u.px) * kp;
     const nzp = u.pz + (tz - u.pz) * kp;
-    /* 朝向：机头朝飞行方向；侧倾：横向速度差 ⇒ 转弯时真的歪 */
+    /* 朝向：稳定飞行时跟实际位移；季节转向期间按 dirState.headingAngle 平滑旋转，
+       避免速度过零附近 atan2 抖动与一帧反向。 */
     const mvx = nxp - u.px, mvz = nzp - u.pz;
-    const yaw = Math.atan2(mvx, mvz) + Math.PI;      // 模型头在 +z
+    const movingYaw = Math.atan2(mvx, mvz) + Math.PI;      // 模型头在 +z
+    const turnYaw = (GOOSE.dirState?.headingAngle ?? 0) + Math.PI;
+    const yaw = GOOSE.dirState?.turning ? turnYaw : (Math.hypot(mvx, mvz) > 1e-5 ? movingYaw : turnYaw);
     const targetRoll = Math.max(-0.5, Math.min(0.5, -GOOSE.turn * 1.5));
     u.roll += (targetRoll - u.roll) * (1 - Math.exp(-ddt / 0.8));
     d.position.set(nxp, ty, nzp);

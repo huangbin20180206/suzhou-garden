@@ -53,7 +53,7 @@ import { bindPresetsEnv, ENV_WEATHER, ENV_TIME, cloneParams, resolveEnv, mixInto
 export { mixInto, TIME_ANCHORS, ENV_SEASON, weatherTag, effectiveWeather, weatherMutexReason, timeLabelNow, fxGates };
 /* 2026-10-30：太阳 / 月相（12h）与花历 / 节令（12g）两个纯模块。 */
 import { SOLAR, wrapDoy, timeAnchorsFor, mainLightDir } from './12h-solar.js';
-import { SEASON_DOY, PLUM_VIEW_DOY, seasonOfDoy, festivalFor } from './12g-phenology.js';
+import { SEASON_DOY, PLUM_VIEW_DOY, festivalFor, resolveSeasonDoy } from './12g-phenology.js';
 /* 2026-10-05 拆分：植被季节表现 + 存在性 + 积雪/湿地已搬进 12f-season.js（那边不能 import 本模块，故注入 ENV）。 */
 import { bindSeasonEnv, SEASON_TINT_MATS, seasonMixUniform, seasonMeshCache, applyPresence,
          collectSeasonCaches, onAssetAttached, applyGLBSeason, collectSeasonGLB, willowLeafInsts,
@@ -463,22 +463,19 @@ export function applyEnv(p){
   /* ── 季节：植被色调 / 存在性 / 动物行为 ── */
   seasonMixUniform.value = p.tintMix;
   /* 柳帘季节亮度：tint 是保明度换色，压不出"春芽发亮/夏翠深"的明度差 ——
-     直接驱动叶帘材质底色（春 ×1.3 提亮，其余季节回落 1.0） */
-  MAT.willowLeaf.color.setScalar(ENV.season === 'spring' ? 1.30 : 1.00);
+     直接驱动叶帘材质底色。P3：通过参数集插值，避免季节切换瞬间跳变。 */
+  MAT.willowLeaf.color.setScalar(p.willowLeafBrightness ?? (ENV.season === 'spring' ? 1.30 : 1.00));
   /* 竹叶春芽提亮（2026-09-16 用户反馈"春/夏竹叶无差别"）：seasonTint 换色是
      **保明度**的 —— 嫩绿 #8ecb58 的明度被 shader 拉回与本色一致（sLum/tLum≈0.42），
      春竹叶实际 = 本色 ×0.42 的暗绿，与夏几乎同色。与 willowLeaf 同一对策：
-     copy 基色后春 ×1.35 抬亮度（1.35 下换色结果 ≈#85C758 鲜嫩绿，与夏 #4E8C36 拉满对比），
-     其余季节回 1.0。copy 基色防 applyEnv 逐帧调用累积。 */
+     copy 基色后乘季节亮度（春端点 1.35/1.25）。copy 基色防 applyEnv 逐帧调用累积。 */
   MAT.leaf.color.copy(MAT._leafBase); MAT.leafDeep.color.copy(MAT._leafDeepBase);
-  if (ENV.season === 'spring'){
-    MAT.leaf.color.multiplyScalar(1.35);
-    MAT.leafDeep.color.multiplyScalar(1.25);
-  }
+  MAT.leaf.color.multiplyScalar(p.bambooLeafBrightness ?? 1.0);
+  MAT.leafDeep.color.multiplyScalar(p.bambooDeepLeafBrightness ?? 1.0);
   /* 芭蕉假茎冬季枯株：压掉环境反射 —— 否则 PMREM 里草地/天空的绿会把
-     tint 的枯黄褐（0x9C8A58）洗回暗橄榄绿，萧瑟残株读不出来 */
-  MAT.banana.envMapIntensity = (ENV.season === 'winter') ? 0.05 : 0.5;
-  MAT.banana.roughness = (ENV.season === 'winter') ? 0.96 : (MAT.banana.userData.dryRough || 0.7);
+     tint 的枯黄褐（0x9C8A58）洗回暗橄榄绿，萧瑟残株读不出来。P3：参数集插值。 */
+  MAT.banana.envMapIntensity = p.bananaEnvMapIntensity ?? ((ENV.season === 'winter') ? 0.05 : 0.5);
+  MAT.banana.roughness = p.bananaRoughness ?? ((ENV.season === 'winter') ? 0.96 : (MAT.banana.userData.dryRough || 0.7));
   for (const [mat] of SEASON_TINT_MATS){
     const u = mat.userData.seasonTint;
     const c = p[mat.userData.seasonKey];
@@ -777,13 +774,13 @@ export function applyState(next = {}, opts = {}){
   const before = { time: ENV.time, hour: ENV.hour, season: ENV.season, doy: ENV.doy, weather: ENV.weather,
                    festival: ENV.festival, moonPhase: ENV.moonPhase };
   const wasAnchored = Math.abs(_hourDiff(ENV.hour, TIME_ANCHORS[ENV.time])) < 0.05;
-  if ('season' in want){
-    ENV.season = want.season;
-    if (!('doy' in want)) ENV.doy = SEASON_DOY[want.season];   // 季节按钮 = 把 doy 对齐到代表日
-  }
-  if ('doy' in want){
-    ENV.doy = want.doy;
-    if (!('season' in want)) ENV.season = seasonOfDoy(want.doy);
+  const hasSeason = 'season' in want;
+  const hasDoy = 'doy' in want;
+  if (hasSeason || hasDoy){
+    // P2：显式 doy 是权威；season+doy 冲突时以 doy 对应季节为准，避免场景被错误季节参数污染。
+    const norm = resolveSeasonDoy(hasSeason ? want.season : ENV.season, hasDoy ? want.doy : undefined);
+    ENV.season = norm.season;
+    ENV.doy = norm.doy;
   }
   if (ENV.doy !== before.doy) syncTimeAnchors(ENV.doy);
   if ('weather' in want) ENV.weather = want.weather;

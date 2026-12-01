@@ -15,7 +15,7 @@ import { THREE } from '../vendor.js';
    本文件只负责把它们的结果合进参数集。依赖方向保持单向：12a → 12g / 12h，那两个不 import 任何人。 */
 import { SOLAR, solarPos, sunTimes, sunDir, timeKeyAt, timeAnchorsFor, moonAge, moonIllum,
          moonRiseHour, smoothstep } from './12h-solar.js';
-import { phenoChannels, drizzleKind, drizzleLabel, SEASON_DOY } from './12g-phenology.js';
+import { phenoChannels, drizzleKind, drizzleLabel, SEASON_DOY, seasonMaterialTargets } from './12g-phenology.js';
 
 /* ↓ 由 12-env.js 在 `ENV.cur = resolveEnv()` 之前注入（见文件头） */
 let ENV = null;
@@ -703,6 +703,8 @@ export function composeEnv(p){
   /* 物候（2026-10-30）：花 / 叶 / 果的存在性按 ENV.doy 在花历曲线上取值（12g），覆盖季节表。
      放在季节通道之后、天气之前：天气不改物候；灯会也不改（它只叠 look 层）。 */
   Object.assign(p, phenoChannels(envDoy()));
+  // P3：季节材质端点进入参数集，由 mixInto 连续插值，避免季节赋值瞬间跳变。
+  Object.assign(p, seasonMaterialTargets(ENV.season));
   p.tintMix = s.tintMix;
   for (const k of ENV_COLOR_KEYS){
     if (k.indexOf('tin') === 0) p[k] = new THREE.Color(s[k] !== undefined ? s[k] : 0xFFFFFF);

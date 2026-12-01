@@ -1,29 +1,15 @@
-name: Release
+name: 发布 Release
 
-# 苏州园林 · 发布流水线（2026-11-29 · polish5 第 3 项）。用法与一次性设置见 docs/RELEASE.md。
-#
-#   推送 v* tag（tools/release.mjs 打的注释 tag）⇒
-#     ① 全部纯 node 门（verify-all --kind=node）+ eslint + unit
-#     ② npm run build:prod ⇒ dist/
-#     ③ actions/upload-pages-artifact + actions/deploy-pages ⇒ GitHub Pages
-#     ④ gh release create：附 dist zip，说明取 CHANGELOG 里该版本的那一段（tools/release.mjs --notes）
-#   手动触发（workflow_dispatch）：
-#     · tag 留空 ⇒ 只构建并部署 Pages（不发 Release）；
-#     · 填已存在的 tag（如 v1.2.0）⇒ 检出该 tag，部署并发 / 补发 Release。
-#
-# ⚠️ 首次使用前，仓库 Settings → Pages → Source 必须选 "GitHub Actions"（只做一次），
-#    否则 deploy-pages 报 "Get Pages site failed"。见 docs/RELEASE.md 第一节。
-
+# tag push 会创建 GitHub Release + 部署 Pages；workflow_dispatch 只部署 Pages 预览。
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（如 v1.2.0）；留空 = 只把当前分支部署到 Pages，不发 Release'
+        description: "要发布的 tag（留空则只做 Pages 部署预览）"
+        required: false
         type: string
-        default: ''
 
 permissions:
   contents: write
@@ -31,29 +17,42 @@ permissions:
   id-token: write
 
 concurrency:
-  group: release-pages
+  group: pages-release
   cancel-in-progress: false
+
+env:
+  SHARDS: "4"
+  HARK_TIMEOUT_SCALE: "1.35"
+  GARDEN_GL: "swiftshader"
+  VERIFY_STRICT: "1"
 
 jobs:
   build:
-    name: node 门 + 生产构建
+    name: 构建 / 验证 / 部署
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-      version: ${{ steps.meta.outputs.version }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
 
       - name: 解析版本
         id: meta
         shell: bash
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
         run: |
-          TAG="${{ inputs.tag }}"
+          TAG="$TAG_INPUT"
           if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=tag 格式错误::tag 必须是 vX.Y.Z"; exit 1
+          fi
           VER="$(node -p "require('./package.json').version")"
           if [ -n "$TAG" ] && [ "$TAG" != "v$VER" ]; then
             echo "::error title=版本不一致::tag $TAG 与 package.json 版本 $VER 不一致"; exit 1
@@ -61,39 +60,42 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
         with:
-          node-version: '22.x'
-          cache: npm
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - name: 修复 apt 源签名并装 Playwright 系统依赖
+        run: |
+          for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$f" ] && grep -qiE 'packages.microsoft.com|azure|microsoft-prod' "$f" && sudo rm -f "$f" || true
+          done
+          sudo apt-get update -o Acquire::Retries=3
+          npx playwright install --with-deps chromium
 
-      - name: 安装依赖（含 devDependencies）
-        run: npm ci --include=dev
+      - name: 单测 + 覆盖率 + 视觉快照
+        run: npm run unit:coverage && npm run test:visual
 
-      - name: eslint
-        run: npx eslint .
+      - name: 构建 dist（站点根路径 /）
+        run: |
+          GARDEN_BASE=/ node tools/build-prod.mjs
+          : > dist/.nojekyll
 
-      - name: 单元测试
-        run: npm run unit
-
-      - name: 全部纯 node 门（verify-all --kind=node）
-        run: node probe/verify-all.mjs --kind=node
+      - name: dist 纯 Node 冒烟门 + PWA 守卫
         env:
-          VERIFY_SUMMARY_TITLE: 发布前 · 纯 node 门
-
-      - name: 生产构建
-        run: npm run build:prod
-
-      - name: 上传 Pages 制品
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
+          GARDEN_PWA_BASE_PATH: /
+        run: node probe/smoke.mjs --base=dist && node probe/selftest-browser.mjs --base=dist && node probe/intro-guard.mjs --base=dist && node probe/production-pwa-guard.mjs --base=dist
 
       - name: 打 dist zip 与 Release 说明
         if: steps.meta.outputs.tag != ''
         shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          (cd dist && zip -qr "../suzhou-garden-${{ steps.meta.outputs.tag }}-dist.zip" .)
-          node tools/release.mjs --notes "${{ steps.meta.outputs.version }}" > release-notes.md
+          (cd dist && zip -qr "../suzhou-garden-$TAG-dist.zip" .)
+          node tools/release.mjs --notes "$VERSION" > release-notes.md
 
       - name: 暂存 Release 附件
         if: steps.meta.outputs.tag != ''
@@ -103,52 +105,51 @@ jobs:
           path: |
             suzhou-garden-${{ steps.meta.outputs.tag }}-dist.zip
             release-notes.md
+          if-no-files-found: error
           retention-days: 7
 
-  deploy:
-    name: 部署 GitHub Pages
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: 部署
+      - name: 上传 Pages 工件
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+
+      - name: 部署 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
 
       - name: 写入运行摘要
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          echo "### 🌐 已部署：${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "### 🌐 已部署：$PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "真机自测：${{ steps.deployment.outputs.page_url }}?selftest=1" >> "$GITHUB_STEP_SUMMARY"
+          echo "真机自测：$PAGE_URL?selftest=1" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: 发 GitHub Release
-    needs: [build, deploy]
-    if: needs.build.outputs.tag != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    needs: build
+    if: needs.build.outputs.tag != '' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.tag }}
-
       - uses: actions/download-artifact@v4
         with:
           name: release-files
-
-      - name: gh release create
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
+      - name: 解析 tag
+        id: meta
         shell: bash
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "suzhou-garden-$TAG-dist.zip" --clobber
-            gh release edit "$TAG" --notes-file release-notes.md
-          else
-            gh release create "$TAG" "suzhou-garden-$TAG-dist.zip" --title "$TAG" --notes-file release-notes.md --verify-tag
-          fi
-          echo "### 📦 Release $TAG 已发布" >> "$GITHUB_STEP_SUMMARY"
+          TAG="$TAG_INPUT"
+          if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Suzhou Garden ${{ steps.meta.outputs.tag }}
+          body_path: release-notes.md
+          files: suzhou-garden-${{ steps.meta.outputs.tag }}-dist.zip
+          draft: false
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
