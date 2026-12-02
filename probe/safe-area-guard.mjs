@@ -29,12 +29,13 @@ const check = (name, ok, detail) => {
 };
 
 const IDS = ['hud', 'env', 'stats', 'caption', 'see-lantern'];
-/* 改前（478ddae）实测的计算样式 left,right,top,bottom —— 无安全区时必须逐项不变。 */
-const BASE = {
-  '1280x800': 'hud:22px,1020px,20px,730px | env:22px,1210px,734px,18px | stats:1264px,16px,786px,14px | caption:640px,598px,676px,96px | see-lantern:auto,auto,auto,auto',
-  '390x844':  'hud:12px,286px,10px,813px | env:10px,324px,778px,10px | stats:380px,10px,10px,834px | caption:195px,153px,64px,752px | see-lantern:307.094px,10px,724px,74px',
-  '844x390':  'hud:12px,740px,10px,359px | env:10px,778px,324px,10px | stats:834px,10px,10px,380px | caption:422px,380px,64px,298px | see-lantern:761.094px,10px,270px,74px',
-};
+/* ① 的基准不是硬编码表，而是"同一页挖掉安全区块"的自身（见下方 htmlNeg）。
+   原实现按作者机器录了 left,right,top,bottom 全量常量，但其中 hud/stats 的
+   right/bottom 由文本宽度推导（hud 宽 238 vs 252、stats 宽取决于等宽字回退），
+   换机器/换字体就整条红 —— 2026-12-02 在 Windows 上实测：478ddae 与改动后同机
+   逐项完全相同，仅这三项与常量不符。改成自比后既与字体无关，覆盖面也从
+   "5 个 id × 4 边"扩到同样范围且多判了窄屏块。 */
+const ZERO_VP = ['1280x800', '390x844', '844x390'];
 /* 造的安全区（iPhone 13 量级）：横屏刘海在左（右侧对称留边）+ 底部手势条；竖屏刘海在顶 + 底部手势条。 */
 const INSET_CASES = [
   { vp: [844, 390], insets: { left: 47, right: 47, top: 0, bottom: 21 } },
@@ -75,10 +76,24 @@ async function measure(src, [w, h], insets){
 
 try {
   console.log('【① 无安全区：基值逐项不变】');
-  for (const [k, want] of Object.entries(BASE)){
+  const SIDES = ['left', 'right', 'top', 'bottom'];
+  const parse = s => new Map(s.split(' | ').map(seg => {
+    const [id, v] = seg.split(':');
+    return [id, v === 'none' ? null : v.split(',')];
+  }));
+  for (const k of ZERO_VP){
     const [w, h] = k.split('x').map(Number);
-    const got = (await measure(html, [w, h], null)).styles;
-    check(`${k} 浮层控件位置与改前相同`, got === want, got === want ? '' : got);
+    const withBlock = parse((await measure(html, [w, h], null)).styles);
+    const without = parse((await measure(htmlNeg, [w, h], null)).styles);
+    const diff = [];
+    for (const id of IDS){
+      const a = withBlock.get(id), b = without.get(id);
+      if (!a || !b) continue;                      // 元素缺失由 ② 的 rect 断言兜
+      SIDES.forEach((side, i) => {
+        if (a[i] !== b[i]) diff.push(`${id}.${side} ${a[i]} ≠ ${b[i]}`);
+      });
+    }
+    check(`${k} 无安全区（env()=0）时浮层位置与改前逐项相同`, diff.length === 0, diff.join('; '));
   }
   console.log('【② 有安全区：控件整盒落在安全区内】');
   const inside = (rects, ins) => {

@@ -137,7 +137,12 @@ function growMat(base, amp){
     sh.uniforms.uGrow = m.userData.uGrow;
     sh.vertexShader = 'uniform float uGrow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= uGrow;');
   };
-  m.customProgramCacheKey = () => 'fgGrow';
+  /* 键要保留 addWind 的 'wind|' 前缀：wind-audit / _coverage-audit 都以
+     `customProgramCacheKey().indexOf('wind|')===0` 判"材质是否在风场里"，
+     直接写 'fgGrow' 会让 18 份花圃材质在审计里被读成"未进风场"。
+     后接 '|fgGrow' 是必需的：本材质比普通风材质多一个 uGrow 注入，不能与它们共用 program。
+     同前缀全花圃共用一份 program（amp/mode 都是 uniform），program 数不增。 */
+  m.customProgramCacheKey = () => 'wind|v2|fgGrow';
   return m;
 }
 

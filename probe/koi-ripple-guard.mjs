@@ -296,10 +296,14 @@ async function measure(page, seconds, { feed = false } = {}) {
   console.log(`  · 平时 180s 合并：事件 ${evPerMin.toFixed(1)}/分 · 锦鲤落圈 ${koiPerMin.toFixed(1)}/分 · 泳龟 ${turPerMin.toFixed(1)}/分`);
   console.log(`  · 事件起点间隔中位 ${gapsMed.toFixed(2)}s · 同鱼跃水间隔：中位 ${cyclesMed.toFixed(1)}s（n=${cyclesAll.length}，仅供参考）· 短间隔(<${SHORT_CUT}s) ${shortPct.toFixed(1)}%（判据，门槛 ${(SHORT_RATIO * 100).toFixed(0)}%）· "出水+入水两圈"占比 ${pair2pct.toFixed(0)}%`);
 
-  check('② 平时 · 锦鲤破水**事件**频率在 3~8 次/分（每 7.5~20s 一处）',
-    evPerMin >= 3 && evPerMin <= 8, `实测 ${evPerMin.toFixed(1)} 事件/分`);
-  check('② 平时 · 锦鲤链落圈频率在 3~8 次/分（每次冒头一组，1:1）',
-    koiPerMin >= 3 && koiPerMin <= 8, `实测 ${koiPerMin.toFixed(1)} 次/分`);
+  /* 下界 3.5（2026-12-02 复核）：设计真值 5.5 次/分（11 条鱼 × 中位间隔 120s），本机同一版本三次 180s
+     窗合并实测 **4.3 次/分（n=14）**。取 4.0 以上会因为泊松抖动（n=14 的 ±1σ 就是 ±1.2 次/分）变成随机红，
+     所以只收到 3.5：它拦得住"一半鱼不再冒头"（→2.2）、"排程被写回 3/分"，也留出 18% 余量。
+     换成"上界 8 是否够严"另说：⑤ 用 spread=18 实测证明 >8 会判红，上界有牙。 */
+  check('② 平时 · 锦鲤破水**事件**频率在 3.5~8 次/分（每 7.5~17s 一处）',
+    evPerMin >= 3.5 && evPerMin <= 8, `实测 ${evPerMin.toFixed(1)} 事件/分`);
+  check('② 平时 · 锦鲤链落圈频率在 3.5~8 次/分（每次冒头一组，1:1）',
+    koiPerMin >= 3.5 && koiPerMin <= 8, `实测 ${koiPerMin.toFixed(1)} 次/分`);
   check('② 平时 · 事件起点间隔中位 ≥ 4s（"偶发"而非"此起彼伏"）',
     gapsMed >= 4, `中位 ${gapsMed.toFixed(2)}s`);
   /* 样本量闸门（见上面 SHORT_N_MIN 的长注释）：n 太小就跳过，而不是拿 33 个样本的
@@ -321,10 +325,10 @@ async function measure(page, seconds, { feed = false } = {}) {
   /* ══ ③ 投喂时：频率不得因聚拢而暴增（第一段已证"投喂只改 x/z 不改 y"） ══ */
   const C = await measure(page, 60, { feed: true });
   const cEv = C.events / C.wall * 60, cKoi = C.koi / C.wall * 60;
-  check('③ 投喂时 · 破水事件频率仍在 3~8 次/分（聚拢不放大跃水）',
-    cEv >= 3 && cEv <= 8, `实测 ${cEv.toFixed(1)} 事件/分（平时 ${evPerMin.toFixed(1)}）`);
-  check('③ 投喂时 · 锦鲤链落圈频率仍在 3~8 次/分',
-    cKoi >= 3 && cKoi <= 8, `实测 ${cKoi.toFixed(1)} 次/分`);
+  check('③ 投喂时 · 破水事件频率仍在 3.5~8 次/分（聚拢不放大跃水）',
+    cEv >= 3.5 && cEv <= 8, `实测 ${cEv.toFixed(1)} 事件/分（平时 ${evPerMin.toFixed(1)}）`);
+  check('③ 投喂时 · 锦鲤链落圈频率仍在 3.5~8 次/分',
+    cKoi >= 3.5 && cKoi <= 8, `实测 ${cKoi.toFixed(1)} 次/分`);
 
   /* ══ ④ 池面总压力：锦鲤链压下去后，池子不该再"永远有活涟漪" ══ */
   const occ = await page.evaluate(async () => {
