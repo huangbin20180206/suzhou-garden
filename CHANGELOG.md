@@ -10,6 +10,7 @@
 ### 修复
 - **发布流水线不可用**：`release.yml`（bc61d21 重写版）引用了不存在的 `npm run test:visual`、`probe/selftest-browser.mjs`、`probe/production-pwa-guard.mjs`，且丢了 build job 的 `outputs` 与「检出指定 tag」——推 tag 必红、手动补发会检出 master。恢复 b3dd4ca 的 build → deploy → release 三段式，保留「动态值只经 env 进 shell」「tag 先按 vX.Y.Z 校验」两项加固，并补跑 eslint / unit / 纯 node 门。
 - **logic 浏览器门的等待上限没接 `HARK_TIMEOUT_SCALE`**：50 道 logic 浏览器门里 44 道把 `timeout` / `setDefaultTimeout` / 轮询截止写成裸数字，CI #144 的 40 条红里约 30 条就是这些裸上限（SwiftShader 开园 160~380s）先到。统一改为 `scaleMs(N)`（141 处 + 巡游/预载/PWA 三处轮询截止）；只放大"最多等多久"，<25s 的响应时限判据不动。
+- `turtle-wake-guard` ③ 冬季静默是**探针时序问题**，不是产品回归：原探针等 `ENV.t>=1` 时把超时吞掉，软渲染上季节过渡要走几分钟墙钟，沙箱复现进窗时 `ENV.t=0.50`、龟仍可见 ⇒ 30s 落 7 圈。改用产品的 `settleEnv()` 立刻落位并显式判前提，复现转绿（0 圈）。② ④ 频率判据在帧率 <10fps 时被帧率封顶（0.11fps 下默认/旧间隔 12.7/12.4 次/分），改为打印「不可判」不计入结论，真 GPU 下逐字不变。
 - `gl-warning-guard` 白名单补 ANGLE OpenGL 后端的驱动 **Performance** 类提示（`GL Driver Message (OpenGL, Performance, …)`）；GL 错误与其它类别 warning 仍零容忍。
 
 ### 变更
