@@ -13,6 +13,10 @@
 - `turtle-wake-guard` ③ 冬季静默是**探针时序问题**，不是产品回归：原探针等 `ENV.t>=1` 时把超时吞掉，软渲染上季节过渡要走几分钟墙钟，沙箱复现进窗时 `ENV.t=0.50`、龟仍可见 ⇒ 30s 落 7 圈。改用产品的 `settleEnv()` 立刻落位并显式判前提，复现转绿（0 圈）。② ④ 频率判据在帧率 <10fps 时被帧率封顶（0.11fps 下默认/旧间隔 12.7/12.4 次/分），改为打印「不可判」不计入结论，真 GPU 下逐字不变。
 - `gl-warning-guard` 白名单补 ANGLE OpenGL 后端的驱动 **Performance** 类提示（`GL Driver Message (OpenGL, Performance, …)`）；GL 错误与其它类别 warning 仍零容忍。
 
+### 文档
+- 真机验收清单新增 2.6 触控可达性（单手可达、行走双区、刘海 / 手势条、边缘返回）、2.7 帧时间 p95 基线采集流程（`?selftest=1` → `perf-budget --update/--check`，三类设备各至少 2 台）、2.8 长时观察（`?health=log` 记第 1/5/15 分钟 p95）。
+- 新增 `docs/HANDOFF-2026-12-02.md`：本轮 CI 收敛交接、未定性红门清单与下一步。
+
 ### 变更
 - `walk-real-guard` 岸线段：键盘行走没被拦时，改用 `HOOKS.walkMove` 按 0.08m 子步（= update 每帧拆的步长、同一个 move 碰撞函数）推进，与帧率解耦；判据不动。SwiftShader 本机实测 78 步后在 z=18.52 被拦、未入池、过月洞门，ALL PASS（与历史真 GPU 记录 z≈18.48 一致）。
 - `koi-feed`、`koi-ripple-guard` 由 logic 改标 pixel：判据是墙钟实时窗口（1s 内饵落水、3s 转向、破水次/分），CI 软渲染 0.1~0.2fps 下窗里没有一帧（#144/#146：饵落水 @-1ms、破水 0 次）。判据不动，在真 GPU 层跑。logic 浏览器门 48 道 / pixel 38 道。
