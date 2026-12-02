@@ -5,11 +5,11 @@
 // （项目铁律：不许用两次采样的间隔；也不许用峰值/极差，要中位数与计数占比）。
 //
 // 四条涟漪链（实测签名，静态核对自源码）：
-//   锦鲤  11-loop  spawnRipple(x,z,t,3)          rings=3 strength=1   kind=''
+//   锦鲤  11-loop  spawnRipple(x,z,t,2)          rings=2 strength=1   kind=''（2026-12-02 前为 3；与泳龟同签名，本门按 wasEmerged 翻转计数、不靠签名区分）
 //   泳龟  11-loop  spawnRipple(x,z,t,2)          rings=2 strength=1   kind=''
 //   点击  11-loop  spawnRipple(x,z,t,5,1.6)      rings=5 strength=1.6 kind=''
 //   雨滴  12-env   spawnRipple(...,2|3,s,'rain') kind='rain'，s∈[0.525,0.975] 恒<1
-// ⇒ 锦鲤签名唯一；本门只对**锦鲤链**定水位，其余三条链由 ripple-bounds / smoke 守。
+// ⇒ 本门只对**锦鲤链**定水位（按鱼的 wasEmerged 翻转计数，不靠签名），其余三条链由 ripple-bounds / smoke 守。
 //
 // 计数口径（**先断言前提**）：锦鲤落圈 1:1 挂在 `d.wasEmerged` 的符号翻转上
 //   （11-loop: `if ((emerged>0) !== d.wasEmerged){ …; spawnRipple(...) }`），
@@ -23,6 +23,17 @@
 // （中位 53s ⇒ 11 条 ≈ 12.5 次/分），与泳龟链（~17.5）合计 ≈ 30 次/分 = 每 2.0s 一圈。
 // 本门水位区间随之同步：事件 8~18、落圈 16~36 次/分；短间隔占比门槛按
 // 26/(floor+spread) = 26/92 ≈ 15.4% 重估为 25%（余量 ~10pp，与旧 45%↔35.4% 同比例）。
+//
+// 2026-12-02 用户再问"游动中泛起涟漪的频率是不是太高"，并要求改游姿：产品改为
+//   ① KOI_BREACH floor 40 / spread 160（同鱼间隔 40~200s，11 条 ≈ 5.5 次冒头/分，约 11 秒一处）；
+//   ② 每次冒头**只在背鳍破水那一刻起一组 2 圈**（缓缓没入不再起第二组）。
+// 本门随之同步（数值是设计值的映射，不是放水）：
+//   · 计数口径：只数"由下而上 + 正在冒头"的翻转（= spawnRipple 调用，1:1），签名 rings=2；
+//   · 水位：事件 3~8 次/分、落圈 3~8 次/分（1:1）；事件起点间隔中位 ≥ 4s；
+//   · 短间隔定义 <60s（理论 (60−40)/160 = 12.5%），门槛 25%（同旧版 ~10pp+ 余量），n<50 仍跳过；
+//   · "两圈"判据改为"一次冒头恰好一组圈"（单组事件占比 ≥ 90%）；
+//   · 负例仍是 spread=18（理论 13.5 次/分 > 8），换表需等最长旧间隔 200s ⇒ 等 210s、量 120s；
+//   · 关闸沉降按冒头全程 4.6s 取 6s。
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -105,7 +116,7 @@ async function measure(page, seconds, { feed = false } = {}) {
              /* 原始间隔数组：调用方跨窗口**汇总后取单一中位**（不是平均各窗中位 ——
                 那样会放大偏差，见文件头 ②）。 */
              cycles,
-             pair2: ev.filter(e => e.n === 2).length, eventTotal: ev.length,
+             pair2: ev.filter(e => e.n === 2).length, pair1: ev.filter(e => e.n === 1).length, eventTotal: ev.length,
              tur: R.tur.length - u0, reject: R.reject - b0, baits };
   }, seconds);
 }
@@ -168,7 +179,8 @@ async function measure(page, seconds, { feed = false } = {}) {
         }
         for (let i = 0; i < F.length; i++){
           const e = !!F[i].userData.wasEmerged;
-          if (e !== pe[i]){
+          /* 2026-12-02：产品只在"冒头途中由下而上"的翻转上起圈（每次冒头一组）⇒ 只数这种翻转，仍是 1:1。 */
+          if (e !== pe[i] && e && F[i].userData.rising){
             F[i].getWorldPosition(w);
             if (!G.insidePond(w.x, w.z - 3.0)) R.reject++;   // 会被 spawnRipple 拦掉 ⇒ 计数高估
             R.koi.push({ i, t: G.simClock() });
@@ -204,7 +216,7 @@ async function measure(page, seconds, { feed = false } = {}) {
         均值 32.6 与理论 33.0 吻合。
         ⇒ 修法是**让门禁也等到稳态**（丢弃开场 SETTLE_MS 内的样本），**阈值 26s 一个字不动**。 */
   await page.waitForTimeout(SETTLE_MS);
-  const pre = await measure(page, 45);
+  const pre = await measure(page, 90);   // 2026-12-02：水位降到 ~5.5 次/分，45s 采不够 4 次 ⇒ 90s
   check('① 前提：锦鲤破水落点**全部**在池内（wasEmerged 翻转 ⇒ spawnRipple 是 1:1）',
     pre.reject === 0, pre.reject ? `${pre.reject}/${pre.koi} 被 insidePond 拦掉 ⇒ 计数高估`
                                  : `${pre.koi} 次穿越，0 次被拦（1:1 成立）`);
@@ -265,9 +277,10 @@ async function measure(page, seconds, { feed = false } = {}) {
      而那会让本门从 11 分钟变成 22 分钟 —— 不在本轮范围，写在这里供下一窗口决定。
      ⚠️ 门槛 25% 一个字没改。 */
   const SHORT_RATIO = 25 / 100;
+  const SHORT_CUT = 60;   // 2026-12-02：floor 40 ⇒ 短间隔定义 <60s（理论 12.5%）
   const SHORT_N_MIN = 50;
     const shortPct = cyclesAll.length
-      ? cyclesAll.filter(v => v < 26).length / cyclesAll.length * 100
+      ? cyclesAll.filter(v => v < SHORT_CUT).length / cyclesAll.length * 100
       : NaN;
     const cyclesMed = (() => {
       if (!cyclesAll.length) return NaN;
@@ -281,14 +294,14 @@ async function measure(page, seconds, { feed = false } = {}) {
     / Math.max(1, A.eventTotal + B.eventTotal + C2.eventTotal) * 100;
 
   console.log(`  · 平时 180s 合并：事件 ${evPerMin.toFixed(1)}/分 · 锦鲤落圈 ${koiPerMin.toFixed(1)}/分 · 泳龟 ${turPerMin.toFixed(1)}/分`);
-  console.log(`  · 事件起点间隔中位 ${gapsMed.toFixed(2)}s · 同鱼跃水间隔：中位 ${cyclesMed.toFixed(1)}s（n=${cyclesAll.length}，仅供参考）· 短间隔(<26s) ${shortPct.toFixed(1)}%（判据，门槛 ${(SHORT_RATIO * 100).toFixed(0)}%）· "出水+入水两圈"占比 ${pair2pct.toFixed(0)}%`);
+  console.log(`  · 事件起点间隔中位 ${gapsMed.toFixed(2)}s · 同鱼跃水间隔：中位 ${cyclesMed.toFixed(1)}s（n=${cyclesAll.length}，仅供参考）· 短间隔(<${SHORT_CUT}s) ${shortPct.toFixed(1)}%（判据，门槛 ${(SHORT_RATIO * 100).toFixed(0)}%）· "出水+入水两圈"占比 ${pair2pct.toFixed(0)}%`);
 
-  check('② 平时 · 锦鲤破水**事件**频率在 8~18 次/分（每 3.3~7.5s 一条鱼破水）',
-    evPerMin >= 8 && evPerMin <= 18, `实测 ${evPerMin.toFixed(1)} 事件/分`);
-  check('② 平时 · 锦鲤链落圈频率在 16~36 次/分（事件的两圈，不该翻倍失控）',
-    koiPerMin >= 16 && koiPerMin <= 36, `实测 ${koiPerMin.toFixed(1)} 次/分`);
-  check('② 平时 · 事件起点间隔中位 ≥ 1.8s（"偶发"而非"此起彼伏"）',
-    gapsMed >= 1.8, `中位 ${gapsMed.toFixed(2)}s`);
+  check('② 平时 · 锦鲤破水**事件**频率在 3~8 次/分（每 7.5~20s 一处）',
+    evPerMin >= 3 && evPerMin <= 8, `实测 ${evPerMin.toFixed(1)} 事件/分`);
+  check('② 平时 · 锦鲤链落圈频率在 3~8 次/分（每次冒头一组，1:1）',
+    koiPerMin >= 3 && koiPerMin <= 8, `实测 ${koiPerMin.toFixed(1)} 次/分`);
+  check('② 平时 · 事件起点间隔中位 ≥ 4s（"偶发"而非"此起彼伏"）',
+    gapsMed >= 4, `中位 ${gapsMed.toFixed(2)}s`);
   /* 样本量闸门（见上面 SHORT_N_MIN 的长注释）：n 太小就跳过，而不是拿 33 个样本的
      30.3% 去判红 —— 那个数的 95% CI 是 [14.6%, 46.0%]，连"产品正常"都区分不出来。 */
   if (cyclesAll.length < SHORT_N_MIN){
@@ -298,18 +311,20 @@ async function measure(page, seconds, { feed = false } = {}) {
   } else {
     check(`② 平时 · 同一条鱼两次跃水间隔不密的占比 ≤ ${(SHORT_RATIO * 100).toFixed(0)}%（分布下四分位内）`,
       shortPct <= SHORT_RATIO * 100,
-      `短间隔(<26s) ${shortPct.toFixed(1)}%（n=${cyclesAll.length}，门槛 ${(SHORT_RATIO * 100).toFixed(0)}% = floor/(floor+spread)）· 中位 ${cyclesMed.toFixed(1)}s（仅供参考，不作判据）`);
+      `短间隔(<${SHORT_CUT}s) ${shortPct.toFixed(1)}%（n=${cyclesAll.length}，门槛 ${(SHORT_RATIO * 100).toFixed(0)}% = floor/(floor+spread)）· 中位 ${cyclesMed.toFixed(1)}s（仅供参考，不作判据）`);
   }
-  check('② 平时 · 仍保留"出水 + 入水"两圈（负向：没把交互反馈削没）',
-    pair2pct >= 60, `两圈事件占比 ${pair2pct.toFixed(0)}%`);
+  const pair1pct = (A.pair1 + B.pair1 + C2.pair1)
+    / Math.max(1, A.eventTotal + B.eventTotal + C2.eventTotal) * 100;   // 事件聚类里 n=1 的占比
+  check('② 平时 · 一次冒头恰好一组圈（单组事件占比 ≥ 90%，没有回到"出水 + 入水"两组）',
+    pair1pct >= 90, `单组事件占比 ${pair1pct.toFixed(0)}%`);
 
   /* ══ ③ 投喂时：频率不得因聚拢而暴增（第一段已证"投喂只改 x/z 不改 y"） ══ */
   const C = await measure(page, 60, { feed: true });
   const cEv = C.events / C.wall * 60, cKoi = C.koi / C.wall * 60;
-  check('③ 投喂时 · 破水事件频率仍在 8~18 次/分（聚拢不放大跃水）',
-    cEv >= 8 && cEv <= 18, `实测 ${cEv.toFixed(1)} 事件/分（平时 ${evPerMin.toFixed(1)}）`);
-  check('③ 投喂时 · 锦鲤链落圈频率仍在 16~36 次/分',
-    cKoi >= 16 && cKoi <= 36, `实测 ${cKoi.toFixed(1)} 次/分`);
+  check('③ 投喂时 · 破水事件频率仍在 3~8 次/分（聚拢不放大跃水）',
+    cEv >= 3 && cEv <= 8, `实测 ${cEv.toFixed(1)} 事件/分（平时 ${evPerMin.toFixed(1)}）`);
+  check('③ 投喂时 · 锦鲤链落圈频率仍在 3~8 次/分',
+    cKoi >= 3 && cKoi <= 8, `实测 ${cKoi.toFixed(1)} 次/分`);
 
   /* ══ ④ 池面总压力：锦鲤链压下去后，池子不该再"永远有活涟漪" ══ */
   const occ = await page.evaluate(async () => {
@@ -331,13 +346,13 @@ async function measure(page, seconds, { feed = false } = {}) {
      才会按新间隔重排 riseAt；负例紧贴 ④ 跑时鱼还带着 spread=78 的旧时刻表，
      实测事件率被过渡态拉低（21.0/分 vs 稳态理论 28.7/分），顶不到水位上限。
      等 90s 让 11 条鱼各自完成 1~2 次跃水、全部换上新时刻表再量。 */
-  await page.waitForTimeout(90000);
-  const N = await measure(page, 60);
+  await page.waitForTimeout(210000);   // 2026-12-02：旧时刻表最长 40+160=200s ⇒ 等 210s 全部换表
+  const N = await measure(page, 120);
   const nEv = N.events / N.wall * 60, nKoi = N.koi / N.wall * 60;
   check('⑤ 有牙负例：旧间隔下破水事件频率**超出水位上限**（判据必须能判红）',
-    nEv > 18, `旧间隔实测 ${nEv.toFixed(1)} 事件/分 > 上限 18`);
+    nEv > 8, `旧间隔实测 ${nEv.toFixed(1)} 事件/分 > 上限 8`);
   check('⑤ 有牙负例：旧间隔下锦鲤链落圈频率**超出水位上限**（判据必须能判红）',
-    nKoi > 36, `旧间隔实测 ${nKoi.toFixed(1)} 次/分 > 上限 36`);
+    nKoi > 8, `旧间隔实测 ${nKoi.toFixed(1)} 次/分 > 上限 8`);
   /* ⚠️⚠️ 2026-09-27：负例的判据从"绝对占比 > 门槛 + 10pp"改成**同窗比值**。
         为什么：实测负例占比 51.9 / 54.2 / 56.0 / 58.6%（真值 ≈55%），而我设的
         "45% + 10pp = 55%" **刚好压在真值上** ⇒ 两轮假红（54.2 判红成功、51.9 假红失败）。
@@ -348,15 +363,15 @@ async function measure(page, seconds, { feed = false } = {}) {
             占比标准误 ±10pp）最多把比值拉到 1.3 左右 ⇒ 1.35 在噪声之上又有真实余量。
         ⚠️ 这**不是**放水：负例若失效（改回旧值后间隔没变密），比值会 ≈1.0，立刻报红。 */
   const nShortPct = (N.cycles || []).length
-    ? N.cycles.filter(v => v < 26).length / N.cycles.length * 100 : NaN;
+    ? N.cycles.filter(v => v < SHORT_CUT).length / N.cycles.length * 100 : NaN;
   const posShortPct = shortPct;
   check('⑤ 有牙负例：旧间隔下短间隔占比**明显高于**同一批测得的正向值（判据必须能判红）',
     (N.cycles || []).length >= 12 && isFinite(posShortPct) && posShortPct > 0
       && nShortPct / posShortPct > 1.35,
     `旧间隔 ${nShortPct.toFixed(1)}% / 正向 ${posShortPct.toFixed(1)}% = ${(nShortPct / (posShortPct || 1)).toFixed(2)}×（需 >1.35×，n=${(N.cycles || []).length} 需 ≥12）`);
   /* 复原（负例结束后必须回到产品默认，否则后面的门禁/体验被带偏） */
-  const restored = await page.evaluate(() => window.__garden.setKoiBreachConfig({ spread: 78 }));
-  check('⑤ 负例收尾：已复原为产品默认 spread=78', restored.spread === 78, `spread=${restored.spread}`);
+  const restored = await page.evaluate(() => window.__garden.setKoiBreachConfig({ spread: 160 }));
+  check('⑤ 负例收尾：已复原为产品默认 spread=160', restored.spread === 160, `spread=${restored.spread}`);
 
   /* ══ ⑥ 权威开关的"完全关闭"必须让落圈归零（有牙：证明 ② 的计数确由该路径产生） ══ */
   const offCfg = await page.evaluate(() => window.__garden.setKoiBreachConfig({ on: false }));
@@ -365,10 +380,10 @@ async function measure(page, seconds, { feed = false } = {}) {
      切换瞬间**已经在飞行中**的鱼仍会走完 rd=2.8s 并照常触发落圈。
      不等就计数 ⇒ 30s 窗口里混进 1~2 个"关闸前已起跳"的落圈，判据假红
      （实测首版就是这样红的：关闭后 30s 内落圈 1 次）。等 4s > rd 即可排空。 */
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(6000);   // 2026-12-02：冒头全程 4.6s ⇒ 6s 排空
   const O = await measure(page, 30);
   check('⑥ 有牙负例：关闭跃水后锦鲤链落圈归零（证明计数确由跃水路径产生）',
-    O.koi === 0, `沉降 4s 后 30s 内落圈 ${O.koi} 次（应为 0）`);
+    O.koi === 0, `沉降 6s 后 30s 内落圈 ${O.koi} 次（应为 0）`);
   const onCfg = await page.evaluate(() => window.__garden.setKoiBreachConfig({ on: true }));
   check('⑥ 收尾：已复原跃水', onCfg.on === true, `on=${onCfg.on}`);
 

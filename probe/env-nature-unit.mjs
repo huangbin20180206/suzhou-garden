@@ -17,7 +17,8 @@ import { bindPresetsEnv, composeEnv, baseParamsAt, cloneParams, mixInto, timeKey
          ENV_WEATHER, ENV_SEASON, weatherMutexReason,
          natureGates, soundPlan, lotusDropK, koiBreachRate, footstepVoice, FIREFLY_WX,
          airHumidity, aerialFromHumidity, HUMID_DEFAULT,
-         LINGER, lingerInit, lingerReset, lingerStep, lingerEff, windNature } from '../src/12a-presets.js';
+         LINGER, lingerInit, lingerReset, lingerStep, lingerEff, windNature,
+         KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from '../src/12a-presets.js';
 import { SEASON_DOY, phenoChannels, seasonOfDoy } from '../src/12g-phenology.js';
 
 const ENV = { season: 'summer', weather: 'clear', doy: SEASON_DOY.summer, festival: false, moonPhase: null };
@@ -350,4 +351,43 @@ test('⑨ 蛛网布点：确定性、数量适中、全在网半径 1.5 倍内',
     const d0 = Math.hypot(a.beads[i], a.beads[i + 1] - 2, a.beads[i + 2]), d1 = Math.hypot(a.beads[i] - 5, a.beads[i + 1] - 1, a.beads[i + 2] - 5);
     assert.ok(Math.min(d0, d1) < 0.45);
   }
+});
+
+/* ── 锦鲤游姿（2026-12-02）：11-loop 鱼段只调这些纯函数 ── */
+test('锦鲤游姿：速度倍率均值 1、发力—滑行交替', () => {
+  let sum = 0, lo = 9, hi = 0; const N = 20000;
+  for (let i = 0; i < N; i++){ const v = koiSpeedMul(i * 0.37, 1.3); sum += v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  assert.ok(Math.abs(sum / N - 1) < 0.01, '均值 ' + sum / N);
+  assert.ok(lo > 0.6 && lo < 0.8 && hi > 1.2 && hi < 1.4, `范围 ${lo}~${hi}`);
+});
+test('锦鲤游姿：巡游深度不露背、不触底；冒头时背鳍破水', () => {
+  const halfH = 0.0968;
+  for (let ph = 0; ph < 6.28; ph += 0.31) for (let j = 0.72; j <= 1.0; j += 0.07){
+    const base = koiDepthBase(ph, j);
+    assert.ok(base >= KOI_SWIM.depthMin - 1e-9 && base <= KOI_SWIM.depthMax + 1e-9);
+    for (let t = 0; t < 900; t += 1.7){
+      const d = koiCruiseDepth(t, ph, base);
+      assert.ok(d > halfH + 0.03, '巡游时背鳍不露出水面 ' + d);
+      assert.ok(d + halfH < 0.90, '不触池底（池底最浅 0.95−0.055）');
+    }
+  }
+  assert.ok(KOI_SWIM.breachDepth < halfH, '冒头深度 < 半身高 ⇒ 背鳍确实破水');
+});
+test('锦鲤游姿：冒头权重 0→1→0 连续、两端为 0', () => {
+  const D = KOI_SWIM.breachDur;
+  assert.equal(koiBreachWeight(0), 0); assert.equal(koiBreachWeight(D), 0); assert.equal(koiBreachWeight(-1), 0);
+  assert.equal(koiBreachWeight(D * 0.47), 1);
+  let prev = 0;
+  for (let e = 0; e <= D; e += D / 400){ const w = koiBreachWeight(e); assert.ok(Math.abs(w - prev) < 0.03, '无跳变 @' + e); prev = w; }
+});
+test('锦鲤游姿：上浮抬头、下潜低头、平游不点头，限幅', () => {
+  assert.ok(koiPitchTarget(0.12, 0.35) > 0.25);
+  assert.ok(koiPitchTarget(-0.12, 0.35) < -0.25);
+  assert.equal(koiPitchTarget(0, 0.35), 0);
+  assert.ok(Math.abs(koiPitchTarget(5, 0)) <= KOI_SWIM.pitchMax + 1e-12, '悬停时不竖起来');
+});
+test('锦鲤游姿：摆尾随速度变快变大；同心轨道对向', () => {
+  const a = koiBeat(0.68), b = koiBeat(1.32);
+  assert.ok(b.hz > a.hz && b.amp > a.amp && a.amp < 0.03 && b.amp <= 0.12);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(koiOrbitDir), [1, -1, 1, -1, 1, -1, 1]);
 });

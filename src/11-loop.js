@@ -11,13 +11,14 @@ import { camera, renderer, GPU_TIER, GPU_TIER_FORCED, ACTIVE_QUALITY, QUALITY_PR
          QOS_IMMUNE, SOFTWARE_GL, PROBE_DRIVEN, scene, skyMesh, rainbowMesh, controls, SUPERSAMPLE, resetCamera, GPU_NAME, world, CAM_MIN_DIST, envBakeState, SHADOW_CAP } from './02-scene.js';
 import { composer, gtaoPass, AO_ENABLED, collectAOSkip, bloom, setHFogEnabled, setGradeSoftenConfig, gradeSoftenState, gradePass } from './10-post.js';
 import { WIND, waterNormalTex, waterSurface, MAT, WET_MATS } from './01-materials.js';
-import { natureGates, koiBreachRate, windNature } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
+import { natureGates, koiBreachRate, windNature, KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
 import { ENV, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev } from './12-env.js';
 import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.js';
 /* 路灯摇曳要读 worldLights（2026-10-18）。方向单纯：12d-lantern 不 import 本模块 ⇒ 不成环。 */
 import { worldLights } from './12d-lantern.js';
 import { windClock, advanceWindClock, updateWind, WIND_DIR, WIND_FORCE, FORCE_TIERS, DIR_N, DIR_STEP, forceBand, windGain, updateWindDir, updateWindForce } from './2b-wind.js';
 import { MIST, MIST_WHITE } from './06j-herbs.js';
+import { tickFlowerGarden } from './15f-flower-garden.js';
 import { perchingAnchors } from './06d-corridor.js';
 import { assetFailures } from './06e-assets.js';
 import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound } from './06f-ripple.js';
@@ -696,7 +697,13 @@ AA_HOOK = AA;
    ⇒ 11 条 ≈ 12.5 次跃水/分），与泳龟链（~17.5 次/分）合计 ≈ 30 次/分 ＝ 每 2.0s 一圈
    （此前 48 次/分 ＝ 每 1.25s 一圈）。koi-ripple-guard 的水位区间随本值同步
    （事件 8~18 / 落圈 16~36，短间隔占比门槛按 26/(floor+spread)≈15% 重估为 25%）。 */
-const KOI_BREACH = { floor: 14, spread: 78, on: true };
+/* 2026-12-02 用户再问"游动过程中泛起涟漪的频率是不是太高"：是。实测稳态锦鲤 12.5 次冒头/分 × 每次两组圈
+   （出水一组、入水一组，每组 3 圈）= 25 组/分，加泳龟 17.5 组/分 ⇒ 池面平均 1.4 秒就起一组圈。
+   真实庭园池里 11 条锦鲤偶尔上浮唼水，安静时十来秒才见一处水纹。
+   改为：floor 40 + spread 160（同鱼间隔 40~200s、均值 120s ⇒ 11 条 ≈ 5.5 次/分，约 11 秒一处），
+   且每次冒头**只在背鳍破水那一刻起一组 2 圈**（下沉是缓缓没入，不再"砸"出第二组）。
+   koi-ripple-guard 的水位区间随本值同步（事件 / 落圈 3~8 次/分，1:1）。 */
+const KOI_BREACH = { floor: 40, spread: 160, on: true };
 /** 产品侧权威开关：{floor, spread, on}。on=false ⇒ 锦鲤完全不再跃水（因而不落圈）。 */
 function setKoiBreachConfig(v){
   if (v && typeof v === 'object'){
@@ -714,6 +721,8 @@ const koiBreachConfig = () => ({ ...KOI_BREACH });
    修好"互相躲每帧猛推"（见下面鱼段"两遍走"注释）之后，鱼群表观速度本来就
    回归巡游本身，再放慢两成 ⇒ 悠闲感。 */
 const KOI_CRUISE_MUL = 0.8;
+/* 摆尾支点：holder 局部 +x（鱼头方向）0.18m ⇒ 头部几乎不动、尾部摆幅最大（鱼体长 0.72m）。 */
+const KOI_BODY_PIVOT = 0.18;
 
 /* ══ 泳龟尾迹间隔（2026-09-27 · D2，与 KOI_BREACH 同套路）══════════════════════
    上一笔把锦鲤跃水节流（546344c）之后实测：**锦鲤链已降到 36 次/分，但龟链仍是 57.5 次/分**
@@ -1066,9 +1075,13 @@ function frameWork(){
     /* 惊鱼加速：读取本鱼当前惊扰能量（0 起，上限约 1.6），乘进推进速度。
        只改"走得快一点"，不改轨道形状 ⇒ 惊散后仍回到原轨道，不会迷路。 */
     const koiE = koiStartleEnergy(f.position.x, f.position.z, t);
-    d.t += dt * d.speed * (ENV.cur.koiSpeed || 1) * KOI_CRUISE_MUL * (1 + koiE * 0.5);   // 季节：冬季迟缓
+    /* 2026-12-02 游姿：① koiOrbitDir —— 奇数号轨道顺时针，相邻同心轨道对向而行（不再全池同向转盘）；
+       ② koiSpeedMul —— "发力—滑行"交替（均值 1，平均周期不变）。d.smul 留给下面的摆尾用。 */
+    d.smul = koiSpeedMul(t, d.phase);
+    d.t += koiOrbitDir(d.orbit) * dt * d.speed * d.smul * (ENV.cur.koiSpeed || 1) * KOI_CRUISE_MUL * (1 + koiE * 0.5);   // 季节：冬季迟缓
     const o = KOI_ORBITS[d.orbit];
-    const j = d.jitter + Math.sin(t * 0.35 + d.phase) * 0.06;
+    /* 轨道半径慢摆：两段正弦合计仍 ≤ ±0.06（与 koi-orbit 门禁扫的 j ∈ [0.66, 1.06] 同界），但不再是单一正弦的规整呼吸。 */
+    const j = d.jitter + (Math.sin(t * 0.35 + d.phase) * 0.62 + Math.sin(t * 0.83 + d.phase * 2.3) * 0.38) * 0.06;
     /* ⚠️ 锦鲤越岸穿模（2026-09-17 修）：holder 是 **koiGroup 的子节点**，
        f.position 是局部坐标，父组已经在世界 z=+3（= 池心，水面/池底/驳岸三处都是这个偏移）。
        原来这里又写了一次 `koiGroup.position.x/z`，等于把父组偏移叠加两遍 ——
@@ -1096,7 +1109,7 @@ function frameWork(){
     }
   }
   for (const { f, d, o, bx, bz } of bases){
-    const fx0 = f.position.x, fz0 = f.position.z;      // 本帧起点 = 上一帧末位置
+    const fx0 = f.position.x, fz0 = f.position.z, fy0 = f.position.y;      // 本帧起点 = 上一帧末位置
     f.position.x = bx; f.position.z = bz;
     /* ── 行为偏移（避障 + 惊鱼 + 聚散）叠加在轨道点之上 ──
        ⚠️ 三条纪律：① 叠加在**基准轨道点**上，不是叠加在 f.position 上（否则逐帧累积漂移）；
@@ -1119,8 +1132,15 @@ function frameWork(){
     } else {
       d.avox = 0; d.avoz = 0;    // 行为全关：生效偏移清零，"无行为=逐字原公式"保持成立
     }
-    f.rotation.y = Math.atan2(-(o.b * Math.cos(d.t)), -(o.a * Math.sin(d.t)));
-    f.rotation.z = Math.sin(t * 4 + d.phase) * 0.1;
+    /* 默认朝向 = 轨道切向（按本轨道方向）；真正的朝向由循环末尾"按实际位移对齐"决定，这里只给首帧 / 悬停时的初值。
+       ⚠️ 2026-12-02 删掉了 `rotation.z = sin(t*4)*0.1`：模型前向是 +x，绕 z 是俯仰 ⇒ 鱼一直在点头。
+       俯仰 / 侧倾 / 摆尾改在循环末尾按真实运动算（见"游姿"块）。 */
+    if (d.head === undefined){
+      const dir = koiOrbitDir(d.orbit);
+      d.head = Math.atan2(-(o.b * Math.cos(d.t)) * dir, -(o.a * Math.sin(d.t)) * dir);
+      d.pitch = 0; d.roll = 0; d.beat = d.phase; d.y0 = null;
+      d.depthBase = koiDepthBase(d.phase, d.jitter);
+    }
 
     /* ── 投喂吸引（计划书 Phase 3 第 6 项）────────────────────────────────
        有饵时把"轨道位置"按权重 `aw` 插值到饵点旁的一个**簇位**；饵到期后 aw 平滑回 0
@@ -1157,11 +1177,11 @@ function frameWork(){
       if (rr2 > cap){ const k2 = cap / rr2; f.position.x *= k2; f.position.z *= k2; }
     }
 
-    // 偶尔自深水区上浮，鱼背破水再沉回
-    let lift = 0;
-    if (KOI_BREACH.on && !d.rising && t >= d.riseAt){ d.rising = true; d.riseT0 = t; }
+    // 偶尔自深处上浮，背鳍破水唼一口再潜回（2026-12-02：从"水平升降 0.11m"改为"深度插值 + 抬头 / 低头"）
+    let bw = 0;
+    if (KOI_BREACH.on && !d.rising && t >= d.riseAt){ d.rising = true; d.riseT0 = t; d.breachRippled = false; }
     if (d.rising){
-      const e = t - d.riseT0, rd = 2.8;
+      const e = t - d.riseT0, rd = KOI_SWIM.breachDur;
       if (e >= rd){
         d.rising = false;
         /* ⚠️ 跃水**间隔**才是"涟漪泛得频繁"的真旋钮（2026-09-26 用户："鱼游出水面会泛起涟漪的频率太过频繁"）。
@@ -1180,10 +1200,21 @@ function frameWork(){
            Math.random() 调用次数与位置不变（全局流拓扑零漂移，同上）。 */
         d.riseAt = t + (KOI_BREACH.floor + Math.random() * KOI_BREACH.spread) / koiBreachRate(ENV.cur);
       } else {
-        lift = Math.sin(Math.PI * (e / rd)) * 0.11; // 上浮再沉回
+        bw = koiBreachWeight(e, rd);          // 0→1→0：上浮 · 唼水 · 下潜
       }
     }
-    f.position.y = CFG.water - 0.06 + Math.sin(t * 1.6 + d.phase) * 0.02 + lift;
+    /* 深度：巡游深度（每鱼一个基值 + 慢潜浮）与冒头深度按 bw 插值。水面在 CFG.water + 0.06。 */
+    const cruiseD = koiCruiseDepth(t, d.phase, d.depthBase);
+    const depth = cruiseD + (KOI_SWIM.breachDepth - cruiseD) * bw;
+    f.position.y = CFG.water + 0.06 - depth;
+    /* 深水压暗：每条鱼自己的材质（06g 挂载时已逐鱼克隆），越深越偏池水色 ⇒ 俯视也看得出"潜"。 */
+    if (d.mats){
+      const k = Math.max(0, Math.min(1, (depth - 0.10) / 0.30)) * 0.22;   // 最深处也只偏 22%：要看得出深浅，但鱼不能消失
+      for (let mi = 0; mi < d.mats.length; mi++){
+        const m = d.mats[mi], c0 = d.matC0[mi];
+        m.color.setRGB(c0.r + (0.17 - c0.r) * k, c0.g + (0.29 - c0.g) * k, c0.b + (0.25 - c0.b) * k);
+      }
+    }
     /* ⚠️ 涟漪要由**破水与入水两次穿越**触发，不能"上浮到一半时来一圈"。
        原来只在 u≥0.5 触发一次，落回水里那一下是干的；而且鱼背的出水高度只有 ~0.12m，
        一圈乱起在"没看清它在干什么"的时刻，看起来就是凭空的圈。
@@ -1192,11 +1223,14 @@ function frameWork(){
     if (d.wasEmerged === undefined) d.wasEmerged = emerged > 0;
     if ((emerged > 0) !== d.wasEmerged){
       d.wasEmerged = emerged > 0;
-      /* ⚠️ f.position 是 **koiGroup 的局部坐标**（koiGroup 自己在 z=+3），
-         直接拿它当世界坐标会把涟漪起在鱼的南边 3 米 —— 鱼的位置公式里加过
-         koiGroup.position，这里却忘了加，两个口径不一致。统一取世界坐标。 */
-      f.getWorldPosition(_swimmerWorld);
-      spawnRipple(_swimmerWorld.x, _swimmerWorld.z, t, 3);   // 出水一圈、入水再一圈
+      /* 2026-12-02：只在**破水**（由下而上穿越）且本次冒头尚未起过圈时起一组 2 圈；
+         缓缓没入不再起第二组（旧版出水 3 圈 + 入水 3 圈）。koi-ripple-guard 计数口径同步为"破水 1:1"。
+         ⚠️ f.position 是 **koiGroup 的局部坐标**（koiGroup 自己在 z=+3），统一取世界坐标。 */
+      if (d.wasEmerged && !d.breachRippled){
+        d.breachRippled = true;
+        f.getWorldPosition(_swimmerWorld);
+        spawnRipple(_swimmerWorld.x, _swimmerWorld.z, t, 2);
+      }
     }
 
     /* ── 朝向兜底（2026-09-29 首修"鱼食撒在身后 → 鱼倒着/侧着游到饵点"）──
@@ -1215,19 +1249,50 @@ function frameWork(){
        围着饵低速打转至少是对着食物的，不会看着像"丢了方向"。 */
     const mdx = f.position.x - fx0, mdz = f.position.z - fz0;
     const md2 = mdx*mdx + mdz*mdz;
+    const head0 = d.head;
     if (md2 > 2.5e-7){
-      let dy = Math.atan2(-mdz, mdx) - f.rotation.y;
+      let dy = Math.atan2(-mdz, mdx) - d.head;
       while (dy >  Math.PI) dy -= 2*Math.PI;
       while (dy < -Math.PI) dy += 2*Math.PI;
-      f.rotation.y += dy;                       // 直接对齐（见上方三轮注释）
+      d.head += dy;                             // 直接对齐（见上方三轮注释）
     } else if (d.aw > 0.12 && bait){
       const ax = bait.lx - f.position.x, az = bait.lz - f.position.z;
       if (ax*ax + az*az > 1e-4){               // 位置与饵重合 → 方向退化，保持现朝向
-        let dy = Math.atan2(-az, ax) - f.rotation.y;
+        let dy = Math.atan2(-az, ax) - d.head;
         while (dy >  Math.PI) dy -= 2*Math.PI;
         while (dy < -Math.PI) dy += 2*Math.PI;
-        f.rotation.y += dy;
+        d.head += dy;
       }
+    }
+    /* ── 游姿（2026-12-02）：俯仰 / 侧倾 / 摆尾都由**真实运动**推出，不再是与运动无关的点头正弦 ──
+       欧拉序 YZX（06g 挂载时设）：先绕体轴 x 侧倾、再绕体侧 z 俯仰、最后绕世界 y 定航向。
+       · 俯仰 = 沿实际速度方向抬头 / 低头（上浮抬头、下潜低头），τ=0.35s 平滑、限 ±19°；
+       · 侧倾 = 转弯时向内微倾（航向角速度 × 0.25），限 ±7°；
+       · 摆尾 = 内层模型绕"头后 0.18m"的支点左右摆（头稳尾摆），频率 / 幅度随发力—滑行变化。
+         摆在**内层**而不是 holder 上：holder 的位置每帧用于"按位移定朝向"，摆它会把航向带抖。 */
+    if (dt > 0){
+      let dh = d.head - head0;
+      while (dh >  Math.PI) dh -= 2*Math.PI;
+      while (dh < -Math.PI) dh += 2*Math.PI;
+      const vh = Math.sqrt(md2) / dt, vy = (f.position.y - fy0) / dt;
+      const kP = 1 - Math.exp(-dt / 0.35);
+      d.pitch += (koiPitchTarget(vy, vh) - d.pitch) * kP;
+      const rollT = Math.max(-KOI_SWIM.rollMax, Math.min(KOI_SWIM.rollMax, (dh / dt) * 0.25));
+      d.roll += (rollT - d.roll) * kP;
+      const bt = koiBeat(d.smul * (1 + Math.min(1, d.aw || 0) * 0.3));
+      d.beat += dt * TAU * bt.hz * (ENV.cur.koiSpeed || 1);
+      d.beatAmp = (d.beatAmp ?? bt.amp) + (bt.amp - (d.beatAmp ?? bt.amp)) * (1 - Math.exp(-dt / 0.6));
+    }
+    f.rotation.y = d.head;
+    f.rotation.z = d.pitch;
+    f.rotation.x = d.roll;
+    if (d.inner){
+      const th = Math.sin(d.beat) * (d.beatAmp || 0), c = Math.cos(th), sn = Math.sin(th);
+      /* 内层原本 position = -c2（模型中心归零）。绕 holder 局部支点 P=(px,0,0) 转 θ：
+         pos = P − R(θ)(P + c2)。R 绕 y：(x,z) → (x c + z s, −x s + z c)。 */
+      const px = KOI_BODY_PIVOT, qx = px + d.c2x, qz = d.c2z;
+      d.inner.position.set(px - (qx * c + qz * sn), -d.c2y, -(-qx * sn + qz * c));
+      d.inner.rotation.y = th;
     }
   }
   updateRipples(t);
@@ -1237,6 +1302,7 @@ function frameWork(){
   updatePrecip(dt, t);
   updatePostRain(dt, t);                 // 雨后痕迹：屋檐滴水 + 积水（雨还在下时零成本 return）
   updateAmbient(dt, t);                  // 环境小品：夜萤火虫 + 飘落花瓣/秋叶（门禁不满足时各自早退）
+  tickFlowerGarden();                    // 马厩后花圃：按物候通道写生长量（值变了才写）
 
   /* 蜻蜓：游弋航迹 + 高频振翅。
      ⚠️ 季节/天气把它藏起来时（dragonflyShow=0：冬季、暴雨、风雪）不必再算航迹 —— 原来照算不误。 */
