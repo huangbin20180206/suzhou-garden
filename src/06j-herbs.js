@@ -51,7 +51,13 @@ export function makePondPads(spots){
          edge = 这片叶盘的真实半径（jr 流是本函数私有的，先抽 scale 再夹回不碍事）——
          2026-09-30 二轮：0.85×岸线只管中心，池腰窄处兜不住边缘（见 clamp 注释）。 */
       const sc = (0.9 + jr() * 0.7) * sp.s;
-      const cl = clampAquaticToPond(0, 0, wx, wz, sc * 0.62);
+      const padR = sc * 0.62;
+      let cl = clampAquaticToPond(0, 0, wx, wz, padR);
+      /* 汀步带在 z≈5.6, x∈[−3.6, +6.6]（宽 ~0.68、纵深 ~0.98）：makePondPads 之前只夹回池内，
+         没避开汀步石 ⇒ i=12/13 等叶盘直接叠在石板上。确定性北移到池腰空水区（不改 jr 抽数）。 */
+      if (Math.abs(cl.z - 5.6) < 0.64 + padR && cl.x > -4.2 - padR && cl.x < 7.2 + padR){
+        cl = clampAquaticToPond(0, 0, cl.x, 5.6 - (0.68 + padR), padR);
+      }
       wx = cl.x; wz = cl.z;
       /* 高度差 2cm → 7.5cm（水位 +0.055~0.13）：叠在一起的叶盘拉开层次，碟沿不再互相切 */
       const py = CFG.water + 0.055 + jr() * 0.075;   // ⚠️ 保持 jr() 调用次数不变（只把结果接出来）
@@ -515,7 +521,16 @@ export function makeAquatic(x, z, radius = 5.5, nPad = 46, nLotus = 14){
     if (Math.abs(wz - 5.6) < 0.80 && wx > -4.4 && wx < 7.4) continue;
     p.set(px, CFG.water + 0.055 + rr(0, 0.075), pz);   // 同 makePondPads：高度差拉开（rr 调用次数不变）
     q.setFromEuler(new THREE.Euler(0, rr(0, TAU), 0));
-    s.setScalar(rr(0.62, 1.25));
+    const scVal = rr(0.62, 1.25);
+    s.setScalar(scVal);
+    /* L515 只按中心让开 ±0.80，大叶盘半径达 0.775m 时边沿仍会搭到汀步（i=18@4.684）：
+       在全部 rr 抽完后再按真实半径确定性北移，零随机流偏移。 */
+    const padR2 = scVal * 0.62;
+    if (Math.abs(wz - 5.6) < 0.62 + padR2 && wx > -4.2 - padR2 && wx < 7.2 + padR2){
+      const cl2 = clampAquaticToPond(x, z, px, (5.6 - 0.66 - padR2) - z, padR2);
+      px = cl2.x; pz = cl2.z;
+      p.x = px; p.z = pz;
+    }
     m.compose(p, q, s); pads.setMatrixAt(placed, m);
     /* 2026-09-30 提亮一档（老黄："正常荷花池该有的鲜绿大圆盘"，旧版读作"灰绿破盘子"）：
        亮度 0.26~0.42 → 0.40~0.60、饱和 0.28~0.5 → 0.34~0.54。
@@ -563,6 +578,12 @@ export function makeAquatic(x, z, radius = 5.5, nPad = 46, nLotus = 14){
        落点会出现"草坡上一根孤零零的花梗"（老黄截图）。
        2026-09-30 二轮：edge 传花头半径量级（茎细、花头 ~0.12），窄处按边缘收。 */
     const cf = clampAquaticToPond(x, z, fx, fz, 0.10); fx = cf.x; fz = cf.z;
+    /* 与同函数叶盘同口径（L515）：荷花杆若落在汀步带（z≈5.6, x∈[−4.4, 7.4]）上会直接从石板中心冒出来。
+       不重抽（零全局流扰动），确定性挪到汀步北侧开阔水面后再夹回池内。 */
+    if (Math.abs((z + fz) - 5.6) < 0.85 && (x + fx) > -4.4 && (x + fx) < 7.4){
+      const cf2 = clampAquaticToPond(x, z, fx, (5.6 - 0.90) - z, 0.10);
+      fx = cf2.x; fz = cf2.z;
+    }
     /* ⚠️ 花梗高度必须**高过睡莲叶盘**：叶盘顶部在 0.21，原来最低 0.2 的花
        等于坐在叶子上，0.2m 的杆被 1.5m 宽的叶子完全挡住（用户："荷花几乎没有杆撑着"）。 */
     const fy = CFG.water + rr(0.48, 1.08);        // 花朵高低错落（下限抬到叶盘之上）

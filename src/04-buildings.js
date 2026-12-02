@@ -308,9 +308,9 @@ export function makeYuanxiangHall(){
     ch.rotation.y = ry;
     return ch;
   };
-  // 主位：条案前左右各一，面向大门（+Z）
-  g.add(makeChair(-1.35, zBack + 2.9, 0));
-  g.add(makeChair( 1.35, zBack + 2.9, 0));
+  // 主位：条案前左右各一，面向大门（+Z）（比 −13.6 后移 6cm，让就座者小腿与前袍完全落在座面前沿之外）
+  g.add(makeChair(-1.35, zBack + 2.84, 0));
+  g.add(makeChair( 1.35, zBack + 2.84, 0));
   // 陪位：两侧各二，侧对大门、相向而坐
   [-1, 1].forEach(sx=>{
     [1.6, 3.2].forEach(dz=>{

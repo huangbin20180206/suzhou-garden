@@ -1,4 +1,4 @@
-# 布局指纹基线（T0）网格数=118 总指纹=4045952011
+# 布局指纹基线（T0）网格数=119 总指纹=3564227080
 # 采样条件：bootDonePromise 已 resolve → season=summer → hour=12.5 → ENV.t>=1 → settle 2 帧
 # 排除：name∈{mistField}、geom∈{RingGeometry}（动画驱动，非流产物）
 -|36|PlaneGeometry	首实例=0.00,0.00,0.00	hash=3270752197
@@ -10,12 +10,13 @@
 #2e5c2a|5000|BufferGeometry	首实例=0.30,1.48,-0.04	hash=2412502589
 #3a4a20|45|CylinderGeometry	首实例=-4.07,0.88,3.21	hash=978186193
 #3c444f|324|CylinderGeometry	首实例=-12.12,7.52,-6.50	hash=3523135465
-#3e7a34|12|CylinderGeometry	首实例=-3.07,0.47,-0.59	hash=1886767475
-#3e7a34|12|CylinderGeometry	首实例=-3.07,0.90,-0.59	hash=1015003610
+#3e7a34|12|CylinderGeometry	首实例=-3.07,0.47,-0.59	hash=3347601173
+#3e7a34|12|CylinderGeometry	首实例=-3.07,0.90,-0.59	hash=986594380
 #3e7a34|2|CylinderGeometry	首实例=-4.55,0.36,2.99	hash=1437983665
 #3e7a34|2|CylinderGeometry	首实例=-0.92,0.32,4.16	hash=3968461298
-#3e7a34|36|ShapeGeometry	首实例=4.60,0.07,1.70	hash=1687560677
-#3e7a34|36|ShapeGeometry	首实例=-0.83,0.42,-0.36	hash=3827163304
+#3e7a34|36|ShapeGeometry	首实例=4.60,0.07,1.70	hash=335262638
+#3e7a34|36|ShapeGeometry	首实例=-0.83,0.42,-0.36	hash=3503387939
+#3e7a34|5|BufferGeometry	首实例=-4.20,-0.10,3.20	hash=1365555563
 #3f6b2e|2600|BufferGeometry	首实例=1.05,2.50,-0.36	hash=1536207637
 #3f6b2e|2600|BufferGeometry	首实例=0.56,2.41,0.12	hash=3786373263
 #3f6b34|30|BufferGeometry	首实例=-6.20,-0.05,7.66	hash=776495719
@@ -29,7 +30,7 @@
 #4a2610|4|BoxGeometry	首实例=-1.02,0.00,0.00	hash=3325031621
 #4a2610|6|BoxGeometry	首实例=16.10,1.77,10.05	hash=3249275813
 #4a2610|8|BoxGeometry	首实例=-1.51,2.01,-10.06	hash=2292008581
-#4a2610|98|BoxGeometry	首实例=11.00,2.92,-8.26	hash=3051185637
+#4a2610|98|BoxGeometry	首实例=11.00,3.19,-8.26	hash=4161974469
 #4e8c36|1875|BufferGeometry	首实例=-0.09,3.29,-0.94	hash=2638974563
 #4e8c36|1904|BufferGeometry	首实例=-0.03,3.37,-0.69	hash=3691398911
 #4e8c36|1958|BufferGeometry	首实例=0.74,3.60,0.69	hash=3801356022
@@ -106,7 +107,7 @@
 #ffffff|1319|BufferGeometry	首实例=-1.07,4.32,-0.61	hash=934572790
 #ffffff|18|BufferGeometry	首实例=-0.30,0.70,-0.21	hash=2596993368
 #ffffff|18|BufferGeometry	首实例=-0.02,0.51,-0.30	hash=2635271501
-#ffffff|240|BufferGeometry	首实例=-3.03,0.93,-0.59	hash=1707696977
+#ffffff|240|BufferGeometry	首实例=-3.03,0.93,-0.59	hash=202896849
 #ffffff|2471|BufferGeometry	首实例=-0.60,2.96,-0.31	hash=3653715570
 #ffffff|2630|BufferGeometry	首实例=0.44,3.10,-0.70	hash=2965388680
 #ffffff|2649|BufferGeometry	首实例=0.42,3.46,0.69	hash=3897254393

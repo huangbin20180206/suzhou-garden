@@ -504,9 +504,12 @@ world.add(makeWaterGrass(11.5, -3.2, 44, 2.2));
 for (let i = 0; i < 12; i++){
   void rr(0, TAU); void Math.sqrt(rnd()); void rr(0.84, 1.06); void rr(0, TAU);   // 等量燃烧
   const a = lrr(0, TAU), rad = Math.sqrt(LR()) * 5.6;
+  let lx = -2.5 + Math.cos(a) * rad, lz = 2.2 + Math.sin(a) * rad * 0.72;
+  /* 汀步在 z≈5.6, x∈[−4.4, +7.4]：三态 GLB 荷花株不可长在汀步石上，确定性挪到汀步北侧池腰（不改 LR/rr 抽数） */
+  if (Math.abs(lz - 5.6) < 1.05 && lx > -4.5 && lx < 7.5) lz = 4.55;
   lotusSpots.push({
-    x: -2.5 + Math.cos(a) * rad,
-    z:  2.2 + Math.sin(a) * rad * 0.72,
+    x: lx,
+    z: lz,
     s: lrr(0.84, 1.06),   // 下限从 0.6 抬到 0.84：0.6 那档全株只有 1.2m，花落在叶盘高度上
     ry: lrr(0, TAU),
   });

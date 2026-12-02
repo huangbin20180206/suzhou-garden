@@ -335,7 +335,7 @@ const SCENE_BAR_CSS =
   'body.ux-zen #hud,body.ux-zen #stats,body.ux-zen #env,body.ux-zen #ux-scenes{opacity:0!important;pointer-events:none!important}' +
   'body.ux-zen #ux-zen-exit{display:block}' +
   '@media (max-width:768px),(hover:none){' +
-  '#ux-scenes{top:10px;right:12px;max-width:calc(100vw - 24px)}' +
+  '#ux-scenes{top:auto;right:auto;left:90px;bottom:10px;max-width:calc(100vw - 210px)}' +
   '#ux-scenes button{min-height:44px;padding:8px 11px}' +
   '#ux-zen-exit{min-height:44px;padding:10px 16px}}' +
   '@media (prefers-reduced-motion:reduce){#ux-scenes,#ux-scenes button{transition:none}}';

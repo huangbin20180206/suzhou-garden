@@ -134,39 +134,15 @@ const SIT = {
    （gy 0.93 + hipH 0.89 − drop = 1.76 ⇒ drop 0.06，留 0.06 余量防浮），
    裙摆压缩收小（0.60→0.72，长椅腿不压短），lean/headDown 收成端坐（0.18）。 */
 const HALL_SIT = {
-  drop: 0.12, thigh: 1.44, knee: 1.50, foot: 0.0, lean: 0.18, headDown: 0.18,
-  /* ⚠️ 2026-10-29 老黄："进入主堂坐下后直接从凳子坐到地面（穿模）"。
-     实测（outputs/_diag/body-2026-10-29，入座后读骨骼世界高度 + 出图）：
-       · 髋 1.855 是在椅面（1.755）**上方 0.10m** —— 高度本身是对的；
-       · 但**脚底浮空 6cm**（人家 origin 钉在 SEAT.floor=1.30，而椅心那块真实地面是
-         **1.24**，多算了 6cm）⇒ 整个人离地、再加上裙摆被径向撑到 1.20 倍、前襟
-         掀起 0.90rad，袍子像一大块摊在地上 —— 画面上就读成"坐在了地上"。
-     修法：floor 改回实测的 1.24、drop 各减 0.02 把髋保持在椅面上方 0.06m；
-           裙摆的径向撑开 1.20→1.06、前襟掀起 0.90→0.72（不再把袍子摊到椅子外/地上）。 */
-  /* sideLift：**只给太师椅**的侧片额外抬起量（见下面 skirt 那段的注释）。
-     别的坐具（石桌鼓凳 / 矮横凳 / 车夫座）不填 ⇒ 0，下摆口径一字不变。 */
-  /* ⚠️⚠️ 2026-11-07 老黄第三次报座椅穿模（截图：袍子垂穿椅腿 + 压进坐面）。
-     顶点级实测（outputs/_diag/chair-clip-attrib-20261107，按椅子实体盒做点内判定）：
-       · 主人 106 个顶点在**后椅腿**盒内（y 1.24~1.70 —— 就是垂到地面的那段袍摆）
-             + 103 个在**坐面板**盒内（y 1.67~1.75）+ 50 个刚性件；
-       · 客人 261 个在前椅腿 + 238 个坐面 + 56+16 扶手。
-     全部来自**蒙皮袍摆**（skin），不是身体骨骼——所以只能从裙骨三件套下手。
-     旧值 skirtLen 0.72 / skirtRad 1.06：袍摆压短到 72%、却又径向撑到 106%，
-     撑开的半径让它从椅面边缘垂出去，正好落在椅腿所在的那圈（椅腿离椅心 ±0.32）。
-     修法：**再压短**（0.72→0.58，让下摆根本不垂到椅腿高度）+ **收回**（1.06→0.92，
-     让袍摆落在椅面范围内而不是撑到椅腿外侧）。lift 保持（前襟压大腿的那条口径不能动）。 */
-  skirtLen: 0.58, skirtRad: 0.92, lift: 0.72, kneeSwap: 1.00, sideLift: 0.75,
+  drop: 0.12, thigh: 1.54, knee: 1.50, foot: 0.0, lean: 0.18, headDown: 0.18,
+  /* ⚠️ 2026-12-02 复核（实拍+逐顶点）：原 drop 0.362/0.298 + thigh 1.44 + skirtLen 0.58
+     让臀/大腿沉进座板 y 1.705..1.755，且小腿/袍摆从座板前沿下穿过。抬臀 8cm
+     (0.282/0.218)、thigh 1.44→1.54 让大腿略高过座面、skirtLen 0.58→0.44 + lift 0.85
+     使后侧袍摆收在座板上缘上方（再配 04-buildings 主位椅 −6cm），脚底仍稳落地面 1.24。 */
+  skirtLen: 0.44, skirtRad: 0.90, lift: 0.85, kneeSwap: 1.00, sideLift: 0.80,
 };
-/* ⚠️ 2026-10-29 老黄侧面截图："两个人坐在椅子上"——实际两个人都悬在椅面上方。
-   根因两层：① 入座时 floorRay 把**椅面 1.755 当成地面**，整个人先站到了椅子上；
-   ② 主人与客人腿长不同，同一 drop 不可能都落到椅面。
-   修正：入座时脚底压回堂内地面 SEAT.floor=1.30（见 seatOne / gy），
-   再按各自实测把髋落到"椅面 + 0.10m"：
-     主人本地髋高 0.817 → drop 0.382 ⇒ 髋 1.855、踝 1.360；
-     客人本地髋高 0.753 → drop 0.318 ⇒ 髋 1.855、踝 1.396。
-   椅面顶点 1.755，两脚也回到地面附近；这组数与 SEAT.floor / 椅面高是一套，别单改。 */
-const HALL_SIT_SCHOLAR = Object.assign({}, HALL_SIT, { drop: 0.362 });
-const HALL_SIT_GUEST   = Object.assign({}, HALL_SIT, { drop: 0.298 });
+const HALL_SIT_SCHOLAR = Object.assign({}, HALL_SIT, { drop: 0.282 });
+const HALL_SIT_GUEST   = Object.assign({}, HALL_SIT, { drop: 0.218 });
 /* ── 车夫坐姿（2026-10-27 老黄："马夫依旧是缩成一团"）──────────────────────────
    车夫用的是 SIT（给石桌对弈反解的 lean 0.52）：坐在高高的车夫座上再深弓 0.52，
    读作"缩成一团"。车夫要直腰拉缰，只需轻微低头看马；腿仍沿用 SIT 的坐姿角度
@@ -1074,23 +1050,14 @@ const RELAXED_ARM = {
    ⚠️ 与 end 的手（捧卷/端茶/抚琴/对弈/端盏）互斥：那些通道在 st2 高时也会跑，
       所以本组只在"没在做事"时叠加（见 _sitArm 的使用点）。 */
 const SIT_ARM = {
-  /* ⚠️ 2026-11-09 这组数只做**一件事**：把原本垂在坐面板里的手挪到大腿上。
-       取值经过网格扫描（outputs/_diag/seat-hand-metric-20261109，四组对照）：
-             x      ex    z   | 主人穿模  其中手   其中臂 | 客人
-         A −0.20  0.28  0.50 |    96      13       8   |  5   ← 采用
-         B −0.20  0.75  0.35 |    99      21       4   |  5
-         C −0.50  1.05  0.25 |   114      75      14   |  5
-         D −0.30  1.30  0.20 |   141     104      12   |  5
-       原始（无本组）主人 = 176。手骨落点 y = 台基 +0.46（坐面 +0.50）、z ≈ 椅心，
-       即"手在大腿面上"—— 位置正确。
-       ⚠️ 不要继续追"穿模为 0"：比 A 更极端的组合全是"把手收进袖子里看不见"，
-          那是拿可见性换数字，出图上反而更差（B/C/D 就是这么被淘汰的）。
-       ⚠️ 剩下的残余大头是 Hips/UpperChest 压在坐面板上 —— 人坐在板子上的物理必然。
-     x  上臂前摆（负 = 往前）
-     ex 屈肘：前臂抬到接近水平
-     z  上臂外展（**这一条才是把手放到大腿外侧的主轴**） */
-  x: -0.20, ex: 0.28, z: 0.50, hx: 0.18,
+  /* ⚠️ 2026-12-02 实拍+逐顶点扫参（outputs/_diag/sweep-hall-sit.mjs）：
+     原 z +0.50 叠加在 RELAXED_ARM.z (+0.25/+0.30) 上是**内收进肋骨**而不是外展，
+     导致手肘插进胸腹、手垂到座板 y 1.70 里（主客各 42/253 顶点穿座板，画面看似无臂）。
+     改 z −0.20 外展绕开躯干（且留在扶手 ±0.38 内侧）、ex 0.92 前屈把双手轻置大腿上，
+     手/肘穿座板顶点压到 ~0~4。举茶端盏另走 TEA_SIT_ARM 保持原屈肘幅度。 */
+  x: -0.75, ex: 0.75, z: 0.08, hx: 0.05,
 };
+const TEA_SIT_ARM = { x: -0.15, ex: 0.28, z: -0.12, hx: 0.12 };
 
 /* 贴地软影的材质（全部人物共用一份，只建一次）。
    ⚠️ 用 map 不用 alphaMap：makeSoftAlphaTex 的渐变在 **alpha 通道**里，
@@ -2999,7 +2966,7 @@ function tickRiteBoy(dt){
            pts.length > 1 ⇒ 无路可倒 ⇒ 每场结束兜底瞬移 29m（2026-11-04 首跑实测）。
            沿 porterGreet 倒序走回 = 家正好是路线末点，到家后 walkback 自动跳过他。 */
         giveRoute(p, [[p.pos.x, p.pos.z], ...[...RITE_PTS.porterGreet].reverse()],
-                  1.1 * WALK_K, 0, 2.45);
+                  1.1 * WALK_K, 0, 2.45, p.def.spot.yaw);
         RITE.b = 'back';
       }
     }
@@ -3530,6 +3497,20 @@ function tickVisit(dt){
   tickCarriage(dt);
   if (RITE.g !== 'off' && RITE.g !== 'done') tickRiteGroom(dt);     // 礼仪·马夫接马（全关时恒 off）
   if (RITE.b !== 'off' && RITE.b !== 'done') tickRiteBoy(dt);       // 礼仪·门房迎客（2026-11-04，并行）
+  else {
+    /* 门房回到堂前侍立位（或关闭礼仪驻守原地）时：主客在堂前经过（pair/enter/exit/epair）
+       转面面向主客中点（距离 < 9m 时跟随致礼），其余时刻正对台阶/主人方位（def.spot.yaw = 2.37），
+       绝不背对主客。 */
+    const c1 = actorRef('child1');
+    if (c1 && !c1.riteBusy && c1.arrived &&
+        Math.hypot(c1.pos.x - c1.def.spot.x, c1.pos.z - c1.def.spot.z) < 0.35){
+      const mx = (host.pos.x + guest.pos.x) * 0.5, mz = (host.pos.z + guest.pos.z) * 0.5;
+      const dist = Math.hypot(mx - c1.pos.x, mz - c1.pos.z);
+      const courtyard = v.phase === 'pair' || v.phase === 'enter' || v.phase === 'exit' || v.phase === 'tourgo' || v.phase === 'tour' || v.phase === 'epair';
+      const wantYaw = (courtyard && dist < 9.0) ? Math.atan2(mx - c1.pos.x, mz - c1.pos.z) : c1.def.spot.yaw;
+      turnToward(c1, wantYaw, dt);
+    }
+  }
   /* ── 两个差事分开的"马厩人"（2026-11-02 老黄定的人设）────────────────────────
      老黄："马车到达后从车上下来一个新的马夫，但是瞬间就不见了" —— 真因就是下面这张
      白名单：'alight' 结束时车夫刚落地，状态一进 'alighted'/'wait' 他就不在名单里，
@@ -4615,22 +4596,15 @@ function advance(dt){
          做法：与 SIT_ARM 同一套加权口径（x 前摆 / z 外展 / ex 屈肘），按 sl 乘进去。
          ⚠️ 只在"正在喝茶（r1>0）"时叠 —— r1=0 时 keep 的就是 relaxed 分支已经算好的
             坐姿手位，不能再加一遍（会叠加成两倍）。 */
-      const sl = st2 * r1;
-      const bl = armBaseX();
-      const bz = armBaseZ('Right');
+      const bl = armBaseX() + SIT_ARM.x * st2;
+      const bz = armBaseZ('Right') - SIT_ARM.z * st2;
       const hbR = handBase('Right');
-      const exB = relaxed ? relaxed.ex : 0;
-      /* ⚠️⚠️ 坐姿补偿必须**加在插值结果之后**，不能加进 bl/bz/exB。
-         第一版把 `SIT_ARM.x * sl` 加进了 bl，然后 bl * (1-r1) —— r1=1（手举到颌下）时
-         (1-r1)=0，补偿被整个乘没了 ⇒ 真正"坐下喝茶"的那一帧等于没修。
-         这正是本条要修的场景，所以必须放在外面：
-           最终角 = 站姿插值结果 + (坐姿补偿 × 坐姿度 × 抬手度)
-         · st2=0（站着）⇒ sl=0 ⇒ 与改动前逐位一致，不影响站姿喝茶；
-         · st2=1 且 r1=1（坐着举杯）⇒ sl=1 ⇒ 补偿完整生效（本条要修的那一帧）；
-         · r1 由 0→1 时补偿渐入，抬手过程连续，不会"啪"地跳。 */
-      (_SB[0] = bl * (1 - r1) + (A.sx + (B.sx - A.sx) * r2) * r1 + SIT_ARM.x * sl, _SB[1] = 0, _SB[2] = bz * (1 - r1) + (A.sz + (B.sz - A.sz) * r2) * r1 - SIT_ARM.z * sl, setS('RightUpperArm'));
-      (_SB[0] = exB * (1 - r1) + (A.ex + (B.ex - A.ex) * r2) * r1 + SIT_ARM.ex * sl, _SB[1] = 0, _SB[2] = 0, setS('RightLowerArm'));
-      (_SB[0] = hbR[0] * (1 - r1) + (A.hx + (B.hx - A.hx) * r2) * r1 + SIT_ARM.hx * sl, _SB[1] = hbR[1] * (1 - r1), _SB[2] = hbR[2] * (1 - r1), setS('RightHand'));
+      const exB = (relaxed ? relaxed.ex : 0) + SIT_ARM.ex * st2;
+      /* 2026-12-02：坐姿休息起手从 SIT_ARM 出发（r1=0 时对齐双膝手位），避免 r1∈(0,1) 先回落穿座板；
+         端起到位后（r1=1）走 TEA_SIT_ARM，站姿（st2=0）逐位等价。 */
+      (_SB[0] = bl * (1 - r1) + (A.sx + (B.sx - A.sx) * r2 + TEA_SIT_ARM.x * st2) * r1, _SB[1] = 0, _SB[2] = bz * (1 - r1) + (A.sz + (B.sz - A.sz) * r2 - TEA_SIT_ARM.z * st2) * r1, setS('RightUpperArm'));
+      (_SB[0] = exB * (1 - r1) + (A.ex + (B.ex - A.ex) * r2 + TEA_SIT_ARM.ex * st2) * r1, _SB[1] = 0, _SB[2] = 0, setS('RightLowerArm'));
+      (_SB[0] = (hbR[0] + SIT_ARM.hx * st2) * (1 - r1) + (A.hx + (B.hx - A.hx) * r2 + TEA_SIT_ARM.hx * st2) * r1, _SB[1] = hbR[1] * (1 - r1), _SB[2] = hbR[2] * (1 - r1), setS('RightHand'));
       /* 指节：虚握盏身（食指/中指弯、拇指内收扣住盏沿） */
       const cu = 0.80 + 0.10 * sip;
       (_SB[0] = cu, _SB[1] = 0, _SB[2] = 0, setS('RightIndexProximal'));
@@ -5261,7 +5235,7 @@ export function actorPose(id, pose){
 /* 探针用：坐姿/对弈的参数对象（反解它们时要能改一改再看几何，不用改文件重跑）
    ⚠️ 2026-11-09 追加 SIT_ARM：坐姿手位的四个角是**扫出来的**（不是推出来的），
       扫参数必须能在页内改完立刻重测，否则每换一组都要重开浏览器（一次 40s）。 */
-export function actorTune(){ return { SIT, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM }; }
+export function actorTune(){ return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT }; }
 
 /* 探针用：某个人物的骨骼表与**绑定姿态**（只在页内用 —— 返回的是 THREE 对象，
    跨 evaluate 序列化不了）。抚琴的肩/肘角度是"手落到弦上"反解出来的，
