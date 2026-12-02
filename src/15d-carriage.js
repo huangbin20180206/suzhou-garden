@@ -260,6 +260,24 @@ function attachTravelBridle(slot, horse){
   slot.bridle = { head, reins, lines, tied, muzzleY, muzzleZ };
   slot.reins = reins;
 }
+/* 2026-12-02 · 执行效率：缰绳 / 拴绳每帧零分配。
+   原实现每帧每侧 new 一条 CatmullRomCurve3 + 5 个控制点 + 27 次 getPoint 新向量 + 27 次 clone，
+   两匹马 × 两侧 ≈ 每帧 250+ 个临时对象（车可见的整段到访期间都在跑）。
+   现在：曲线与控制点按"马 × 侧"常驻（只改控制点坐标），getPoint 写进模块级暂存向量；
+   拴绳插值用 copy().lerp() 代替 clone().lerp()。数学逐项相同（同一曲线类型 centripetal、同一采样点、同一下垂）。
+   另：当帧不可见的那组线（系上时的缰绳 / 未系时的拴绳）不再写顶点 —— 可见性在写之前就定好，翻转当帧照样写到。 */
+const _brRing = new THREE.Vector3(), _brHead = new THREE.Vector3(), _brStart = new THREE.Vector3(),
+  _brHand = new THREE.Vector3(), _brRail = new THREE.Vector3(), _brP = new THREE.Vector3();
+const REIN_MID = [[0.17, 1.42, 0.55], [0.32, 1.40, 0.05], [0.25, 1.36, -0.82]];   // 中段三点（x 乘 side）
+function reinCurve(B, i, side){
+  if (!B.curves) B.curves = [];
+  let c = B.curves[i];
+  if (!c){
+    const pts = [new THREE.Vector3(), ...REIN_MID.map(([x, y, z]) => new THREE.Vector3(side * x, y, z)), new THREE.Vector3()];
+    c = B.curves[i] = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  }
+  return c;
+}
 function updateTravelBridles(){
   const V = TRAVEL;
   if (!V.ready || !V.car) return;
@@ -270,29 +288,31 @@ function updateTravelBridles(){
     B.head.rotation.set(rig.head.x, rig.head.y, 0, 'YXZ');
     B.head.updateWorldMatrix(true, false);
     const ringPoint = V.hitchPoints[V.hitchPoints.length - 1 - slotIndex];
-    const ringWorld = ringPoint ? V.group.localToWorld(ringPoint.clone()) : null;
-    const headWorld = B.head.getWorldPosition(new THREE.Vector3());
+    const ringWorld = ringPoint ? V.group.localToWorld(_brRing.copy(ringPoint)) : null;
+    const headWorld = B.head.getWorldPosition(_brHead);
     const tiedNear = !!(slot.tieRequested && ringWorld && headWorld.distanceTo(ringWorld) < 1.75);
     slot.leadRope.visible = tiedNear;
     B.reins.visible = !tiedNear;
+    /* 拴绳终点（横杆环）对两侧相同：每马算一次。 */
+    const rail = (tiedNear && ringWorld) ? slot.group.worldToLocal(_brRail.copy(ringWorld)) : null;
     for (let i = 0; i < 2; i++){
       const side = i === 0 ? -1 : 1;
-      const start = B.head.localToWorld(new THREE.Vector3(side * 0.105, B.muzzleY - horse.piv.neck[1], B.muzzleZ - horse.piv.neck[2]));
+      const start = B.head.localToWorld(_brStart.set(side * 0.105, B.muzzleY - horse.piv.neck[1], B.muzzleZ - horse.piv.neck[2]));
       slot.group.worldToLocal(start);
-      const hand = V.car.localToWorld(new THREE.Vector3(side * 0.24, 1.36, 0.93));
-      slot.group.worldToLocal(hand);
-      const points = [start, new THREE.Vector3(side * 0.17, 1.42, 0.55),
-        new THREE.Vector3(side * 0.32, 1.40, 0.05), new THREE.Vector3(side * 0.25, 1.36, -0.82), hand];
-      const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-      const attr = B.lines[i].geometry.attributes.position;
-      for (let j = 0; j <= 26; j++){ const p = curve.getPoint(j / 26); attr.setXYZ(j, p.x, p.y - 0.025 * Math.sin(Math.PI * j / 26), p.z); }
-      attr.needsUpdate = true;
+      if (!tiedNear){
+        const hand = V.car.localToWorld(_brHand.set(side * 0.24, 1.36, 0.93));
+        slot.group.worldToLocal(hand);
+        const curve = reinCurve(B, i, side);
+        curve.points[0].copy(start); curve.points[4].copy(hand);
+        const attr = B.lines[i].geometry.attributes.position;
+        for (let j = 0; j <= 26; j++){ const p = curve.getPoint(j / 26, _brP); attr.setXYZ(j, p.x, p.y - 0.025 * Math.sin(Math.PI * j / 26), p.z); }
+        attr.needsUpdate = true;
+      }
       /* 两匹马分别系在横杆两环上，不能用停车位的 home.x，否则绳会横跨整个院子。 */
-      if (!ringWorld) continue;
-      const rail = slot.group.worldToLocal(ringWorld.clone());
+      if (!rail) continue;
       const tie = B.tied[i].geometry.attributes.position;
       for (let j = 0; j <= 26; j++){
-        const t = j / 26, p = start.clone().lerp(rail, t);
+        const t = j / 26, p = _brP.copy(start).lerp(rail, t);
         tie.setXYZ(j, p.x, p.y - 0.035 * Math.sin(Math.PI * t), p.z);
       }
       tie.needsUpdate = true;
