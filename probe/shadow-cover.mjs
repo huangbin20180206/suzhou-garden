@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -44,12 +44,12 @@ function check(name, ok, detail){ results.push({ name, ok: !!ok, detail }); }
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000 });
+    null, { timeout: scaleMs(120000) });
 
   const setState = async (hour, weather) => {
     await page.evaluate(async (a) => {

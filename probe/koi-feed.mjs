@@ -15,7 +15,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -34,7 +34,7 @@ const check = (name, ok, detail = '') => {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -42,13 +42,13 @@ const check = (name, ok, detail = '') => {
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 180000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(180000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   /* koi.glb 是异步挂载的，必须轮询到齐（固定 sleep 会卡在临界点） */
   const gotFish = await page.waitForFunction(
     () => window.__garden.koiGroup.userData.fishes.length >= 11,
-    null, { timeout: 180000 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(180000) }).then(() => true).catch(() => false);
   check('锦鲤异步挂载到齐（否则判据无意义）', gotFish, gotFish ? '11 条' : 'koi.glb 未挂载');
   if (!gotFish){ await finish(); return; }
 

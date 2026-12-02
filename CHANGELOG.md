@@ -3,6 +3,24 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 默认画面或行为有变的条目都附逃生口（URL 开关）。详细的"为什么"写在代码注释和对应的 `docs/HANDOFF-*.md` 里。
 
+## [Unreleased]
+
+主题：收敛 CI 红门 + 修好发布流水线（不改产品代码与任何判据数值）。
+
+### 修复
+- **发布流水线不可用**：`release.yml`（bc61d21 重写版）引用了不存在的 `npm run test:visual`、`probe/selftest-browser.mjs`、`probe/production-pwa-guard.mjs`，且丢了 build job 的 `outputs` 与「检出指定 tag」——推 tag 必红、手动补发会检出 master。恢复 b3dd4ca 的 build → deploy → release 三段式，保留「动态值只经 env 进 shell」「tag 先按 vX.Y.Z 校验」两项加固，并补跑 eslint / unit / 纯 node 门。
+- **logic 浏览器门的等待上限没接 `HARK_TIMEOUT_SCALE`**：50 道 logic 浏览器门里 44 道把 `timeout` / `setDefaultTimeout` / 轮询截止写成裸数字，CI #144 的 40 条红里约 30 条就是这些裸上限（SwiftShader 开园 160~380s）先到。统一改为 `scaleMs(N)`（141 处 + 巡游/预载/PWA 三处轮询截止）；只放大"最多等多久"，<25s 的响应时限判据不动。
+- `gl-warning-guard` 白名单补 ANGLE OpenGL 后端的驱动 **Performance** 类提示（`GL Driver Message (OpenGL, Performance, …)`）；GL 错误与其它类别 warning 仍零容忍。
+
+### 变更
+- `warmboot-guard` 由 logic 改标 pixel：主判据是按 GPU 档位定的首帧绝对毫秒预算，SwiftShader 上实测 24.8s，与回归无关；本机真 GPU 全量 verify 照跑，判据不动。
+- README：门数 95 → 129、模块数 26 → 69（目录树）/ 68 → 69（验证表），新增「门禁分层」一节写明 node / logic / pixel 三层的运行位置与结论效力。
+
+### 门禁
+- `gate-tags-unit` ⑥：logic 浏览器门里 ≥25s 的裸等待上限直接判红。
+- `release-unit`：ci.yml / release.yml 引用的 `npm run` 脚本与 `node probe|tools/…` 文件必须真实存在。
+- `gate-count-sync`：补认「门禁 **N 道**」写法；新增 C5「场景代码 N 个模块」= `src/*.js` 实数。
+
 ## [1.2.0] - 2026-11-29
 
 基线：origin/master `43dd4f4`（1.0.0）。本版在 1.1.0（polish3 + polish4）之上合入 polish5，详见 `docs/HANDOFF-2026-11-29-polish5.md`。

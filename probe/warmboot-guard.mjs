@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -68,7 +68,7 @@ const firstBudget = (gpuName) => tierOf(gpuName) === 'low' ? 2400 : FIRST_BUDGET
 async function measure(chromium, port, { nowarm }){
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(400000);
+  page.setDefaultTimeout(scaleMs(400000));
   const boot = [], defer = [], errs = [];
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
   page.on('console', m => {
@@ -84,12 +84,12 @@ async function measure(chromium, port, { nowarm }){
     await page.route(u => u.pathname.endsWith('/11-loop.js'),
       r => r.fulfill({ status: 200, contentType: 'text/javascript', body: patched }));
   }
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: 300000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: scaleMs(300000) });
   await page.waitForFunction(() => document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 300000, polling: 200 }).catch(() => {});
+    null, { timeout: scaleMs(300000), polling: 200 }).catch(() => {});
   /* program 数不能在 loading.done 那一刻读：GLB 是异步挂载的，抓早了抓到的是"延迟链跑到哪了"。
      等延迟链收尾 + **收敛判据**（连续两次采样不变）才算稳定。 */
-  const dl = Date.now() + 300000;
+  const dl = Date.now() + scaleMs(300000);
   while (Date.now() < dl && !defer.some(l => l.includes('合计'))) await sleep(500);
   let last = -1, stable = 0;
   for (let i = 0; i < 30 && stable < 2; i++){

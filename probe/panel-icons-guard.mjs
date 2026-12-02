@@ -19,7 +19,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright() {
@@ -51,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log(`\n[panel-icons-guard] http://127.0.0.1:${port}/index.html`);
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 180000, polling: 300 });
+    null, { timeout: scaleMs(180000), polling: 300 });
   await sleep(1200);
 
   const st = await page.evaluate(() => {
@@ -108,7 +108,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.evaluate(() => { const e = document.getElementById('env');
     if (!e.classList.contains('expanded')) e.querySelector('.drawer-toggle').click(); });
   await sleep(900);
-  await page.screenshot({ path: 'outputs/_diag/panel-icons/panel-icons.png', timeout: 60000 })
+  await page.screenshot({ path: 'outputs/_diag/panel-icons/panel-icons.png', timeout: scaleMs(60000) })
     .then(() => console.log('  留档图：outputs/_diag/panel-icons/panel-icons.png'))
     .catch(e => console.log('  (留档图跳过：' + String(e).slice(0, 60) + ')'));
 

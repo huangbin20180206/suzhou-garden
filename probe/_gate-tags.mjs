@@ -45,7 +45,7 @@ export const GATE_TAGS = {
   'probe/sound-guard.mjs': L(), 'probe/guide-guard.mjs': L(), 'probe/wind-audit.mjs': L(),
   'probe/koi-orbit.mjs': L(), 'probe/perch-dragonfly.mjs': L(), 'probe/figure-foot-guard.mjs': L(),
   'probe/walk-guard.mjs': L(), 'probe/walk-real-guard.mjs': L(), 'probe/refract-coverage.mjs': L(),
-  'probe/intro-guard.mjs': L(), 'probe/loading-guard.mjs': L(), 'probe/warmboot-guard.mjs': L(),
+  'probe/intro-guard.mjs': L(), 'probe/loading-guard.mjs': L(),
   'probe/random-guard.mjs': L(), 'probe/far-tree-guard.mjs': L(), 'probe/reflect-adaptive.mjs': L(),
   'probe/ripple-bounds.mjs': L(), 'probe/gtao-halfres.mjs': L(), 'probe/koi-feed.mjs': L(),
   'probe/season-demo-guard.mjs': L(), 'probe/aa-progressive-guard.mjs': L(), 'probe/preload-guard.mjs': L(),
@@ -57,6 +57,10 @@ export const GATE_TAGS = {
   'probe/turtle-wake-guard.mjs': L(), 'probe/lion-guard.mjs': L(), 'probe/festival-guard.mjs': L(),
 
   // ── 浏览器 · pixel：绝对像素 / 亮度 / 色域阈值，或本机录制基线（CI 只手动触发）──
+  /* 2026-12-02：warmboot-guard 由 logic 降为 pixel —— 主判据是「首帧段 ≤ 按 GPU 档位定的绝对毫秒预算」
+     （独显 800ms / 核显 2400ms），本质是真 GPU 的 shader 编译耗时；CI #144 SwiftShader 实测首帧段 24805ms，
+     与产品是否回归无关。判据与负例一字不动，只换运行层：本机真 GPU 的 npm run verify 照跑。 */
+  'probe/warmboot-guard.mjs': P(),
   'probe/plum-guard.mjs': P(), 'probe/reel-guard.mjs': P(), 'probe/lamp-guard.mjs': P(),
   'probe/mist-guard.mjs': P(), 'probe/postcard-guard.mjs': P(), 'probe/longexposure-guard.mjs': P(),
   'probe/postcard-season-guard.mjs': P(), 'probe/peach-guard.mjs': P(), 'probe/wisteria-color.mjs': P(),

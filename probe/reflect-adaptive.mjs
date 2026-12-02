@@ -24,7 +24,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -49,7 +49,7 @@ const check = (name, ok, detail = '') => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   console.log(`\n[reflect-adaptive] http://127.0.0.1:${port}/index.html`);
@@ -59,7 +59,7 @@ const check = (name, ok, detail = '') => {
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0' + TIERQ, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 180000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(180000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   /* 计数器：读产品侧 `waterSurface.userData.reflectCount`（在 `reflectOnce` 调用点自增）。
@@ -121,10 +121,10 @@ const check = (name, ok, detail = '') => {
        —— 那两种情况按设计**就该满速**刷反射，拿它们测"降频"是判据用错了前提。
        所以本门要求产品暴露 `waterBusy()`：判据要能**断言**前提成立，而不是假设它成立。 */
     await page.evaluate(() => { window.__garden.setEnv('weather', 'clear'); });
-    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) });
     const quiet = await page.waitForFunction(
       () => window.__garden.waterBusy && window.__garden.waterBusy() === false,
-      null, { timeout: 90000, polling: 200 }).then(() => true).catch(() => false);
+      null, { timeout: scaleMs(90000), polling: 200 }).then(() => true).catch(() => false);
     check('前置条件：水面已静默（晴 + 池里无涟漪）—— 否则"降频"这条前提不成立',
       quiet, quiet ? '' : '90s 内 waterBusy() 始终为真（有雨或有涟漪）');
 
@@ -165,7 +165,7 @@ const check = (name, ok, detail = '') => {
 
     /* D. 下雨（水面活跃）⇒ 每帧 */
     await page.evaluate(() => { window.__garden.setEnv('weather', 'storm'); });
-    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) });
     await page.waitForTimeout(600);
     const D = await sample(24, 'static');
     check('下雨（水面活跃）：反射每帧刷新', D.refl >= D.frames * 0.9,

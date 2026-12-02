@@ -12,7 +12,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'outputs', '_diag', 'birds-guard');
@@ -41,12 +41,12 @@ const check = (name, ok, detail = '') => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
-  page.setDefaultTimeout(240000);
+  page.setDefaultTimeout(scaleMs(240000));
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/index.html?intro=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 240000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(240000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
   await page.waitForTimeout(2500);
   const settle = () => page.waitForTimeout(4200);
@@ -85,7 +85,7 @@ const check = (name, ok, detail = '') => {
             const G = window.__garden;
             G.setEnv('weather', b); G.setEnv('time', c);
           }, [ww, tt]);
-          await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 }).catch(() => {});
+          await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) }).catch(() => {});
           await page.waitForTimeout(120);
           const st = await page.evaluate(() => {
             const G = window.__garden;
@@ -107,7 +107,7 @@ const check = (name, ok, detail = '') => {
       const G = window.__garden;
       G.setEnv('season', 'spring'); G.setEnv('weather', 'clear'); G.setEnv('time', 'noon');
     });
-    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) }).catch(() => {});
     await page.waitForTimeout(300);
   }
   /* (b)(c)(d) 阵型/航线/入画。

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -45,14 +45,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e && e.message || e)));
 
   console.log(`\n[viewpoint-visibility] http://127.0.0.1:${port}/index.html`);
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 180000, polling: 300 });
+    null, { timeout: scaleMs(180000), polling: 300 });
 
   /* 等延迟装配把立峰 / 池面荷花放进来（本门量的就是"花叶在场时的取景"） */
   let ready = false;

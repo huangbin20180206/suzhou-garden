@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright() {
@@ -111,7 +111,7 @@ const SUB_PROBE = () => {
 async function run(chromium, port, { throttle, killBanana, interact }){
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(700000);
+  page.setDefaultTimeout(scaleMs(700000));
   const errs = [];
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
@@ -132,11 +132,11 @@ async function run(chromium, port, { throttle, killBanana, interact }){
       { offline: false, latency: 100, downloadThroughput: 1.5e6 / 8, uploadThroughput: 1.5e6 / 8 });
   }
   await page.addInitScript(INIT);
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: 420000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: scaleMs(420000) });
 
   // 等 boot 起来（loading 层在 + __garden 存在）
   await page.waitForFunction(() => !!window.__garden && !!document.getElementById('loading'),
-    null, { timeout: 300000, polling: 50 });
+    null, { timeout: scaleMs(300000), polling: 50 });
 
   const out = { bangHits, errs };
   if (interact){
@@ -180,7 +180,7 @@ async function run(chromium, port, { throttle, killBanana, interact }){
 
   // 等加载层收起（走完 warmBoot 的收尾）。interact 臂若已提前开园则立刻满足。
   await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('done'),
-    null, { timeout: 560000, polling: 50 }).catch(() => {});
+    null, { timeout: scaleMs(560000), polling: 50 }).catch(() => {});
   await page.evaluate(async () => { if (window.__garden?.bootDonePromise) await window.__garden.bootDonePromise; });
   await sleep(800);
 

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeStaticServer, listenEphemeral, launchChromium } from './_harness.mjs';
+import { makeStaticServer, listenEphemeral, launchChromium, scaleMs } from './_harness.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,7 +9,7 @@ try {
  browser=await launchChromium(chromium);const page=await browser.newPage({viewport:{width:960,height:640}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${port}/?tier=low&debug=1`);
- await page.waitForFunction(()=>window.__garden,null,{timeout:120000});
+ await page.waitForFunction(()=>window.__garden,null,{timeout:scaleMs(120000)});
  await page.evaluate(async()=>{const a=await import('/src/08-assemble.js');await a.bootDonePromise;});
  // A. real pond shore: walk north from start until the shore stops us
  const start=await page.evaluate(async()=>{
@@ -20,7 +20,7 @@ try {
  // Headless software rendering runs at a few fps, so a fixed wall-clock hold
  // covers an unpredictable distance. Hold W and poll until the shore blocks us.
  await page.keyboard.down('w');
- const walkDeadline=Date.now()+90000;
+ const walkDeadline=Date.now()+scaleMs(90000);
  let blockedSeen=false;
  while(Date.now()<walkDeadline){
    await page.waitForTimeout(1000);

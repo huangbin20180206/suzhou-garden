@@ -37,7 +37,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.glb':'model/gltf-binary' };
@@ -117,7 +117,7 @@ async function open(browser, port, { mockReal = false, width = 1280, height = 72
     });
   }
   const page = await ctx.newPage();
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   /* ⚠️ 过滤**启动看门狗的记录性 console.error**（2026-10-31）。
      本门跑在 ?tier=high 上，无头软/核显档一次加载要 400s 级，而 11-loop/main.js 的第二级看门狗

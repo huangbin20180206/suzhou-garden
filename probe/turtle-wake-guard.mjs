@@ -28,7 +28,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -64,17 +64,17 @@ async function measure(page, seconds) {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
-  page.setDefaultTimeout(300000);
+  page.setDefaultTimeout(scaleMs(300000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 300000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(300000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
   const got = await page.waitForFunction(() => window.__garden.swimTurtles.length >= 2,
-    null, { timeout: 300000 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(300000) }).then(() => true).catch(() => false);
   check('前提：2 只泳龟已挂载（否则频率判据无意义）', got, got ? '2 只' : '资产未挂载');
   if (!got){ await finish(); return; }
 
@@ -142,7 +142,7 @@ async function measure(page, seconds) {
     G.setEnv('season', 'winter'); G.setEnv('time', 'noon'); G.setEnv('weather', 'clear');
     return true;
   });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(120000) }).catch(() => {});
   await new Promise(r => setTimeout(r, 2500));     // 让季节显隐逐帧落到龟身上
   const W = await measure(page, 30);
   check('③ 冬季 · 龟被藏起后**完全不再留尾迹**（不然水面上有看不见的龟在留圈）',
@@ -150,7 +150,7 @@ async function measure(page, seconds) {
   await page.evaluate(async () => {
     window.__garden.setEnv('season', 'summer');
   });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(120000) }).catch(() => {});
   await new Promise(r => setTimeout(r, 1500));
 
   /* ══ ④ 负例自检：改回**旧间隔**（floor=1.5, spread=1.2）必须报红 ══ */

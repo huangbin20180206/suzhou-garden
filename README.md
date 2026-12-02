@@ -175,7 +175,7 @@ localStorage；**驻足卡**桌面 Esc / 手机下滑或点卡外关闭，关掉
 **工程侧**
 启动失败兜底 UI · 几何合并前机器校验（属性计数 / 索引越界 / 非有限坐标）·
 WebGL 上下文恢复 · 移动端 320px 布局与 `aria-pressed` · `window.__garden` 调试口（供采集脚本与测试驱动）·
-无头回归门禁 **95 道**（`npm run verify` 串行运行；实际结果以当次日志为准）。2026-10-18 新增三道：巡游端到端 tour-guard / 院门口石狮 lion-guard / 控制台噪声 gl-warning-guard。
+无头回归门禁 **129 道**（`npm run verify` 串行运行；实际结果以当次日志为准。按 `probe/_gate-tags.mjs` 分三层：纯 node 43 道 / 浏览器 logic 50 道 / 浏览器 pixel 36 道，运行边界见「门禁分层」）。2026-10-18 新增三道：巡游端到端 tour-guard / 院门口石狮 lion-guard / 控制台噪声 gl-warning-guard。
 （口径基准：**2026-10-04**。门数以 `verify-all.mjs` 的 `SUITES` 表为唯一真值 —— 想拿准数就数它，
 别信本文里的数字：这段话自己就漂过七次，30 → 52 → 56 → 57 → 58 → 59 → 67。）
 **2026-10-04 本批收口**：把 8 道"**有牙、能跑、却一直不在链上**"的结论门收回 `SUITES`
@@ -289,7 +289,7 @@ RenderPass → GTAO(仅独显档) → UnrealBloom → GradeShader(对比/分离�
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，见「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 26 个模块 / 25047 行（含空行；非空 24345），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 69 个模块 / 43363 行（含空行；非空 42164；2026-12-02 实数），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 README 里那两条破环通则
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -466,7 +466,7 @@ suzhou-garden/
 
 | 门禁 | 命令 | 说明 |
 |---|---|---|
-| 语法 | `npm run check` | `src/*.js`（**68 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
+| 语法 | `npm run check` | `src/*.js`（**69 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
 | 拆分 | `npm run audit` | `import-audit.mjs` 四条判据（漏 import / 给 import 绑定赋值 / 引用内联专有名），3 秒 |
 | 拆分 | `node probe/codeonly-unit.mjs` | `_codeonly.mjs` 的"什么算引用"契约单元测试，0.2 秒 |
 | 单元 | `npm run unit` | 全部正式单元（含缓存恢复、输入生命周期、离线模块安装、清单完整性），保留人物 loader 分组，退出码即结论 |
@@ -528,6 +528,20 @@ PWA 三件套可取且注册不报错 · 导览巡游启停与字幕联动 · QO
 > 天气/时段切换需等 `ENV.t >= 1` 再截图，否则会截到过渡中间态。
 
 ---
+
+### 门禁分层（运行边界，2026-12-02）
+
+门的分类只有一处真值：`probe/_gate-tags.mjs`（`gate-tags-unit` 保证每道门都有标签）。
+
+| 层 | 门数 | 在哪跑 | 判据性质 | 结论效力 |
+|---|---|---|---|---|
+| 纯 node | 43 | 推送即跑（CI `node-gates`，约 3~5 分钟）；本机 `npm run verify:quick` 覆盖其大部分 | 语法 / 纯函数 / 清单 / 台账 | 红即真红 |
+| 浏览器 logic | 50 | 推送即跑（CI 6 分片，Linux SwiftShader 软渲染）；本机 `node probe/verify-all.mjs --tag=logic --kind=browser` | 状态 / 几何 / 计数 / 自身前后对比 | 断言红按回归处理；`Timeout … exceeded` 先查等待上限 |
+| 浏览器 pixel | 36 | 只手动（CI 勾选 pixel 或 PR 打 `browser-gates` 标签） | 绝对像素 / 亮度阈值 / 本机录制基线 | 软渲染结果仅参考，正式验收以本机真 GPU 独占 `npm run verify` 为准 |
+
+软渲染开园 160~380s，CI 设 `HARK_TIMEOUT_SCALE=6`：**只放大"最多等多久"**（`scaleMs()`），判据数值不动。
+logic 浏览器门里 ≥25s 的 `timeout` / `setDefaultTimeout` / `Date.now()` 截止必须写成 `scaleMs(N)`，
+裸数字由 `gate-tags-unit` ⑥ 直接判红；短于 25s 的 timeout 多是"多久内必须响应"的判据本身，不许放大。
 
 ## 关键工程决策与踩坑记录
 

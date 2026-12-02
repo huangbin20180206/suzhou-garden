@@ -19,7 +19,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RUN_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -62,16 +62,16 @@ if (RUN_MAIN) (async () => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e && e.message || e)));
 
   /* 钉档位（2026-11-10）：与 smoke.mjs / festival-guard.mjs 同法。双显卡机器上不钉档会落到哪块卡不定，
      整套连跑时帧率最容易被前一门余温拖塌 ⇒ 巡游吃固定步长仿真钟，帧率一塌就"走不满站"。判据数字不动。 */
   console.log(`\n[tour-guard] http://127.0.0.1:${port}/index.html?tier=low`);
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=low`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=low`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
   await sleep(800);
 
   const plan = await page.evaluate(() => window.__garden.tourPlan());
@@ -106,7 +106,7 @@ if (RUN_MAIN) (async () => {
      巡游计时吃固定步长仿真钟（00b-fixedstep.js maxFrame:0.1，单帧最多补 0.1s）：
      整套连跑帧率塌到 5fps 时仿真钟只剩墙钟约一半 ⇒ 75s 的巡游要 150s 才走完，原 110s 窗口必然停在第 7~8 站。
      判据（10 站按序、逐站落位阈值）一个字没动。 */
-  while (Date.now() - t0 < 160000){
+  while (Date.now() - t0 < scaleMs(160000)){
     const s = await page.evaluate(() => {
       const g = window.__garden, st = g.tourState();
       return { on: st.on, idx: st.idx, cap: g.tourCaption(), fly: g.camFly(),

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,7 +55,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.goto(`http://127.0.0.1:${port}/index.html?guide=1`, { waitUntil: 'load' });
   await page.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
   await sleep(900);
 
   const st = () => page.evaluate(() => window.__garden.guideState());
@@ -70,7 +70,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page2.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   await page2.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
   await sleep(900);
   const s2 = await page2.evaluate(() => ({
     driven: window.__garden.probeDriven, on: window.__garden.guideState().on,

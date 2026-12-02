@@ -20,7 +20,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright() {
@@ -53,7 +53,7 @@ fs.mkdirSync(OUT, { recursive: true });
   console.log(`\n[camera-reach-guard] http://127.0.0.1:${port}/index.html`);
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 180000, polling: 300 });
+    null, { timeout: scaleMs(180000), polling: 300 });
   /* 等两株梅进场景（延迟装配）——"看梅"机位才有东西可看 */
   for (let i = 0; i < 90; i++){
     const n = await page.evaluate(async () => {
@@ -137,7 +137,7 @@ fs.mkdirSync(OUT, { recursive: true });
     check(`② 「${label}」：点它就真的**看得到花**（季节被设成冬、花画在屏幕上）`,
       s.season === 'winter' && s.flowerPx > 300,
       `季节=${s.season} · 藏花差分 ${s.flowerPx}px`);
-    await page.screenshot({ path: `${OUT}/${id}.png`, timeout: 60000 })
+    await page.screenshot({ path: `${OUT}/${id}.png`, timeout: scaleMs(60000) })
       .then(() => {}).catch(() => console.log(`  (${label} 留档图超时，跳过)`));
   }
 
@@ -190,7 +190,7 @@ fs.mkdirSync(OUT, { recursive: true });
   });
   check('③ 推到底时眼前那朵花 ≥60px（"拉近看细节"真的成立；0.1m 花 ≈ 70px @1.2m）',
     closest.flowerPx >= 60, `最近一朵 ${closest.flowerPx}px @ ${closest.dist}m（相机到注视点 ${closest.camDist}m）`);
-  await page.screenshot({ path: `${OUT}/closest-flower.png`, timeout: 60000 })
+  await page.screenshot({ path: `${OUT}/closest-flower.png`, timeout: scaleMs(60000) })
     .then(() => {}).catch(() => console.log('  (近景留档图超时，跳过)'));
 
   /* ── ⑤ 四角都在注视点钳制范围内（钳制若拦住，双击/平移到不了角）── */

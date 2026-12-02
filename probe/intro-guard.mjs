@@ -14,7 +14,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -37,7 +37,7 @@ const K0_POS = [30, 34, 40], K0_TGT = [0, 4.5, 2];
 /* 收尾定义见 11-loop.js：loading.done 之后 2 帧才开始播 */
 const waitReady = pg => pg.waitForFunction(
   () => window.__garden && document.getElementById('loading').classList.contains('done'),
-  null, { timeout: 180000, polling: 300 });
+  null, { timeout: scaleMs(180000), polling: 300 });
 
 const snap = pg => pg.evaluate(() => {
   const g = window.__garden;
@@ -64,8 +64,8 @@ const snap = pg => pg.evaluate(() => {
 
   /* ── A. 探针态（无参数）：**不许**自动播 ── */
   const pA = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  pA.setDefaultTimeout(200000); wire(pA);
-  await pA.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: 180000 });
+  pA.setDefaultTimeout(scaleMs(200000)); wire(pA);
+  await pA.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: scaleMs(180000) });
   await waitReady(pA);
   await sleep(1500);                       // 留足"若会播，此时已在飞"的时间
   const A = await snap(pA);
@@ -77,8 +77,8 @@ const snap = pg => pg.evaluate(() => {
 
   /* ── B. ?intro=1 强制播：全过程 ── */
   const pB = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  pB.setDefaultTimeout(200000); wire(pB);
-  await pB.goto(`http://127.0.0.1:${port}/index.html?tier=high&intro=1`, { waitUntil: 'load', timeout: 180000 });
+  pB.setDefaultTimeout(scaleMs(200000)); wire(pB);
+  await pB.goto(`http://127.0.0.1:${port}/index.html?tier=high&intro=1`, { waitUntil: 'load', timeout: scaleMs(180000) });
   await waitReady(pB);
 
   const started = await pB.waitForFunction(() => window.__garden.introState().on === true,
@@ -122,7 +122,7 @@ const snap = pg => pg.evaluate(() => {
 
   /* 边飞边采样：收集 seg 与头尾距离，验"真的在动"且"走满了 3 段关键帧" */
   const segs = new Set(), cams = [];
-  const tEnd = Date.now() + 25000;
+  const tEnd = Date.now() + scaleMs(25000);
   let flying = true;
   while (flying && Date.now() < tEnd){
     const s = await snap(pB);
@@ -199,11 +199,11 @@ const snap = pg => pg.evaluate(() => {
 
   /* ── C. 普通用户的一键自测：收层后的自动开场不得抢固定采样机位 ── */
   const pC = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  pC.setDefaultTimeout(200000); wire(pC);
+  pC.setDefaultTimeout(scaleMs(200000)); wire(pC);
   await pC.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); });
-  await pC.goto(`http://127.0.0.1:${port}/index.html?selftest=1&min=1`, { waitUntil: 'load', timeout: 180000 });
+  await pC.goto(`http://127.0.0.1:${port}/index.html?selftest=1&min=1`, { waitUntil: 'load', timeout: scaleMs(180000) });
   await waitReady(pC);
-  await pC.waitForFunction(() => !!window.__selftest, null, { timeout: 180000 });
+  await pC.waitForFunction(() => !!window.__selftest, null, { timeout: scaleMs(180000) });
   const C = await snap(pC);
   check('普通用户自测：开场运镜不抢采样机位', C.active === false, `introActive=${C.active}`);
   await pC.evaluate(() => window.__selftest.finish());

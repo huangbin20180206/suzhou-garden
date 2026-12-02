@@ -26,7 +26,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -115,7 +115,7 @@ async function measure(page, seconds, { feed = false } = {}) {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
-  page.setDefaultTimeout(300000);
+  page.setDefaultTimeout(scaleMs(300000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -123,11 +123,11 @@ async function measure(page, seconds, { feed = false } = {}) {
   console.log(`\n[koi-ripple-guard] http://127.0.0.1:${port}/index.html`);
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 300000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(300000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   const got = await page.waitForFunction(() => window.__garden.koiGroup.userData.fishes.length >= 11
-    && window.__garden.swimTurtles.length >= 2, null, { timeout: 300000 }).then(() => true).catch(() => false);
+    && window.__garden.swimTurtles.length >= 2, null, { timeout: scaleMs(300000) }).then(() => true).catch(() => false);
   check('前提：11 条锦鲤 + 2 只泳龟已挂载（否则频率判据无意义）', got, got ? '11 + 2' : '资产未挂载');
   if (!got){ await finish(); return; }
 

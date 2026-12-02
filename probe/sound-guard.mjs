@@ -16,7 +16,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,11 +52,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
   await page.waitForFunction(
     () => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
   await sleep(1200);
 
   const settled = () => page.waitForFunction(() => window.__garden.ENV.t >= 1,
-    null, { timeout: 40000, polling: 200 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(40000), polling: 200 }).then(() => true).catch(() => false);
 
   /* 开音景（需要用户手势 —— 走真实点击，不用 evaluate 直接调 toggle）
      ⚠️ #env 是抽屉，默认收起：**必须先展开**，否则 click 会一直等"元素可见"直到超时。 */
@@ -276,7 +276,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('合成落点东边：雷偏右（pan > +0.8）', thSynR > 0.8, `pan=${thSynR}`);
   check('合成落点西边：雷偏左（pan < −0.8）', thSynL < -0.8, `pan=${thSynL}`);
   await page.evaluate(async () => { await window.__garden.setEnv('weather', 'thunder'); });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) });
   await sleep(1200);
   let thunderOK = false, thunderDetail = '';
   for (let i = 0; i < 3 && !thunderOK; i++){

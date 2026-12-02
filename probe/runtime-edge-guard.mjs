@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { launchChromium, makeStaticServer, listenEphemeral } from './_harness.mjs';
+import { launchChromium, makeStaticServer, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = makeStaticServer(ROOT);
@@ -21,7 +21,7 @@ async function visible(page, selector){
 }
 async function ready(page){
   await page.waitForFunction(() => window.__garden?.bootDone?.()
-    && document.getElementById('loading')?.classList.contains('done'), null, { timeout:180000 });
+    && document.getElementById('loading')?.classList.contains('done'), null, { timeout:scaleMs(180000) });
 }
 async function waitCheck(page, name, predicate, arg = null, timeout = 15000){
   let ok = false;
@@ -139,7 +139,7 @@ try {
         return getContext.call(this, type, ...args);
       };
     });
-    await page.goto(local + '/index.html?tier=low&intro=0&guide=0', { waitUntil:'load', timeout:30000 });
+    await page.goto(local + '/index.html?tier=low&intro=0&guide=0', { waitUntil:'load', timeout:scaleMs(30000) });
     const retry = await visible(page, '#boot-retry');
     check('启动失败有可见重试入口：' + fault, retry);
     if (fault === 'dependency' && retry){
@@ -155,7 +155,7 @@ try {
       page.on('pageerror', e => recoveryErrors.push(e.message));
       try {
         await Promise.all([
-          page.waitForEvent('framenavigated', { predicate:frame => frame === page.mainFrame(), timeout:30000 }),
+          page.waitForEvent('framenavigated', { predicate:frame => frame === page.mainFrame(), timeout:scaleMs(30000) }),
           page.locator('#boot-retry').click({ noWaitAfter:true }),
         ]);
         const timedOut = await waitCheck(page, '重试已重载且慢依赖显示真实 15s 超时卡', () => {
@@ -197,7 +197,7 @@ try {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto('http://garden.test/index.html?tier=low&intro=0&guide=0', { waitUntil:'networkidle', timeout:180000 });
+  await page.goto('http://garden.test/index.html?tier=low&intro=0&guide=0', { waitUntil:'networkidle', timeout:scaleMs(180000) });
   await ready(page);
   await page.bringToFront();
   const prod = await page.evaluate(() => ({ host:location.hostname, webdriver:navigator.webdriver,
@@ -291,7 +291,7 @@ try {
   });
   const debugErrors = [];
   debug.on('pageerror', e => debugErrors.push(e.message));
-  await debug.goto(local + '/index.html?tier=low&intro=0&guide=0', { waitUntil:'networkidle', timeout:180000 });
+  await debug.goto(local + '/index.html?tier=low&intro=0&guide=0', { waitUntil:'networkidle', timeout:scaleMs(180000) });
   await ready(debug);
   await debug.bringToFront();
   for (const mode of ['auto', 'performance']){
