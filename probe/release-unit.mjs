@@ -110,3 +110,18 @@ test('CI 与 release 的纯 Node verify 门强制 strict，FLAKY 重跑不可误
   assert.match(ci, /npm run (unit:coverage|test:visual|smoke:dist|build|pixel:audit:dist)|node probe\/(check|selftest-browser|intro-guard)\.mjs/);
   assert.match(rel, /npm run build:prod|npm run unit:coverage|npm run test:visual/);
 });
+
+/* 2026-12-02：bc61d21 让 release.yml 引用了 `npm run test:visual`、probe/selftest-browser.mjs、
+   probe/production-pwa-guard.mjs —— 三个都不存在，而上面的结构断言只看「写没写」，于是全绿。
+   这里补「真的存在」：两个工作流里 `npm run X` 的 X 必须在 package.json scripts，
+   `node <路径>.mjs|.js` 的文件必须在仓库里。 */
+test('ci.yml / release.yml 引用的 npm 脚本与 node 文件都真实存在', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const bad = [];
+  for (const file of ['.github/workflows/ci.yml', '.github/workflows/release.yml']){
+    const y = read(file).split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+    for (const m of y.matchAll(/npm run (?:-s )?([\w:.-]+)/g)) if (!pkg.scripts[m[1]]) bad.push(`${file}: npm run ${m[1]}`);
+    for (const m of y.matchAll(/\bnode ((?:probe|tools)\/[\w./-]+\.m?js)\b/g)) if (!fs.existsSync(new URL(m[1], root))) bad.push(`${file}: node ${m[1]}`);
+  }
+  assert.deepEqual(bad, []);
+});
