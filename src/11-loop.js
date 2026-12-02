@@ -2303,8 +2303,9 @@ function guideRender(){
   /* 气泡放在**环的反侧**：三个目标的环都在屏幕下半部（或正中），气泡就一律去顶部，
      绝不压住左下角的 #env 锚点 —— 那正是探针第一个要点的元素。 */
   const upper = (r.top + r.height / 2) < innerHeight * 0.42;
-  bub.style.top    = upper ? 'auto' : '16px';
-  bub.style.bottom = upper ? '16px' : 'auto';
+  /* 2026-12-02 安全区：刘海 / 手势条机型上气泡不贴进去；无安全区时 max() 取 16px，与原值相同。 */
+  bub.style.top    = upper ? 'auto' : 'max(16px, calc(env(safe-area-inset-top, 0px) + 8px))';
+  bub.style.bottom = upper ? 'max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px))' : 'auto';
   bub.querySelector('b').textContent = step.title;
   /* 触屏档用 textTouch：触屏只有"点"这一条路，所以文案得说"点一下方印"；
      桌面档保留默认文案（滚轮 / 拖动那些说法在触屏上是错的）。 */
