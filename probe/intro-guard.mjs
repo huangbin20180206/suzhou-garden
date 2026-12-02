@@ -195,6 +195,20 @@ const snap = pg => pg.evaluate(() => {
   check('滚轮交互也让位（画布捕获阶段收到，与点击涟漪同一条语义）',
     (await snap(pB)).active === false);
 
+  await pB.close();
+
+  /* ── C. 普通用户的一键自测：收层后的自动开场不得抢固定采样机位 ── */
+  const pC = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  pC.setDefaultTimeout(200000); wire(pC);
+  await pC.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); });
+  await pC.goto(`http://127.0.0.1:${port}/index.html?selftest=1&min=1`, { waitUntil: 'load', timeout: 180000 });
+  await waitReady(pC);
+  await pC.waitForFunction(() => !!window.__selftest, null, { timeout: 180000 });
+  const C = await snap(pC);
+  check('普通用户自测：开场运镜不抢采样机位', C.active === false, `introActive=${C.active}`);
+  await pC.evaluate(() => window.__selftest.finish());
+  await pC.close();
+
   check('零 pageerror / console error', errors.length === 0, errors[0] || `${errors.length} 条`);
 
   await browser.close(); server.close();

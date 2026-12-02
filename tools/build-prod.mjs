@@ -60,19 +60,39 @@ export function plan(root = ROOT){
   return { modules, copy, swSrc };
 }
 
-function assertSafeOut(root, out){
-  const r = path.resolve(root), o = path.resolve(out);
-  if (o === r || r.startsWith(o + path.sep)) throw new Error('输出目录不能是源码根或其祖先：' + o);
-  for (const d of ['src', 'assets', 'vendor', 'probe', 'tools', 'docs', 'icons']){
-    const s = path.join(r, d);
-    if (o === s || o.startsWith(s + path.sep)) throw new Error('输出目录不能落在源码目录里：' + o);
+/** 纯路径校验；注入 win32 可在任何宿主回归 Windows 大小写与卷根边界。 */
+export function assertSafeOut(root, out, paths = path){
+  const canonical = (p) => paths.sep === '\\' ? paths.resolve(p).toLowerCase() : paths.resolve(p);
+  const r = canonical(root), o = canonical(out);
+  const contains = (base, target) => {
+    const rel = paths.relative(base, target);
+    return rel === '' || (!paths.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + paths.sep));
+  };
+  if (contains(o, r)) throw new Error('输出目录不能是源码根或其祖先：' + out);
+  for (const d of ['.git', '.github', 'node_modules', 'src', 'assets', 'vendor', 'probe', 'tools', 'docs', 'icons']){
+    if (contains(paths.join(r, d), o)) throw new Error('输出目录不能落在源码目录里：' + out);
   }
+}
+
+// out 可以尚未创建；解析最近的既有祖先，防止 junction / symlink 别名绕过源码保护。
+function realOutputPath(out){
+  let current = out;
+  const suffix = [];
+  while (!fs.existsSync(current)){
+    const parent = path.dirname(current);
+    if (parent === current) throw new Error('输出目录缺少既有祖先：' + out);
+    suffix.unshift(path.basename(current));
+    current = parent;
+  }
+  return path.resolve(fs.realpathSync(current), ...suffix);
 }
 
 /** 执行构建。返回 { manifest, stats }。 */
 export async function buildProd({ root = ROOT, out = path.join(ROOT, 'dist') } = {}){
   root = path.resolve(root); out = path.resolve(out);
   assertSafeOut(root, out);
+  if (fs.existsSync(out) && !fs.statSync(out).isDirectory()) throw new Error('输出路径必须是目录：' + out);
+  assertSafeOut(fs.realpathSync(root), realOutputPath(out));
   const { modules, copy, swSrc } = plan(root);
   fs.rmSync(out, { recursive: true, force: true });
   const files = {};
@@ -118,12 +138,30 @@ export function report({ manifest, stats }){
   ].join('\n');
 }
 
+/** 命令行解析必须先完成；缺失 --out 值绝不能退化成清理调用目录。 */
+export function parseBuildArgs(argv){
+  const parsed = { out: path.join(ROOT, 'dist'), quiet: false };
+  let seenOut = false;
+  for (let i = 0; i < argv.length; i++){
+    const arg = argv[i];
+    if (arg === '--quiet') parsed.quiet = true;
+    else if (arg === '--out'){
+      const value = argv[++i];
+      if (seenOut || !value || !value.trim() || value.startsWith('-')) throw new Error('--out 需要且只接受一个非空目录参数');
+      seenOut = true;
+      parsed.out = path.resolve(value);
+    } else throw new Error('不认识的参数：' + arg);
+  }
+  return parsed;
+}
+
+async function main(){
+  const { out, quiet } = parseBuildArgs(process.argv.slice(2));
+  const result = await buildProd({ out });
+  if (!quiet) console.log(report(result));
+  console.log('[build-prod] 输出 → ' + path.relative(process.cwd(), out) + '/');
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href){
-  const args = process.argv.slice(2);
-  const i = args.indexOf('--out');
-  const out = i >= 0 ? path.resolve(args[i + 1] || '') : path.join(ROOT, 'dist');
-  buildProd({ out }).then(r => {
-    if (!args.includes('--quiet')) console.log(report(r));
-    console.log('[build-prod] 输出 → ' + path.relative(process.cwd(), out || '.') + '/');
-  }).catch(e => { console.error('[build-prod] 失败：' + (e && e.message || e)); process.exit(1); });
+  main().catch(e => { console.error('[build-prod] 失败：' + (e && e.message || e)); process.exitCode = 1; });
 }

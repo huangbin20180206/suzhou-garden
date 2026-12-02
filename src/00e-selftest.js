@@ -11,7 +11,8 @@
    下半部分 startSelftest 才碰 DOM。本模块顶层不访问任何浏览器全局。
    报告**只在本机生成**：不发任何网络请求，由用户自己复制 / 下载后交出。 */
 
-export const SELFTEST_SCHEMA = 'suzhou-garden-selftest/1';
+// /2 起保留前台长帧并在后台立即中止；旧 /1 数据须重新采样后用于预算。
+export const SELFTEST_SCHEMA = 'suzhou-garden-selftest/2';
 export const SELFTEST_SCENES = ['overview', 'hall', 'bridge', 'koi', 'pavilion', 'stele'];
 export const SELFTEST_ENV = { season: 'summer', time: 'noon', weather: 'clear' };
 export const SELFTEST_DEFAULT_MIN = 10;
@@ -40,14 +41,14 @@ export function quantile(sorted, q){
 
 const r1 = (x) => Math.round(x * 10) / 10;
 
-/** 一段帧间隔（ms）⇒ { n, p50, p95, max, fps }。剔除 >1000ms 的切后台空洞（不计入分位，计 gaps）。 */
+/** 一段可见期间帧间隔（ms）⇒ { n, p50, p95, max, fps, gaps }。
+    后台由 visibilitychange/pagehide 中止采样；长帧也可能是前台真实停顿，必须计入统计。
+    gaps 沿用报告字段，记录 >1000ms 的长帧数量，不再将它们从分位和 FPS 分母剔除。 */
 export function frameStats(deltas){
-  const ok = [], gaps = [];
-  for (const d of deltas || []) (d > 1000 ? gaps : ok).push(d);
-  const s = ok.slice().sort((a, b) => a - b);
+  const s = (deltas || []).filter(d => Number.isFinite(d) && d > 0).sort((a, b) => a - b);
   const total = s.reduce((a, b) => a + b, 0);
   return { n: s.length, p50: r1(quantile(s, 0.5)), p95: r1(quantile(s, 0.95)), max: r1(s.length ? s[s.length - 1] : 0),
-           fps: total > 0 ? r1(s.length * 1000 / total) : 0, gaps: gaps.length };
+           fps: total > 0 ? r1(s.length * 1000 / total) : 0, gaps: s.filter(d => d > 1000).length };
 }
 
 /** 后段 / 前段 p95 之比（前后各取 1/3，至少 1 段）；段数 <2 ⇒ null。>1.3 视作"后段明显变慢"。 */
@@ -75,8 +76,10 @@ export function classifyDevice({ ua = '', renderer: gpuStr = '', memoryGB = null
 
 export const DRIFT_WARN = 1.3;
 
-/** 结论：{ level: good|ok|poor, notes: [中文] }。阈值按 30fps / 20fps 的 p95 帧时间。 */
-export function verdictOf({ overall, drift, glLost = 0, errors = 0 }){
+/** 结论：{ level: good|ok|poor|incomplete, notes: [中文] }。阈值按 30fps / 20fps 的 p95 帧时间。 */
+export function verdictOf({ overall, drift, glLost = 0, errors = 0, incomplete = false }){
+  if (incomplete || overall.n === 0 || !Number.isFinite(overall.p95) || overall.p95 <= 0)
+    return { level: 'incomplete', notes: ['采样未完成，请保持亮屏重新自测'] };
   const notes = [];
   let level = overall.p95 <= 33.4 ? 'good' : overall.p95 <= 50 ? 'ok' : 'poor';
   notes.push(level === 'good' ? '流畅' : level === 'ok' ? '可用但偶有卡顿' : '偏卡');
@@ -104,7 +107,7 @@ export function buildReport({ meta = {}, segDeltas = [], segLong = [], scenes = 
     gl: health && health.gl ? health.gl : { lost: 0, restored: 0 },
     errors: { uncaught: e.uncaught || 0, rejections: e.rejections || 0, loop: e.loop || 0 },
     memory, boot: health && health.boot ? health.boot : null,
-    verdict: verdictOf({ overall, drift, glLost, errors }),
+    verdict: verdictOf({ overall, drift, glLost, errors, incomplete: aborted || !segments.length || segments.some(s => !s.n) }),
   };
 }
 
@@ -191,6 +194,8 @@ export function startSelftest(g, { search = '' } = {}){
   const finish = (aborted) => {
     if (done) return; done = true;
     cancelAnimationFrame(raf);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', onPagehide);
     try { obs && obs.disconnect(); } catch { /* 已断 */ }
     let health = null, memory = null;
     try { health = g.health ? g.health(10) : null; } catch { /* 只读 */ }
@@ -228,29 +233,39 @@ export function startSelftest(g, { search = '' } = {}){
     };
     dl.onclick = () => {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 2)], { type: 'application/json' }));
+      const href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 2)], { type: 'application/json' }));
+      a.href = href;
       a.download = `garden-selftest-${rep.device}-${startedAt.slice(0, 19).replace(/[:T]/g, '')}.json`;
       document.body.appendChild(a); a.click(); a.remove();
+      // 等浏览器开始读取下载再回收，重复下载不把 Blob 留到页面卸载。
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
     };
     box.append(copy, dl, pre);
   };
 
-  const tick = (now) => {
+  const tick = () => {
     if (done) return;
+    // RAF 的共享帧时间可能早于本帧内创建的 t0；采样与起点同读单调时钟，避免负段索引。
+    const now = performance.now();
     const d = now - last; last = now;
     const el = now - t0;
     const k = Math.floor(el / SEG_MS);
+    // 本次间隔起于旧段，换机位或结束前也要计入；否则 59.9s→61.4s 的卡顿会消失。
+    segDeltas[seg].push(d);
     if (k >= plan.length){ finish(false); return; }
     if (k !== seg){ seg = k; goto(k); }
-    else segDeltas[seg].push(d);
     bar.style.width = (el / (SEG_MS * plan.length) * 100).toFixed(1) + '%';
     const left = Math.max(0, Math.ceil((SEG_MS * plan.length - el) / 60000));
     subMsg.textContent = `第 ${seg + 1}/${plan.length} 段 · ${plan[seg].scene} · 约剩 ${left} 分钟`;
     raf = requestAnimationFrame(tick);
   };
-  raf = requestAnimationFrame((n) => { last = n; raf = requestAnimationFrame(tick); });
-
-  /* 切走 / 锁屏：本段作废继续等不现实 ⇒ 记为中途结束并出报告（帧间隔 >1s 的空洞本来也不计） */
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !done) msg.textContent = '检测到切到后台：请回到本页并保持亮屏'; });
+  // 可见性事件才是后台证据；中止后不再补计墙钟或继续输出“完整”报告。
+  const onVisibility = () => { if (document.hidden) finish(true); };
+  const onPagehide = () => finish(true);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPagehide);
+  // 时长从 t0 起算，首个 RAF 也必须记录；否则首帧前的前台停顿只算时长、不进统计。
+  if (document.hidden) finish(true);
+  else raf = requestAnimationFrame(tick);
   return { finish: () => finish(true) };
 }

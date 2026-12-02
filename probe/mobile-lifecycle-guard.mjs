@@ -43,7 +43,7 @@ class Touch {
   async down(id, x, y){ this.pts.set(id, { x, y }); await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: this.list() }); }
   async move(id, x, y){ this.pts.set(id, { x, y }); await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: this.list() }); }
   async up(id){ this.pts.delete(id); await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: this.list() }); }
-  async cancel(){ this.pts.clear(); await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); }
+  async cancel(){ if (!this.pts.size) return; this.pts.clear(); await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); }
 }
 
 const readPose = (page) => page.evaluate(async () => {
@@ -51,8 +51,9 @@ const readPose = (page) => page.evaluate(async () => {
   const { HOOKS } = await import('/src/00-config.js');
   const { THREE } = await import('/vendor.js');
   const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-  const de = document.documentElement;
-  return { x: camera.position.x, z: camera.position.z, yaw: e.y, active: HOOKS.walkState().active,
+  const de = document.documentElement, state = HOOKS.walkState(), joy = document.getElementById('walk-joy');
+  return { x: camera.position.x, z: camera.position.z, yaw: e.y, active: state.active,
+    blocked: state.blocked, steps: state.steps, joyHidden: joy?.hidden ?? true, knobTransform: joy?.firstElementChild?.style.transform ?? '',
     overflow: Math.max(de.scrollWidth, document.body.scrollWidth) - innerWidth, w: innerWidth, h: innerHeight };
 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -63,15 +64,16 @@ async function waitMoved(page, p0, { minDist = 0.25, minYaw = 0, budget = 60000 
   const t0 = Date.now(); let p = p0;
   while (Date.now() - t0 < budget){
     await sleep(400); p = await readPose(page);
-    if (dist(p, p0) >= minDist && dyaw(p, p0) >= minYaw) return { ok: true, p };
+    if (dist(p, p0) >= minDist && dyaw(p, p0) >= minYaw) return { ok: true, p, before: p0 };
   }
-  return { ok: false, p };
+  return { ok: false, p, before: p0 };
 }
 async function stillFor(page, ms = 1500){
   const a = await readPose(page); await sleep(ms); const b = await readPose(page);
-  return { ok: dist(a, b) < 0.01 && dyaw(a, b) < 0.002, d: dist(a, b), y: dyaw(a, b), b };
+  return { ok: dist(a, b) < 0.01 && dyaw(a, b) < 0.002, d: dist(a, b), y: dyaw(a, b), a, b };
 }
-const fmt = (s) => `Δ=${s.d.toFixed(4)}m Δyaw=${s.y.toFixed(4)}`;
+const fmt = (s) => `Δ=${s.d.toFixed(4)}m Δyaw=${s.y.toFixed(4)} blocked=${s.b.blocked - s.a.blocked} steps=${s.b.steps - s.a.steps} joyHidden=${s.b.joyHidden}`;
+const moveFmt = (m) => `Δ=${dist(m.before, m.p).toFixed(3)} blocked=${m.p.blocked - m.before.blocked} steps=${m.p.steps - m.before.steps} joyHidden=${m.p.joyHidden}`;
 
 async function freshWalk(page){
   await page.evaluate(async () => {
@@ -89,7 +91,9 @@ const lookAt = (w, h) => ({ x: Math.round(w * 0.75), y: Math.round(h * 0.45) });
 async function pushJoy(page, t, id = 1){
   const p = await readPose(page); const j = joyAt(p.w, p.h);
   await t.down(id, j.x, j.y); await t.move(id, j.x, j.y - 20); await t.move(id, j.x, j.y - 45);
-  return waitMoved(page, p);
+  const moved = await waitMoved(page, p);
+  if (!moved.ok) console.log('    input-evidence ' + JSON.stringify({ before: p, after: moved.p }));
+  return moved;
 }
 async function lookDrag(page, t, id = 2){
   const p = await readPose(page); const l = lookAt(p.w, p.h);
@@ -126,7 +130,11 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     await page.waitForFunction(() => !!window.__garden, null, { timeout: 600000, polling: 500 });
     await page.evaluate(async () => { const a = await import('/src/08-assemble.js'); await a.bootDonePromise; });
     /* 记下所有触摸指针 id（CDP 触摸的 pointerId 由浏览器分配，⑥ 要按 id 释放捕获） */
-    await page.evaluate(() => { window.__lcIds = new Set(); addEventListener('pointerdown', (e) => window.__lcIds.add(e.pointerId), true); });
+    await page.evaluate(() => {
+      window.__lcIds = new Set(); window.__lcLostIds = new Set();
+      addEventListener('pointerdown', (e) => window.__lcIds.add(e.pointerId), true);
+      addEventListener('lostpointercapture', (e) => window.__lcLostIds.add(e.pointerId), true);
+    });
     const cdp = await ctx.newCDPSession(page);
     const t = new Touch(cdp);
     const vp0 = desc.viewport;
@@ -146,6 +154,8 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     check(`${name} ①：cancel 后新手指能再走`, m.ok);
 
     /* ② 切后台再回来（无头下切标签不改 visibility，按真机事件序列合成） */
+    // 每组回到同一空地；生命周期事件之后先取证，再清理手指，不掩盖残留输入。
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
@@ -164,32 +174,37 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     });
     s = await stillFor(page);
     check(`${name} ②：回到前台后仍静止`, s.ok, fmt(s));
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 8); await t.up(8);
-    check(`${name} ②：回来后能走`, m.ok);
+    check(`${name} ②：回来后能走`, m.ok, moveFmt(m));
     let l = await lookDrag(page, t, 9); await t.up(9);
     check(`${name} ②：回来后能转头`, l.ok, `Δyaw=${l.y.toFixed(3)}`);
 
     /* ④ 地址栏收放（只改高度）：摇杆不被打断 */
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
+    const beforeResize = await readPose(page);
     await page.setViewportSize({ width: vp0.width, height: vp0.height - 56 });
     const pA = await readPose(page);
     const m2 = await waitMoved(page, pA, { minDist: 0.15 });
-    check(`${name} ④：地址栏收放（高度 −56px）不打断摇杆`, m2.ok, `Δ=${dist(m2.p, pA).toFixed(3)}`);
+    check(`${name} ④：地址栏收放（高度 −56px）不打断摇杆`, m2.ok,
+      `Δ=${dist(m2.p, pA).toFixed(3)} ` + JSON.stringify({ beforeResize, afterResize: pA, afterWait: m2.p }));
     await t.up(1);
     await page.setViewportSize(vp0);
     s = await stillFor(page);
     check(`${name} ④：抬起后不残留`, s.ok, fmt(s));
 
     /* ③ 横竖屏旋转（按住摇杆时旋转） */
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
     await page.setViewportSize({ width: vp0.height, height: vp0.width });
     await page.evaluate(() => dispatchEvent(new Event('orientationchange')));
     /* 真机旋转时并不保证给仍按着的手指发 cancel —— 这里同样先量"手指仍按着"时是否已释放，再补 cancel */
     s = await stillFor(page);
     check(`${name} ③：旋转后（手指仍按着）不残留位移/转向`, s.ok, fmt(s));
-    await t.cancel();
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 10); await t.up(10);
-    check(`${name} ③：横屏下能走`, m.ok);
+    check(`${name} ③：横屏下能走`, m.ok, moveFmt(m));
     l = await lookDrag(page, t, 11); await t.up(11);
     check(`${name} ③：横屏下能转头`, l.ok, `Δyaw=${l.y.toFixed(3)}`);
     let p = await readPose(page);
@@ -201,9 +216,10 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     check(`${name} ③：转回竖屏无横向溢出`, p.overflow <= 1, `overflow=${p.overflow}`);
 
     /* ⑤ 双指 + 第三指 */
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
     l = await lookDrag(page, t, 2);
-    check(`${name} ⑤：左走右看同时生效`, m.ok && l.ok, `Δyaw=${l.y.toFixed(3)}`);
+    check(`${name} ⑤：左走右看同时生效`, m.ok && l.ok, `${moveFmt(m)} Δyaw=${l.y.toFixed(3)}`);
     const before3 = await readPose(page);
     await t.down(3, Math.round(vp0.width * 0.6), Math.round(vp0.height * 0.3));
     await t.move(3, Math.round(vp0.width * 0.6) + 60, Math.round(vp0.height * 0.3) + 60);
@@ -215,14 +231,23 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     check(`${name} ⑤：全部抬起后不残留`, s.ok, fmt(s));
 
     /* ⑥ 捕获丢失 */
+    await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
     const released = await page.evaluate(async () => {
       const { renderer } = await import('/src/02-scene.js');
-      const c = renderer.domElement; let n = 0;
-      for (const id of window.__lcIds || []) if (c.hasPointerCapture(id)){ c.releasePointerCapture(id); n++; }
-      return n;
+      const c = renderer.domElement, ids = [];
+      window.__lcLostIds.clear();
+      for (const id of window.__lcIds || []) if (c.hasPointerCapture(id)){ c.releasePointerCapture(id); ids.push(id); }
+      return ids;
     });
-    check(`${name} ⑥：前提——摇杆手指持有捕获`, released > 0, `released=${released}`);
+    check(`${name} ⑥：前提——摇杆手指持有捕获`, released.length > 0, `released=${released.length}`);
+    // Chromium 实测 releasePointerCapture 先清 pending target，下次真实指针事件才派发 lostpointercapture。
+    // 保持按住并继续移动，先证明确实收到目标事件，再量残留；不以 touchEnd/cancel 或合成事件代替。
+    const held = t.pts.get(1);
+    await t.move(1, held.x, held.y - 20);
+    const lost = await page.waitForFunction(ids => ids.length > 0 && ids.every(id => window.__lcLostIds.has(id)), released,
+      { timeout: 60000 }).then(() => true, () => false);
+    check(`${name} ⑥：前提——已收到真实捕获丢失事件`, lost);
     s = await stillFor(page);
     check(`${name} ⑥：捕获丢失后不残留位移`, s.ok, fmt(s));
     await t.up(1);

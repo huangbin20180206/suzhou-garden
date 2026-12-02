@@ -59,11 +59,27 @@ export function validateBaseline(b){
   return p;
 }
 
-/** 由报告生成基线：每类最差 overall.p95 × MARGIN 向上取整；最差漂移 × 1.1（至少 DRIFT_WARN）。中途结束的报告不用。 */
+// 旧版自测可能把后台墙钟和空段当作完成；外部 JSON 的完成标记、整数计数与分段合计也须独立核对。
+function reportIssue(r){
+  if (r.schema !== SELFTEST_SCHEMA) return '报告采样版本已更新，请重新采样';
+  if (r.aborted !== false) return '报告缺显式完成标记或中途结束，请重新完整采样';
+  if (!r.overall || !Number.isFinite(r.overall.p95) || !(r.overall.p95 > 0) || !Number.isSafeInteger(r.overall.n) || !(r.overall.n > 0))
+    return '报告缺有效帧采样';
+  if (!Array.isArray(r.segments) || !r.segments.length || r.segments.some(s => !s || !Number.isSafeInteger(s.n) || !(s.n > 0) || !Number.isFinite(s.p95) || !(s.p95 > 0)))
+    return '报告包含未采样的机位段';
+  const segmentSamples = r.segments.reduce((total, segment) => total + segment.n, 0);
+  if (!Number.isSafeInteger(segmentSamples) || segmentSamples !== r.overall.n)
+    return '报告整体与机位段采样计数不一致';
+  if (!Number.isFinite(r.durationSec) || r.durationSec < r.segments.length * 60)
+    return '报告采样时长不足';
+  return null;
+}
+
+/** 由完整报告生成基线：每类最差 overall.p95 × MARGIN 向上取整；最差漂移 × 1.1（至少 DRIFT_WARN）。 */
 export function updateBaseline(base, reports){
   const b = JSON.parse(JSON.stringify(base || pendingBaseline()));
   for (const c of BUDGET_CLASSES){
-    const rs = reports.filter(r => r.device === c && !r.aborted && r.overall && r.overall.p95 > 0);
+    const rs = reports.filter(r => r.device === c && !reportIssue(r));
     if (!rs.length) continue;
     const worst = Math.max(...rs.map(r => r.overall.p95));
     const drifts = rs.map(r => r.drift).filter(x => x != null);
@@ -83,10 +99,11 @@ export function checkReports(base, reports){
   const fails = [], notes = [];
   for (const r of reports){
     const tag = `${r.device}｜${(r.meta && r.meta.renderer) || '?'}`;
+    const issue = reportIssue(r);
+    if (issue){ fails.push(`${tag}：${issue}`); continue; }
     const e = base.classes && base.classes[r.device];
     if (!e){ notes.push(`${tag}：类别不设预算，只记录（p95 ${r.overall.p95}ms）`); continue; }
     if (e.status === PENDING){ notes.push(`${tag}：基线待真机数据（${PENDING}），本次 p95 ${r.overall.p95}ms 只提示不判红`); continue; }
-    if (r.aborted) notes.push(`${tag}：报告是中途结束的，结论仅供参考`);
     if (r.overall.p95 > e.p95Ms) fails.push(`${tag}：p95 ${r.overall.p95}ms 超预算 ${e.p95Ms}ms`);
     else notes.push(`${tag}：p95 ${r.overall.p95}ms ≤ 预算 ${e.p95Ms}ms ✓`);
     if (r.drift != null && e.driftMax != null && r.drift > e.driftMax) fails.push(`${tag}：后段 / 前段 p95 漂移 ×${r.drift} 超上限 ×${e.driftMax}（发热降频）`);
@@ -112,10 +129,13 @@ function main(argv){
   const reports = files.flatMap(f => parseReports(fs.readFileSync(f, 'utf8')));
   if (!reports.length){ console.error('[perf-budget] ✗ 文件里没有找到自测报告（schema ' + SELFTEST_SCHEMA + '）'); return 1; }
   if (mode === 'update'){
-    const nb = updateBaseline(base || pendingBaseline(), reports);
+    const valid = reports.filter(r => !reportIssue(r));
+    for (const r of reports){ const issue = reportIssue(r); if (issue) console.error(`  · 跳过 ${r.device}：${issue}`); }
+    if (!valid.length){ console.error('[perf-budget] FAILED：没有完整采样报告，基线保持原状'); return 1; }
+    const nb = updateBaseline(base || pendingBaseline(), valid);
     fs.writeFileSync(BASELINE_PATH, JSON.stringify(nb, null, 2) + '\n');
     for (const c of BUDGET_CLASSES) console.log(`  ${c}: ${nb.classes[c].status} ${nb.classes[c].p95Ms ?? ''}`);
-    console.log(`[perf-budget] 已更新基线（${reports.length} 份报告）`);
+    console.log(`[perf-budget] 已更新基线（${valid.length} 份完整报告）`);
     return 0;
   }
   const { fails, notes } = checkReports(base || pendingBaseline(), reports);

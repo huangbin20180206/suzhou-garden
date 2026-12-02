@@ -11,7 +11,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { buildProd, plan, swList, ROOT } from '../tools/build-prod.mjs';
+import * as buildTool from '../tools/build-prod.mjs';
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 function walk(dir, base = dir, acc = []){
@@ -33,6 +35,47 @@ const A = await buildProd({ out: outA });
 const B = await buildProd({ out: outB });
 const after = snapshot();
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test('CLI 的 --out 缺值、选项值和重复值均报错，保留调用目录', () => {
+  const cwd = path.join(tmp, 'caller');
+  fs.mkdirSync(cwd);
+  const keep = path.join(cwd, 'keep.txt');
+  fs.writeFileSync(keep, 'keep');
+  for (const args of [['--out'], ['--out', ''], ['--out', '--quiet'], ['--out', 'a', '--out', 'b'], ['--unknown']]){
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'tools/build-prod.mjs'), ...args], { cwd, encoding: 'utf8', stdio: 'inherit' });
+    assert.equal(r.status, 1, '非法参数必须 exit 1：' + JSON.stringify(args));
+    assert.equal(fs.readFileSync(keep, 'utf8'), 'keep');
+  }
+});
+
+test('纯路径保护按 Windows 大小写与路径边界识别源码根、祖先和源码子树', () => {
+  assert.equal(typeof buildTool.assertSafeOut, 'function', '应导出只校验、无删除副作用的路径 guard');
+  const source = 'C:\\Work\\Garden';
+  for (const out of ['c:\\work\\GARDEN', 'c:\\WORK', 'c:\\', 'c:\\work\\garden\\SRC', 'C:\\WORK\\garden\\AsSeTs\\dist', 'c:\\work\\garden\\.git', 'c:\\work\\garden\\.github', 'c:\\work\\garden\\node_modules']){
+    assert.throws(() => buildTool.assertSafeOut(source, out, path.win32), /输出目录/, out);
+  }
+  for (const out of ['C:\\Work\\Garden\\dist', 'C:\\Work\\Garden2', 'D:\\output']){
+    assert.doesNotThrow(() => buildTool.assertSafeOut(source, out, path.win32), out);
+  }
+});
+
+test('既有输出是普通文件时应报错并保留原文件', async () => {
+  const outFile = path.join(tmp, 'existing.txt');
+  fs.writeFileSync(outFile, 'keep');
+  await assert.rejects(buildProd({ out: outFile }), /输出路径必须是目录/);
+  assert.equal(fs.readFileSync(outFile, 'utf8'), 'keep');
+});
+
+test('既有输出目录的符号链接祖先应在清理之前被拦截', async () => {
+  const source = path.join(tmp, 'linked-source'), alias = path.join(tmp, 'linked-alias');
+  const target = path.join(source, 'src', 'kept');
+  fs.mkdirSync(target, { recursive: true });
+  const keep = path.join(target, 'keep.txt');
+  fs.writeFileSync(keep, 'keep');
+  fs.symlinkSync(source, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(buildProd({ root: source, out: path.join(alias, 'src', 'kept') }), /输出目录/);
+  assert.equal(fs.readFileSync(keep, 'utf8'), 'keep');
+});
 
 test('① 清单与产物一致：每个文件的 bytes/sha256 对得上，且没有清单外文件', () => {
   const mf = JSON.parse(fs.readFileSync(path.join(outA, 'manifest.json'), 'utf8'));
