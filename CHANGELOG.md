@@ -14,6 +14,11 @@
 - `gl-warning-guard` 白名单补 ANGLE OpenGL 后端的驱动 **Performance** 类提示（`GL Driver Message (OpenGL, Performance, …)`）；GL 错误与其它类别 warning 仍零容忍。
 
 ### 变更
+- `walk-real-guard` 岸线段：键盘行走没被拦时，改用 `HOOKS.walkMove` 按 0.08m 子步（= update 每帧拆的步长、同一个 move 碰撞函数）推进，与帧率解耦；判据不动。SwiftShader 本机实测 78 步后在 z=18.52 被拦、未入池、过月洞门，ALL PASS（与历史真 GPU 记录 z≈18.48 一致）。
+- `koi-feed`、`koi-ripple-guard` 由 logic 改标 pixel：判据是墙钟实时窗口（1s 内饵落水、3s 转向、破水次/分），CI 软渲染 0.1~0.2fps 下窗里没有一帧（#144/#146：饵落水 @-1ms、破水 0 次）。判据不动，在真 GPU 层跑。logic 浏览器门 48 道 / pixel 38 道。
+- `perfFlags` 改用 URLSearchParams（质量体检 L-04）：值按 URL 规则解码，`?warm=%70ar` 生效；片段不参与；重复参数仍取第一个。
+- GitHub Actions 升到 Node 24 版本：checkout / setup-node / upload-artifact / download-artifact 均 @v5（消除 Node 20 弃用告警）。
+- 质量体检文档补记：Q-01（天象灯光仲裁）、Q-02（S 弯茎法线，待人眼）已在 f2f4d2d 落地，L-04 本次修复。
 - `warmboot-guard` 由 logic 改标 pixel：主判据是按 GPU 档位定的首帧绝对毫秒预算，SwiftShader 上实测 24.8s，与回归无关；本机真 GPU 全量 verify 照跑，判据不动。
 - README：门数 95 → 129、模块数 26 → 69（目录树）/ 68 → 69（验证表），新增「门禁分层」一节写明 node / logic / pixel 三层的运行位置与结论效力。
 
