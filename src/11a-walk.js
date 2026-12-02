@@ -43,7 +43,7 @@ export function createWalk({ camera, controls, world, canvas, groundHeight, insi
   const hint = document.createElement('div');
   hint.id = 'walk-help'; hint.hidden = true;
   hint.textContent = 'WASD / 方向键行走 · 按住鼠标右键转头 · Esc 返回';
-  hint.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 18px;background:#fffbeee8;color:#302c25;border-radius:6px;z-index:12;pointer-events:none';
+  hint.style.cssText = 'position:fixed;bottom:max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));left:50%;transform:translateX(-50%);padding:10px 18px;background:#fffbeee8;color:#302c25;border-radius:6px;z-index:12;pointer-events:none';
   document.body.appendChild(hint);
   /* 提示只教一次（00c-ux walkHintMode / walkHintVerdict）：首次进入出、真走起来就收并记住。 */
   const HINT_PROBE = (() => { try { return navigator.webdriver === true; } catch { return false; } })();

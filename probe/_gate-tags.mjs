@@ -41,7 +41,7 @@ export const GATE_TAGS = {
   'probe/runtime-edge-guard.mjs': L(), 'probe/shadow-cover.mjs': L(), 'probe/smoke.mjs': L(),
   'probe/tour-guard.mjs': L(), 'probe/viewpoint-visibility.mjs': L(), 'probe/horse-motion-guard.mjs': L(),
   'probe/stable-regression-guard.mjs': L(), 'probe/gl-warning-guard.mjs': L(),
-  'probe/mobile-panel-guard.mjs': L(), 'probe/touch-target-guard.mjs': L(),
+  'probe/mobile-panel-guard.mjs': L(), 'probe/touch-target-guard.mjs': L(), 'probe/safe-area-guard.mjs': L(),
   'probe/mobile-lifecycle-guard.mjs': L(), 'probe/panel-icons-guard.mjs': L(),
   'probe/camera-reach-guard.mjs': L(), 'probe/pageerror-guard.mjs': L(),   // 像素只用于"同状态两帧是否全同"的活性判据
   'probe/sound-guard.mjs': L(), 'probe/guide-guard.mjs': L(), 'probe/wind-audit.mjs': L(),

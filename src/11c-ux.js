@@ -244,6 +244,12 @@ const SHORTCUT_ITEMS = [
   ['X / P', '偶得一景 / 留影明信片'],
   ['D / V / B / N', '灯会 / 烟花 / 虹桥 / 鱼趣'],
   ['U', '纯净观景模式'],
+  /* 2026-12-02 补齐：以下键早已生效（src/12-env.js 键盘分发），但速查表一直没列，等于"藏起来的功能"。 */
+  ['5~9', '五个导览机位'],
+  [', / . / \' / /', '红梅 / 腊梅 / 厩内 / 马厩'],
+  [';', '流星雨'],
+  ['Shift + 1~4', '画质 自动 / 高 / 均衡 / 性能'],
+  ['?', '打开 / 收起本表'],
   ['0 / Home', '重置视角'],
   ['Esc', '收起浮层 / 退出漫游或纯净'],
 ];
@@ -265,6 +271,8 @@ function initShortcutsOverlay(){
     el.hidden = true;
     el.style.cssText =
       'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,88vw);' +
+      /* 表变长后横屏手机（高 390px）会顶出屏：限高 + 内部滚动 */
+      'max-height:calc(100vh - 32px);overflow-y:auto;' +
       'padding:16px 20px;background:rgba(252,248,238,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
       'color:#302c25;border:1px solid rgba(138,122,95,.34);border-radius:8px;z-index:15;' +
       'font:13px/1.75 "Songti SC","SimSun","Noto Serif SC",serif;box-shadow:0 12px 34px rgba(24,20,14,.28);' +

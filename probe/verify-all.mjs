@@ -285,6 +285,7 @@ const SUITES = [
      （38 / 22 / 无 min-height / 6px 9px）。另在 320px 量 #stats 的文字渲染宽 vs 可用宽。
      自带三条负例自检（逻辑喂 30px / 页内注入 30px / #stats 注入超长文本）。 */
   ['触控命中区 touch-target', 'probe/touch-target-guard.mjs'],
+  ['刘海安全区 safe-area', 'probe/safe-area-guard.mjs'],
   /* 2026-11-29（polish4）移动端生命周期：iPhone 13 / Pixel 7 模拟下摇杆中途 cancel、切后台、旋转、地址栏、
      双指、捕获丢失后不残留位移/转向、仍能走能转头、无横向溢出（逃生口 ?lifecycle=0）。 */
   ['移动端生命周期 mobile-lifecycle', 'probe/mobile-lifecycle-guard.mjs'],
