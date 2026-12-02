@@ -10,6 +10,8 @@
 // 每 0.4s 一帧，帧 = 导演层（VISIT/VISCAR/车）+ 全部演员的位置/朝向/权重/踏面/骨骼校验和。
 // 为什么：改相位机（礼仪相位、走回原位）之前先锁住现状 —— 任何行为变化都会在这里报出首个不同帧。
 // 有意改行为时重录基线：ACTOR_SIM_RECORD=1 node --test probe/actor-replay-unit.mjs（提交说明里写清为什么变）。
+// 2026-12-02 重录五份基线：新增花圃赏花的 madam / maid 两位（每帧多 2×19 字段）。核对口径：去掉这两段后用本文件同一
+//   diffRuns 与旧基线逐帧比 —— 五份全部一致、相位链相同（outputs/_diag/replay-diff-2026-12-02.mjs），即旧角色行为零变化。
 //   只重录其中一份：ACTOR_SIM_RECORD=carriage-rite（逗号分隔多份）；其余用例照常比对。
 //   · carriage-walkback-perstep：同产品默认，但按真实帧驱动 + FIXED_STEP_POLICY.perStep 开（2026-11-24 · 第 5 批）；
 //     另跑一份关闭口径（legacy，不锁基线）做相位链 / 时长 / 路线几何的容差对照。
