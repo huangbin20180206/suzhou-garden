@@ -271,17 +271,18 @@ const QIN_HAND = {
 };
 
 const LADY_SPOT = PROP_SPOTS.ladyWell;
-/* 花圃路网上的赏花路线（世界坐标；花圃形制见 15f-flower-garden：中轴 x=40、横路 z=−12.9、中心花台 r=1.7）。
-   西端 → 横路 → 绕花台南半圈（半径 1.5，避开中心湖石与两只石鼓凳）→ 南甬路往门口一段 → 回花台 → 东端；往复。 */
+/* 花圃曲径上的赏花路线（世界坐标；曲径中线见 15f-flower-garden 的 FG.path，2026-12-03 苏式重做）：
+   马厩后墙下入园 → 沿冰裂纹曲径北行，过两侧花境 → 到牡丹台前的卵石小场；往复，每处驻足。 */
 const GARDEN_WALK = [
-  [34.2, -12.9], [36.8, -12.9], [38.5, -12.9], [38.94, -11.84], [40.0, -11.4],
-  [40.0, -9.2], [40.0, -11.4], [41.06, -11.84], [41.5, -12.9], [43.4, -12.9], [45.8, -12.9],
+  [40.0, -8.3], [39.2, -9.0], [39.4, -10.4], [40.5, -11.6], [40.35, -12.9], [40.0, -14.0],
 ];
-/* 赏花时辰（钟点，季节键 → 若干段）：春秋晴日白昼皆宜；夏季避开日中暑热，只在清晨与傍晚；冬季休圃不来。 */
+/* 赏花时辰（钟点，季节键 → 若干段）：春秋晴日白昼皆宜；夏季避开日中暑热，只在清晨与傍晚；
+   冬季（2026-12-03 苏式重做后花圃有蜡梅、山茶、南天竹红果、水仙）只在晴日午间最暖的 10:30~14:30 来"寻梅"。 */
 const GARDEN_HOURS = {
   spring: [[8.5, 17.0]],
   summer: [[6.5, 9.5], [17.0, 19.0]],
   autumn: [[9.0, 16.5]],
+  winter: [[10.5, 14.5]],
 };
 const LADY_YAW = Math.atan2(PROP_SPOTS.well.x - LADY_SPOT.x, PROP_SPOTS.well.z - LADY_SPOT.z);
 /* ── 井边孩童：主人离席迎客后，两书童跑去井边与仕女玩 ────────────────────────
@@ -710,8 +711,8 @@ const DEFS_RAW = [
   },
   /* ── 花圃赏花：夫人携丫鬟（2026-12-02 · 老黄）────────────────────────────────
      只在"晴好季节 + 合适时辰"出现在马厩后花圃（15f）：春 / 秋 晴天白昼、夏 晴天早晚避开日中暑热；
-     冬季花圃休圃，不来。规则见 actorVisibleNow 的 def.gardenHours 分支。
-     夫人沿花圃路网缓行，每到一处停 5~10s 赏花；丫鬟不走自己的路线，**跟在夫人右后方**
+     冬季晴日午间 10:30~14:30 来看蜡梅。规则见 actorVisibleNow 的 def.gardenHours 分支。
+     夫人沿花圃曲径缓行，每到一处停 5~10s 赏花；丫鬟不走自己的路线，**跟在夫人右后方**
      （def.follow，见 tickFollow），夫人停她也停、转身面向夫人所看之处。
      两人共用 fig-lady.glb：夫人着淡胭脂（tint），身高 1.62；丫鬟着淡青、身高 1.50 —— 体量与衣色一眼分出主仆。
      ⚠️ 只用 tint 不用 dye：这件生成件的袍面色相与肤色带太近，dye 会把脸一起染（见 scholar / laborer 的前科）。 */
@@ -721,7 +722,7 @@ const DEFS_RAW = [
     height: 1.62,
     hidePose: null,
     tint: 0xF4DCDC,
-    spot: { x: GARDEN_WALK[0][0], z: GARDEN_WALK[0][1], yaw: Math.PI / 2 },
+    spot: { x: GARDEN_WALK[0][0], z: GARDEN_WALK[0][1], yaw: Math.PI },
     route: { pts: GARDEN_WALK, speed: 0.46 * WALK_K, pause: [5.0, 10.0] },
     gardenHours: GARDEN_HOURS,
     idle: { breath: 0.013, head: 0.05, sway: 0.010, phase: 2.6 },
@@ -732,7 +733,7 @@ const DEFS_RAW = [
     height: 1.50,
     hidePose: null,
     tint: 0xD6E6DE,
-    spot: { x: GARDEN_WALK[0][0] - 1.0, z: GARDEN_WALK[0][1] + 0.55, yaw: Math.PI / 2 },
+    spot: { x: GARDEN_WALK[0][0] + 0.55, z: GARDEN_WALK[0][1] + 1.05, yaw: Math.PI },
     route: null,
     follow: { id: 'madam', back: 1.05, side: 0.55 },
     gardenHours: GARDEN_HOURS,

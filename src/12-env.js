@@ -44,6 +44,8 @@ import { bindPrecipEnv, PRECIP, updatePrecip, POSTRAIN, updatePostRain,
 export { PRECIP, updatePrecip, POSTRAIN, updatePostRain, LOTUS_DROPS, bindLotusDrops, bindDropRipple };
 import { bindAmbientEnv, AMBIENT, updateAmbient } from './12i-ambient.js';
 export { AMBIENT, updateAmbient };
+/* 芭蕉冬态浓度（2026-12-03）：uBananaDry 定义在 06m（冠层叶材质注入处），这里只写值。 */
+import { bananaDryUniform } from './06m-banana.js';
 /* 2026-10-05 拆分：环境三轴预设 + 合成规则已搬进 12a-presets.js（那边不能 import 本模块，故注入 ENV）。 */
 import { bindPresetsEnv, ENV_WEATHER, ENV_TIME, cloneParams, resolveEnv, mixInto,
          timeKeyNow, syncTimeAnchors, fmtHour, MOON_FADE_HI, TIME_ANCHORS, ENV_SEASON,
@@ -476,6 +478,11 @@ export function applyEnv(p){
      tint 的枯黄褐（0x9C8A58）洗回暗橄榄绿，萧瑟残株读不出来。P3：参数集插值。 */
   MAT.banana.envMapIntensity = p.bananaEnvMapIntensity ?? ((ENV.season === 'winter') ? 0.05 : 0.5);
   MAT.banana.roughness = p.bananaRoughness ?? ((ENV.season === 'winter') ? 0.96 : (MAT.banana.userData.dryRough || 0.7));
+  /* 芭蕉冬态浓度（2026-12-03）：0 = 夏叶常绿、1 = 枯叶黄褐且叶尖下垂。
+     由 12g 的 SEASON_MATERIAL_TARGETS 给端点、mixInto 过渡插值；
+     uBananaDry 是 06m 里的模块级共享 uniform，冠层叶材质（GLB/替身）都引用同一对象。
+     枯叶**不消失**（多年生草本：冬天枯叶仍挂在假茎上），所以这里只改外观不改显隐。 */
+  bananaDryUniform.value = p.bananaDry ?? (ENV.season === 'winter' ? 1 : 0);
   for (const [mat] of SEASON_TINT_MATS){
     const u = mat.userData.seasonTint;
     const c = p[mat.userData.seasonKey];

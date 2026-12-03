@@ -134,6 +134,72 @@ export function makeBananaLeafGeo(len = 2.1, wid = 0.82, seg = 8, droop = 0.55){
   return g;
 }
 
+/* ══ 芭蕉冬态：枯叶宿存 + 下垂 + 转褐（2026-12-03 · 老黄："冬季芭蕉树叶枯叶一并做掉"）══
+   自然规律（Musa basjoo，江浙露地越冬的品种，也就是本园这种）：
+     · 芭蕉是**多年生草本**，地上"假茎"由叶鞘层层包裹而成，不是木本枝干；
+     · 冬霜过后叶片先边缘焦枯、整叶转黄褐，叶柄失水**下垂**；芭蕉叶大而重，
+       自然状态是**枯叶仍挂在假茎上不脱落**过冬 —— 不像落叶乔木那样掉光；
+     · 假茎宿存、受冻处转枯黄，次年春从假茎中心抽新叶。
+   ⇒ 冬季正确表现 = 叶还在、变褐、垂下来，**不是消失**。
+   ⇒ 这里给冠层材质注入 uBananaDry（0 绿 → 1 枯）+ 叶尖下垂，由 applyEnv 按季节写浓度。
+   ⚠️ 实测背景（2026-12-03，别当成这里已经解决了）：seasonGLB 的收集只认 `o.isMesh`，
+      而芭蕉 holder 是 Group ⇒ `seasonGLB.BananaPlant` 一直是空数组，applyGLBSeason 从来
+      没碰过任何一株（这就是过去冬天满树绿叶的直接原因）。本批**刻意不动那段收集逻辑**
+      —— 因为它的下一步是"按 bananaShow 缩放"，而按自然规律芭蕉冬天就不该消失；
+      走 uBananaDry 这条路反而绕开了那个坑。若将来有人要修收集逻辑，先读这段。
+   ⚠️ 数组必须共享同一对象（uBananaDry 是模块级单例），applyEnv 只写一个 .value。 */
+export const bananaDryUniform = { value: 0 };
+const BANANA_DRY_CSS = 0x8A7444;      // 枯叶黄褐（比 tinBanana 的 0x9C8A58 更深、更偏褐）
+export const bananaDryColor = new THREE.Color(BANANA_DRY_CSS);
+
+/** 给芭蕉冠层材质注入"枯黄 + 下垂"（GLB 叶与程序化替身共用）。
+ *  干态浓度走 uBananaDry（0 绿 → 1 枯）：叶片转黄褐、叶尖压低。
+ *  ⚠️ 挂链式 onBeforeCompile：叶材质可能已有风场注入，直接覆盖会把风弄坏。 */
+export function injectBananaDry(mat){
+  if (!mat || mat.userData.bananaDryDone) return mat;
+  mat.userData.bananaDryDone = true;
+  const prevCB = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (shader, renderer){
+    if (prevCB) prevCB.call(this, shader, renderer);
+    shader.uniforms.uBananaDry = bananaDryUniform;
+    shader.uniforms.uBananaDryColor = { value: bananaDryColor };
+    /* 下垂量（干态）：沿叶片"离根距离"往下压。
+       ⚠️ 坐标系（2026-12-03 核过）：程序化叶几何 makeBananaLeafGeo 是 **+Y = 叶长方向**
+       （叶基 y=0、叶尖 y≈len，弯曲已烘进 y），GLB 叶挂在 holder 里、方向由资产自身定。
+       两条路都不能假设"叶沿 +Z 伸"，所以这里不取 xz 投影，而是用**离叶基的距离**
+       `length(position)` 归一化（几何以叶基为原点建）—— 对两种来源都成立，
+       叶尖压得最多、叶柄几乎不动，正是失水垂头的形状。 */
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uBananaDry;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          /* 0.55 是"失水垂头"的量级：叶尖约下降叶长的一半，读作沉重下坠，
+             不是卷成筒 —— 芭蕉枯叶是垂不是卷。 */
+          float bd = length(position);
+          transformed.y -= uBananaDry * 0.55 * bd;
+        }`);
+    /* 枯黄：保明度换色（与 seasonTint 同一套写法），只在干态混入 ——
+       湿叶时完全不动，避免把夏景压暗。 */
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uBananaDry;\nuniform vec3 uBananaDryColor;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float bLum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float bTLum = max(dot(uBananaDryColor, vec3(0.2126, 0.7152, 0.0722)), 0.06);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uBananaDryColor * (bLum / bTLum), uBananaDry * 0.92);
+        }`);
+  };
+  /* ⚠️ 键必须以 'wind|' **开头**：wind-audit 与 _coverage-audit 都用
+     `customProgramCacheKey().indexOf('wind|') === 0` 判"材质是否在风场里"。
+     本材质的 onBeforeCompile 先由 addWind 设过 'wind|v2'，再被这里链式叠加，
+     所以取 prevKey() 的结果再追加后缀 —— 直接写 'bananaDry' 会让它被判成"未进风场"。 */
+  mat.customProgramCacheKey = function (){
+    const k = prevKey ? String(prevKey.call(this) || '') : '';
+    return (k || 'wind|v2') + '|bananaDry';
+  };
+  return mat;
+}
+
 /* 冠层替身：假茎顶端扇形排 3~4 片大叶。锚点 y=0（贴在 holder 上）。
    ⚠️ 与 GLB 路径的差别：GLB 走 loadAssetOnce 的"底部对齐"再由外层 holder 上移，
    替身**直接就是底部对齐**，所以调用方给的 holder.position.y 就是叶基高度。
@@ -250,6 +316,7 @@ export function makeBananaPlant(x, z, trunkH = 2.8, leafScale = 1.0, withFruit =
       if (!o.isMesh || !o.material) return;
       o.material = o.material.clone();
       addWind(o.material, 0.05, 1.05, 'tip', trunkH - 0.25, 0.22);
+      injectBananaDry(o.material);          // 冬态：枯黄 + 叶尖下垂（2026-12-03）
     });
     attachLeaf(leaf);
   });
@@ -267,6 +334,7 @@ export function makeBananaPlant(x, z, trunkH = 2.8, leafScale = 1.0, withFruit =
       /* 替身叶片也要进风场，基准高度与 GLB 路径同一锚点（叶基）⇒ 风和真叶一致。 */
       o.material = o.material.clone();
       addWind(o.material, 0.05, 1.05, 'tip', trunkH - 0.25, 0.22);
+      injectBananaDry(o.material);          // 冬态：枯黄 + 叶尖下垂（2026-12-03）
     });
     attachLeaf(sub);
   });

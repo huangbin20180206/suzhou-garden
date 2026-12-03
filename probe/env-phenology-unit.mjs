@@ -82,13 +82,13 @@ test('桂花峰值点：10/1 满开且盛夏无花', () => {
   assert.ok(phenoChannels(doyOf(7, 15)).osmanthusShow < NONE, '盛夏不该有桂');
 });
 
-/* 马厩后花圃（2026-12-02）：一季一套"换季摆花"，四个代表日各自只亮本季品种 */
-test('花圃四季：每季代表日只亮本季品种（春 二月兰+牡丹 · 夏 萱草+凤仙+蜀葵 · 秋 菊+鸡冠 · 冬 山茶+水仙）', () => {
+/* 马厩后花圃（2026-12-02 建 · 12-03 按苏式重做）：四个代表日各自只亮本季的花；叶的通道另判 */
+test('花圃四季：每季代表日只亮本季的花（春 二月兰+牡丹 · 夏 萱草+绣球+蜀葵 · 秋 菊 · 冬 蜡梅+山茶+水仙+南天竹果）', () => {
   const want = {
     spring: ['gardenOrycho', 'gardenPeony'],
-    summer: ['gardenDaylily', 'gardenImpatiens', 'gardenHollyhock'],
-    autumn: ['gardenMum', 'gardenCelosia'],
-    winter: ['gardenCamellia', 'gardenNarcissus'],
+    summer: ['gardenDaylily', 'gardenHydrangea', 'gardenHollyhock'],
+    autumn: ['gardenMum'],
+    winter: ['gardenWintersweet', 'gardenCamellia', 'gardenNarcissus', 'gardenNandinaBerry'],
   };
   const keys = Object.values(want).flat();
   for (const [s, on] of Object.entries(want)){
@@ -97,5 +97,11 @@ test('花圃四季：每季代表日只亮本季品种（春 二月兰+牡丹 ·
       if (on.includes(k)) assert.ok(p[k] > 0.95, `${s} ${k}=${p[k]} 应盛开`);
       else assert.ok(p[k] < NONE, `${s} ${k}=${p[k]} 不应出现`);
     }
+  }
+  /* 叶：蜡梅冬天落叶（只剩枝与花）、夏天满叶；牡丹叶春夏秋在、冬无；绣球叶夏秋在、冬无 */
+  assert.ok(at('winter').gardenWintersweetLeaf < NONE && at('summer').gardenWintersweetLeaf > 0.95);
+  for (const k of ['gardenPeonyLeaf', 'gardenHydrangeaLeaf']){
+    assert.ok(at('winter')[k] < NONE, k + ' 冬无');
+    assert.ok(at('summer')[k] > 0.95 && at('autumn')[k] > 0.95, k + ' 夏秋在');
   }
 });
