@@ -27,7 +27,8 @@ import { makeYuanxiangHall, makeWaterPavilion, makeCorridor } from './04-buildin
    建筑 + 马 + 马车 + 场院杂物整组在那个模块里；**马夫不在这里建** —— 人物工厂 makeScholar
    就在本文件下方，马厩模块持有它会造成循环 import。这里只import 马厩整体与"手里的草料捆"。 */
 import { makeStable, loadStableHorses, makeStableRoad, makeStableExitRoad, prebuildStableRoadLamps } from './15-stable.js';
-import { makeFlowerGarden } from './15f-flower-garden.js';
+import { makeFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
+import { makeBananaPlant } from './06m-banana.js';
 import { mesh } from './03-factory.js';
 /* 写意艺术处理登记（马厩/马车/外国马种：展示保留、标注为艺术处理，见 src/art-license.js） */
 import { markArtLicense } from './art-license.js';
@@ -453,6 +454,11 @@ deferBootFirst('马厩', () => {
    季节生长量由 11-loop 每帧 tickFlowerGarden() 按 ENV.cur 的 garden* 物候通道写。 */
 deferBootFirst('花圃', () => {
   deferRoot.add(makeFlowerGarden());
+  /* 粉墙芭蕉挂 world 直属（理由见 15f GARDEN_BANANA 注释）；假茎底对地形 */
+  const b = GARDEN_BANANA, banana = makeBananaPlant(b.x, b.z, b.h, b.s, false, b.ry);
+  banana.position.y = groundHeight(b.x, b.z) - 0.04;
+  banana.name = 'gardenBanana';
+  world.add(banana);
 });
 
 // 青竹丛（沿墙根密植，四角加倍）—— P1-4 延迟装配（竹竿几何 + 叶实例，量最大）

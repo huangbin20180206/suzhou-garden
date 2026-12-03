@@ -192,17 +192,26 @@ function twigGeo(canes){
   for (const p of parts) p.deleteAttribute('uv');
   return mergeGeometries(parts);
 }
-/* 湖石块：球面网格按 fbm 推出起伏，再压扁 —— 平滑法线，石面有皱 */
+/* 湖石块：球面网格按"脊状"fbm 推出起伏（|n| 折出棱线，读成石而不是卵石），
+   上下各削一刀出"叠石层面"（台沿石要能叠、要平着压在土上），水平方向按种子拉长 1~1.45 倍；
+   最后拆成非索引三角再算法线 ⇒ 每个面一块平光，皴面硬朗。 */
 function stoneGeo(seed){
-  const g = new THREE.SphereGeometry(1, 14, 10);
+  const g = new THREE.SphereGeometry(1, 12, 9);
   const p = g.attributes.position;
+  const stretch = 1 + 0.45 * ((seed * 0.618) % 1);
   for (let k = 0; k < p.count; k++){
     const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
-    const s = 0.72 + 0.55 * fbm3(x * 1.7 + seed, y * 1.9, z * 1.7, 300 + seed, 4);
-    p.setXYZ(k, x * s, y * s * 0.72, z * s);
+    const n = fbm3(x * 1.6 + seed, y * 2.1, z * 1.6, 300 + seed, 4);       // 约 0~1
+    const ridge = 1 - Math.abs(n * 2 - 1);                                     // 脊：中值处折起
+    const s = 0.70 + 0.30 * n + 0.22 * ridge;
+    let yy = y * s * 0.78;
+    yy = Math.min(yy, 0.50 + 0.08 * n);                                        // 顶面削平（叠石层面）
+    yy = Math.max(yy, -0.42);                                                  // 底面贴地
+    p.setXYZ(k, x * s * stretch, yy, z * s);
   }
-  g.computeVertexNormals();
-  return g;
+  const f = g.toNonIndexed();
+  f.computeVertexNormals();
+  return f;
 }
 
 /* 生长量 uniform（同第一版）：在 addWind 的着色器之上再缩放 */
@@ -465,14 +474,14 @@ export function makeFlowerGarden(){
     for (let i = 0; i < n; i++){
       const a = (i + 0.5 * prng()) / n * Math.PI * 2, [x, z] = blobEdge(TER, a);
       const big = 0.30 + prng() * 0.14;
-      putStone(x, z, gy(x, z) + big * 0.45, big * 1.25, big * 1.05, big * 0.95, a + prng());
+      putStone(x, z, gy(x, z) + big * 0.30, big * 1.25, big * 1.05, big * 0.95, a + prng());
       const [x2, z2] = blobEdge(TER, a + Math.PI / n);
       const sm = 0.20 + prng() * 0.1;
       const up = prng() < 0.25 ? 1.7 : 0.9;              // 间或一块竖起的，台沿起伏才像叠石不像一圈卵石
       putStone(x2 + (TER.x - x2) * 0.04, z2 + (TER.z - z2) * 0.04, terTop - 0.02 + (up > 1 ? sm * 0.4 : 0), sm * 1.2, sm * up, sm, a + prng() * 2);
     }
     /* 台上一峰小立石（台的西侧，不压正中，留给牡丹） */
-    putStone(TER.x - 1.6, TER.z - 0.15, terTop + 0.35, 0.32, 0.75, 0.28, 0.6);
+    putStone(TER.x - 1.6, TER.z - 0.15, terTop + 0.36, 0.30, 1.20, 0.26, 0.6);
     putStone(TER.x - 1.35, TER.z + 0.05, terTop + 0.12, 0.26, 0.34, 0.24, 1.9);
   }
   /* 花境：每团只在两三处点几块小石成组（"三五成组"），不沿边一路摆 —— 摆满一圈像垫脚石 */
@@ -485,11 +494,11 @@ export function makeFlowerGarden(){
       for (let k = 0; k < n; k++){
         const r = (k ? 0.10 : 0.17) + prng() * 0.07;
         const x = x0 + (prng() - 0.5) * 0.45, z = z0 + (prng() - 0.5) * 0.45;
-        putStone(x, z, gy(x, z) + r * 0.25, r * 1.2, r * (k ? 0.9 : 1.25), r, prng() * 6);
+        putStone(x, z, gy(x, z) + r * 0.15, r * 1.2, r * (k ? 0.9 : 1.25), r, prng() * 6);
       }
     }
   }
-  for (const [x, z, r] of [[38.9, -7.9, 0.42], [41.2, -8.1, 0.32]]) putStone(x, z, gy(x, z) + r * 0.3, r * 1.3, r * 1.25, r, prng() * 6);
+  for (const [x, z, r] of [[38.9, -7.9, 0.42], [41.2, -8.1, 0.32]]) putStone(x, z, gy(x, z) + r * 0.18, r * 1.3, r * 1.25, r, prng() * 6);
   const rockMat = MAT.taihu || MAT.rock;
   const rocks = new THREE.Mesh(mergeGeometries(rockParts), rockMat);
   rocks.name = 'fgRocks'; rocks.castShadow = true; rocks.receiveShadow = true;
@@ -530,7 +539,8 @@ export function makeFlowerGarden(){
   const mumCols = (x, z) => { let best = 'W', bd = 1e9; for (const k of ['W', 'SW', 'SE']){ const r = blobR(D[k], x, z); if (r < bd){ bd = r; best = k; } } return MUM_BY_DRIFT[best]; };
   species.push(plantSpecies('mum', ['W', 'SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.30, prng)), prng, mumCols));
   /* 冬 + 常绿骨架：墙角两株蜡梅、东西两株山茶、南天竹四丛（台两侧墙下 + 曲径两旁）、台前水仙 */
-  species.push(plantSpecies('wintersweet', [[34.2, -16.6], [45.8, -16.6]], prng));
+  /* 蜡梅只留西北角一株；东北角让给一丛芭蕉（"粉墙芭蕉"，见 GARDEN_BANANA，由 08-assemble 挂到 world 上） */
+  species.push(plantSpecies('wintersweet', [[34.2, -16.6]], prng));
   species.push(plantSpecies('camellia', [[33.4, -10.9], [46.7, -10.6]], prng));
   species.push(plantSpecies('nandina', [[36.55, -16.85], [43.45, -16.85], [38.25, -11.6], [41.8, -10.7]], prng));
   const narc = [];
@@ -568,7 +578,9 @@ export function makeFlowerGarden(){
   const ter = scatterDrift(TER, 0.24, prng, 0.9).map(([x, z]) => [x, z, terTop]);
   species.push(plantSpecies('ophio', tufts.concat(ter), prng));
 
-  for (const s of species){ g.add(s.leaves); g.add(s.heads); if (s.twigs) g.add(s.twigs); }
+  /* 0 实例的花头网格（书带草 perHead 0）不进场景：空 instanceMatrix 会让 layout-fingerprint 等
+     按 getMatrixAt(0) 取样的门禁读到 undefined（2026-12-03 实测探针异常），也白占一个 draw 槽位。 */
+  for (const s of species){ g.add(s.leaves); if (s.heads.count > 0) g.add(s.heads); if (s.twigs) g.add(s.twigs); }
   g.userData.species = species;
   g.userData.flowerGarden = true;
   g.userData.walk = FG.path.slice();
@@ -580,6 +592,10 @@ export function makeFlowerGarden(){
 /* 书带草：只有叶，没有花（perHead 0），四季常绿 */
 SPECIES.ophio = { ch: 'always', leafCh: 'always', leaf: 0x3C5E32, head: 'small', hr: 0.01, h: [0.20, 0.28], lr: 0.21, blades: 11, bw: 0.24, bend: 0.75, cols: [0x6E5AA0], perHead: 0 };
 
+/* 东北角一丛芭蕉：苏州宅园"粉墙芭蕉"的定式，夏有阔叶、雨有蕉声；冬季冠层随 bananaShow 收、假茎宿存。
+   ⚠️ 必须挂在 world 直属（不能进花圃组 / deferRoot）：12f applyGLBSeason 从叶片往上找到 world 的直接子节点
+   当植株根，再取 root.userData.crown 缩放；挂进花圃组 ⇒ 根成了整个花圃组，冬天会把整座花圃缩没。 */
+export const GARDEN_BANANA = Object.freeze({ x: 46.55, z: -16.75, h: 2.3, s: 0.88, ry: 3.6 });
 export const FLOWER_GARDEN = { group: null };
 const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 const chan = (p, k) => (k === 'always' ? 1 : (p[k] || 0));
