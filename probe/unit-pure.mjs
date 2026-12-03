@@ -300,6 +300,11 @@ test('perfFlags：缺省全关、阴影 gated、矩阵单算开；各开关只�
   assert.equal(perfFlags('?precompile=0').precompile, false);
   assert.equal(perfFlags('?xwarm=par').warmPar, false);          // 别的参数名里含 warm= 不算
   assert.equal(perfFlags('?a=1&shadowtrans=gated').shadowTrans, 'gated');
+  // L-04（2026-12-02）：值按 URL 规则解码；片段不参与；重复参数取第一个
+  assert.equal(perfFlags('?warm=%70ar').warmPar, true);
+  assert.equal(perfFlags('?instancing=%30').instancing, false);
+  assert.equal(perfFlags('?x=1#warm=par').warmPar, false);
+  assert.equal(perfFlags('?matrix=auto&matrix=once').matrixOnce, false);
   assert.equal(perfFlags(undefined).warmPar, false);
 });
 

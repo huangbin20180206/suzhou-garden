@@ -43,6 +43,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* 白名单：已知且无害的 warning（命中即放行，但计入上限） */
 const ALLOW = [
   /THREE\.WebGLProgram: Program Info Log:.*X4122/s,   // 着色器精度提示（驱动/编译器）
+  /* 2026-12-02（CI #144 分片 3）：ANGLE 走 OpenGL 后端时把驱动的 KHR_debug **Performance** 类提示
+     转成 console warning（例：GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High)）。
+     这是驱动的性能建议，不是 GL 错误（错误类走上面 isGL 那条另判、照样零容忍）；
+     只放行 Performance 类，Error / Undefined behavior / Portability 类仍按未知 warning 判红。 */
+  /GL Driver Message \(OpenGL, Performance,/,
 ];
 const isGL = t => /GL_INVALID_OPERATION|Mismatch between texture format and sampler type|GL_INVALID_VALUE|GL_INVALID_ENUM|GL_OUT_OF_MEMORY/i.test(t);
 

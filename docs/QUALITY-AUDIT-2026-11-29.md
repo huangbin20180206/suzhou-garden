@@ -31,14 +31,14 @@
 - 风险：以后再加第三种"天上事件"，或者有 API / 分享链接绕过 1084 行，两段会互相踩：后写的一方赢，收尾时只 reapply 一次。
 - 修法：把"灯光乘子"收成一个仲裁器，`max(f_ln, f_fw)` 各自贡献乘子，统一写一次。
 - 验收：thunder-guard 与 fireworks-guard 同绿；新单测验证两者同时 f>0 时乘子取较大值。
-- 状态：未修（当前组合不可达，留给下次重构）。
+- 状态：**已修**（f2f4d2d：`combineSkyLightBoost` 统一仲裁，闪电 × 烟花共享乘子；`audit-fix-unit` 守护）。2026-12-02 补记状态。
 
 **Q-02 / 画质 / P2：S 弯茎的法线没有随弯折修正，截面也不随切线倾斜**（承接 polish4 第六节）
 - 证据：`dc78a4c` 着色器只改 `transformed.xz`，`objectNormal` 没动。
 - 风险：侧光下茎可能"发平"，倾角 ≤18°。
 - 修法：按 aLat 的导数补法线。
 - 验收：近看 5 处莲蓬，与 `?instancing=0` 对比。**需人眼**。
-- 状态：未修。
+- 状态：**已修，待人眼**（f2f4d2d：`aLatSlope` 纵向导数 + beginnormal 处按剪切逆转置修正法线）。侧光近看 5 处莲蓬仍需人眼验收。2026-12-02 补记状态。
 
 **Q-03 / 画质 / P3：曝光与色调连续性（已核，无问题）**
 - 证据：数值扫描 29 组 × 481 点，相邻 3 分钟曝光的相对跳变最大 1.0%（春 18.5h），全部组合 ≤1%。
@@ -80,7 +80,7 @@
 **L-04 / 逻辑 / P3：`perfFlags` 用正则取值且不解码**
 - 证据：`src/00a-quality.js:107`。与 B07 的"按参数名和值精确解析"口径不一致，`?warm=%70ar` 不生效。
 - 修法：改用 URLSearchParams。
-- 状态：未修（实际链接不会编码这些值，收益低）。
+- 状态：**已修**（2026-12-02：改用 URLSearchParams，值按 URL 规则解码、片段不参与、重复参数取第一个；`unit-pure` 加 4 条断言）。
 
 **L-05 / 逻辑 / P3：循环外的未捕获错误不计数**
 - 证据：`src/11-loop.js:773-784` 只记 frameWork 内的错误；事件回调与 Promise rejection 不进任何账本（index.html 的经典脚本只管启动期）。
@@ -142,7 +142,7 @@
 
 **E-05 / 效率 / P3：import-audit 约 70 秒，是最慢的 node 门**
 - 修法：可按 mtime 缓存。CI 里能接受。
-- 状态：不修。
+- 状态：2026-12-02 已修。CPU 剖析显示 84s 花在 `codeOnly` 对同一源码的重复涂白；改为按源码全文记忆化（纯函数，输出逐字节相同，实测新旧输出 cmp 一致），97s → 8s。
 
 ### 工程
 
@@ -204,7 +204,10 @@
 
 ## 四、修复汇总
 
+- 2026-12-02 补记：Q-01、Q-02 已在 f2f4d2d 落地（Q-02 待人眼）；L-04 本日修复。剩余不修 / 留本机：Q-04、A-03、A-04（航线/速度）、E-03、E-04、E-05、G-03。
+
 - 已修 10 条：L-01、L-02、L-03、L-05、A-01、A-02、E-01、E-02、G-01、G-02（L-02 随 A-02 一并修）。具体提交见 HANDOFF polish4 第七节。
-- 2026-12 P2–P3 追加：A-04 大雁季节切换方向/显隐过渡（GOOSE_TURN_SECONDS/dirState + probe/geese-transition-unit.mjs）；E-02 补强 CI/release VERIFY_STRICT 严格 FLAKY；连廊落地/青石铺面/柱脚支撑（src/04-buildings.js + probe/corridor-support-unit.mjs）；雪霁与 season-doy 状态一致性（esolveSeasonDoy/seasonMaterialTargets + probe/env-state-unit.mjs + probe/env-nature-unit.mjs 覆盖）；巡游驻留/随机标签门控（probe/tour-guard.mjs/probe/random-guard.mjs/probe/gate-coverage-unit.mjs）。角色送客流程与雪霁访客门控保持既有契约，由 probe/visit-edge-unit.mjs 回归守护。
+- 2026-12 P2–P3 追加：A-04 大雁季节切换方向/显隐过渡（GOOSE_TURN_SECONDS/dirState + probe/geese-transition-unit.mjs）；E-02 补强 CI/release VERIFY_STRICT 严格 FLAKY；连廊落地/青石铺面/柱脚支撑（src/04-buildings.js + probe/corridor-support-unit.mjs）；雪霁与 season-doy 状态一致性（
+esolveSeasonDoy/seasonMaterialTargets + probe/env-state-unit.mjs + probe/env-nature-unit.mjs 覆盖）；巡游驻留/随机标签门控（probe/tour-guard.mjs/probe/random-guard.mjs/probe/gate-coverage-unit.mjs）。角色送客流程与雪霁访客门控保持既有契约，由 probe/visit-edge-unit.mjs 回归守护。
 - 不修或留本机 13 条：Q-01、Q-02、Q-04、L-04、A-03、A-04（横穿航线/速度取舍）、E-03、E-04、E-05、G-03，加已核无问题的 Q-03、Q-05、A-05。
 - 需人眼：A-01（雨丝倾向）、Q-02（S 弯茎侧光）。A-02 是规则改动，不需要看画面，只需确认冬季的"电闪雷鸣"分享链接会降级成晴。

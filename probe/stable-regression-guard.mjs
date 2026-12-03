@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { launchChromium, makeStaticServer, listenEphemeral } from './_harness.mjs';
+import { launchChromium, makeStaticServer, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = makeStaticServer(ROOT);
@@ -17,10 +17,10 @@ page.on('pageerror', e => errors.push(e.message));
 const checks = [];
 const check = (name, ok, detail) => { checks.push({ name, ok }); console.log(`  ${ok ? '✓' : '✗'} ${name} — ${detail}`); };
 try {
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil: 'load', timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil: 'load', timeout: scaleMs(180000) });
   await page.waitForFunction(() => window.__garden && window.__garden.bootDone()
     && window.__garden.horseLifeDebug().length === 6 && window.__garden.actorRig('groom')
-    && window.__garden.actorRig('laborer'), null, { timeout: 180000 });
+    && window.__garden.actorRig('laborer'), null, { timeout: scaleMs(180000) });
   const data = await page.evaluate(async () => {
     const g = window.__garden, T = g.THREE;
     const { makeCarriage } = await import('/src/15d-carriage.js');

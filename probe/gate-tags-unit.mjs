@@ -4,7 +4,8 @@
 //   ② browser 位与源码一致（起 Chromium 的门不许标成纯 node，反之亦然）；纯 node 门一律 logic；
 //   ③ 分片：并集 = 全集、两两不交、格式错误响亮报错；
 //   ④ ::error 注解与 $GITHUB_STEP_SUMMARY 表格的格式与转义；
-//   ⑤ ci.yml 推送即跑 logic 浏览器门、pixel 门只在手动触发里出现；分片数与 matrix 一致。
+//   ⑤ ci.yml 推送即跑 logic 浏览器门、pixel 门只在手动触发里出现；分片数与 matrix 一致；
+//   ⑥ logic 浏览器门的「最多等多久」（≥25s 的 timeout / setDefaultTimeout / Date.now()+N 截止 / Date.now()-t0<N 轮询）一律走 scaleMs。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -118,4 +119,22 @@ test('ci.yml：标签事件与常规 PR 验证、其它标签事件互不取消'
   assert.notEqual(other, checks, `无关标签会取消常规验证：${other}`);
   assert.notEqual(other, pixel, `无关标签会取消 pixel 验证：${other}`);
   assert.equal(key({ action: 'labeled', label: 'browser-gates' }), pixel, '同标签的重复事件应合并');
+});
+
+/* ⑥ 2026-12-02：CI #144 的 logic 浏览器门 40 条红里有 30 条是 "Timeout NNNNNms exceeded"，
+   而报出的 NNNNN 正是源码里的裸数字 —— 51 道 logic 浏览器门有 44 道从没接 HARK_TIMEOUT_SCALE，
+   SwiftShader 开园 160~380s，120s/180s 的裸上限必然先到。scaleMs 只放大等待上限、判据不动；
+   短于 25s 的 timeout 多是"多久内必须响应"的判据本身，故不纳入（也不许 codemod 去放宽它们）。 */
+test('logic 浏览器门：≥25s 的等待上限一律走 scaleMs（HARK_TIMEOUT_SCALE），不许裸数字', () => {
+  const RAW = [/timeout\s*:\s*(\d{5,})(?!\d)/g, /setDefaultTimeout\(\s*(\d{4,})\s*\)/g, /Date\.now\(\)\s*\+\s*(\d{5,})(?!\d)/g,
+               /Date\.now\(\)\s*-\s*\w+\s*<\s*(\d{5,})(?!\d)/g];
+  const bad = [];
+  for (const [p, t] of Object.entries(GATE_TAGS)) {
+    if (t.tag !== 'logic' || !t.browser) continue;
+    const src = read(p);
+    for (const re of RAW) for (const m of src.matchAll(re)) {
+      if (re.source.startsWith('setDefault') || +m[1] >= 25000) bad.push(`${p}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(bad, [], '裸等待上限（改成 scaleMs(N)）');
 });

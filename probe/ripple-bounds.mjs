@@ -16,7 +16,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -40,14 +40,14 @@ const check = (name, ok, detail = '') => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-  page.setDefaultTimeout(180000);
+  page.setDefaultTimeout(scaleMs(180000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   console.log(`\n[ripple-bounds] http://127.0.0.1:${port}/index.html`);
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 180000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(180000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   /* 页内工具：找涟漪池 + 采样活跃圈落点 + 用产品同一口径判池域（import 同一模块 URL，ESM 单例） */
@@ -86,7 +86,7 @@ const check = (name, ok, detail = '') => {
   else {
     /* ① 暴雨下持续采样：所有活跃圈都必须在池域内 */
     await page.evaluate(() => { window.__garden.setEnv('weather', 'storm'); });
-    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) });
     const r = await page.evaluate(async () => {
       const out = { seen: 0, bad: [], minR: 99, maxR: 0 };
       const t0 = performance.now();
@@ -109,9 +109,9 @@ const check = (name, ok, detail = '') => {
        ⚠️ 必须在晴天下做：暴雨会占满涟漪池（容量 20：雨 14 + 鱼跃/龟各 3~5）⇒ 点击**分不到槽**，
        那不是"拦错了"而是"没位置"（第一次跑就是这么红的：20 → 20）。 */
     await page.evaluate(() => { window.__garden.setEnv('weather', 'clear'); });
-    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 60000 });
+    await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(60000) });
     const drained = await page.waitForFunction(() => window.__rb.sample().length <= 8,
-      null, { timeout: 30000, polling: 200 }).then(() => true).catch(() => false);
+      null, { timeout: scaleMs(30000), polling: 200 }).then(() => true).catch(() => false);
     check('前置条件：晴天且涟漪池已排空（给点击留出槽位）', drained,
       drained ? '' : '30s 内池里仍有 >8 个活跃圈');
     const click = await page.evaluate(async () => {

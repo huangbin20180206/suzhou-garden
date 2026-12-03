@@ -7,7 +7,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -33,14 +33,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 480, height: 640 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000 });
+    null, { timeout: scaleMs(120000) });
 
   /* ── A · 锚点本身 ── */
   const A = await page.evaluate(() => {
@@ -71,7 +71,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.waitForFunction(() => {
     const G = window.__garden;
     return G.perchShow() && G.perchingDragonflies.every(d => d.visible && d.userData.perch.anchor);
-  }, null, { timeout: 60000 }).catch(() => {});
+  }, null, { timeout: scaleMs(60000) }).catch(() => {});
   const B = await page.evaluate(() => {
     const G = window.__garden, T = G.THREE, v = new T.Vector3();
     return {
@@ -153,7 +153,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const G = window.__garden;
     if (G.ENV.t < 0.92) G.ENV.t = 0.92;
     return G.perchShow() === false && G.perchingDragonflies.every(d => !d.visible);
-  }, null, { polling: 300, timeout: 90000 }).then(() => true).catch(() => false);
+  }, null, { polling: 300, timeout: scaleMs(90000) }).then(() => true).catch(() => false);
   const E = await page.evaluate(() => ({
     show: window.__garden.perchShow(),
     vis: window.__garden.perchingDragonflies.map(d => d.visible),

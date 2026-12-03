@@ -95,9 +95,9 @@ try {
      只加等待，判据不变。 */
   const precacheUrls = JSON.parse(await fs.readFile(path.join(root, 'assets/manifest.json'), 'utf8'))
     .assets.filter(a => a.precache).map(a => '/' + a.url);
-  const backfilled = await page.evaluate(async (urls) => {
+  const backfilled = await page.evaluate(async ({ urls, limitMs }) => {
     const t0 = Date.now();
-    while (Date.now() - t0 < 60000){
+    while (Date.now() - t0 < limitMs){
       const keys = (await caches.keys()).filter(k => k.startsWith('suzhou-garden-assets-v'));
       let have = 0;
       for (const u of urls) if (await caches.match(u)) have++;
@@ -105,7 +105,7 @@ try {
       await new Promise(r => setTimeout(r, 500));
     }
     return { ok: false };
-  }, precacheUrls);
+  }, { urls: precacheUrls, limitMs: scaleMs(60000) });   // 等待上限随 HARK_TIMEOUT_SCALE 放大（页内拿不到 scaleMs，由 node 侧传入）
   if (!backfilled.ok) console.warn('WARN: 60s 内资产回填未完成，继续按原判据断网');
   // 不再在线导航真页面：新版只能使用安装阶段准备的完整模块缓存。
   legacyWorker = false;

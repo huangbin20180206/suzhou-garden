@@ -458,11 +458,26 @@ export function makeKoiGroup(n = 11){
       f.traverse(o=>{ if (o.isMesh){ o.castShadow = false; o.receiveShadow = false; } });
       holder.add(f);
       const d = KOI_DRAW[i];                    // 预抽值（见函数开头）：回调里**绝不**抽流
+      /* 2026-12-02 游姿：① 欧拉序 YZX —— 航向（y）在外、俯仰（体侧 z）居中、侧倾（体轴 x）在内，
+         三者互不串轴（默认 XYZ 下 x 是世界轴，转弯侧倾会变成横滚整条鱼）；
+         ② 每条鱼克隆自己的材质 —— 11-loop 按深度给鱼"压暗"，共用材质会让 11 条一起变色；
+         ③ 记下内层模型与它的中心偏移，11-loop 让内层绕头后支点摆尾。 */
+      holder.rotation.order = 'YZX';
+      const mats = [], matC0 = [];
+      f.traverse(o => {
+        if (!o.isMesh || !o.material) return;
+        const arr = Array.isArray(o.material) ? o.material : [o.material];
+        const cl = arr.map(m => { const c = m.clone(); if (c.color){ mats.push(c); matC0.push(c.color.clone()); } return c; });
+        o.material = Array.isArray(o.material) ? cl : cl[0];
+      });
+      const canWiggle = f.quaternion.x === 0 && f.quaternion.y === 0 && f.quaternion.z === 0;
       holder.userData = {
         orbit: i % KOI_ORBITS.length,
         t: d.t, speed: d.speed,
         jitter: d.jitter, phase: d.phase,
         riseAt: 6 + d.rise, rising: false, riseT0: 0, halfH,
+        mats, matC0,
+        inner: canWiggle ? f : null, c2x: -f.position.x, c2y: -f.position.y, c2z: -f.position.z,
       };
       g.add(holder);
       g.userData.fishes.push(holder);

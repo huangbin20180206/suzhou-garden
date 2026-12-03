@@ -131,7 +131,8 @@
 /* 2026-11-28 bump v49→v50（polish3 上下文恢复）：新增 src/00d-ctx.js（WebGL 上下文恢复协调内核），MODULES 多一件。 */
 /* 2026-11-29 bump v50→v51（polish5 真机自测）：新增 src/00e-selftest.js（?selftest=1 时才动态加载），MODULES 多一件。 */
 /* 2026-12-01 bump v51→v52：更新 docs/cover.jpg 封面图（夏晨高清纯净渲染）。 */
-const CACHE = 'suzhou-garden-v52';
+/* 2026-12-02 bump v52→v53：新增 src/15f-flower-garden.js（马厩后花圃）；锦鲤游姿。 */
+const CACHE = 'suzhou-garden-v53';
 /* 资产桶：**故意不带应用版本号**（它要跨应用版本存活，否则每次升版用户都得重下模型）；
    但它**自己带一个版本后缀** —— 改了任何一个模型文件就必须把这个后缀 +1，否则用户会一直
    吃旧的那份（`npm run check` 会替你盯着：GLBS 里的文件比 sw.js 新就报红）。 */
@@ -210,6 +211,7 @@ const MODULES = [
   './src/15c-horse-life.js',
   './src/15d-carriage.js',
   './src/15e-stable.js',
+  './src/15f-flower-garden.js',
   './src/16-actors.js',
   './src/16a-actor-props.js',
   './src/16b-artistic-note.js',

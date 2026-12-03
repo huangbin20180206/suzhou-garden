@@ -22,7 +22,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const W = 40;                       // 采样窗（秒）
@@ -43,13 +43,13 @@ const check = (name, ok, detail = '') => {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
-  page.setDefaultTimeout(300000);
+  page.setDefaultTimeout(scaleMs(300000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await page.goto(`http://127.0.0.1:${port}/index.html?intro=0&tier=high`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 300000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(300000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   /* ── ① 前提：栖停（白天/晴/夏） ── */
@@ -57,7 +57,7 @@ const check = (name, ok, detail = '') => {
     const G = window.__garden;
     G.setEnv('season', 'summer'); G.setEnv('weather', 'clear'); G.setEnv('time', 'noon');
   });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: scaleMs(120000) }).catch(() => {});
   await page.waitForTimeout(2500);
 
   /* ── ② 逐帧录姿态（含仿真时钟，用来算与帧率无关的角速度） ── */

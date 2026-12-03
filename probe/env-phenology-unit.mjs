@@ -81,3 +81,21 @@ test('桂花峰值点：10/1 满开且盛夏无花', () => {
   assert.ok(phenoChannels(doyOf(10, 1)).osmanthusShow > 0.95);
   assert.ok(phenoChannels(doyOf(7, 15)).osmanthusShow < NONE, '盛夏不该有桂');
 });
+
+/* 马厩后花圃（2026-12-02）：一季一套"换季摆花"，四个代表日各自只亮本季品种 */
+test('花圃四季：每季代表日只亮本季品种（春 二月兰+牡丹 · 夏 萱草+凤仙+蜀葵 · 秋 菊+鸡冠 · 冬 山茶+水仙）', () => {
+  const want = {
+    spring: ['gardenOrycho', 'gardenPeony'],
+    summer: ['gardenDaylily', 'gardenImpatiens', 'gardenHollyhock'],
+    autumn: ['gardenMum', 'gardenCelosia'],
+    winter: ['gardenCamellia', 'gardenNarcissus'],
+  };
+  const keys = Object.values(want).flat();
+  for (const [s, on] of Object.entries(want)){
+    const p = at(s);
+    for (const k of keys){
+      if (on.includes(k)) assert.ok(p[k] > 0.95, `${s} ${k}=${p[k]} 应盛开`);
+      else assert.ok(p[k] < NONE, `${s} ${k}=${p[k]} 不应出现`);
+    }
+  }
+});

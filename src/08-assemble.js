@@ -27,6 +27,7 @@ import { makeYuanxiangHall, makeWaterPavilion, makeCorridor } from './04-buildin
    建筑 + 马 + 马车 + 场院杂物整组在那个模块里；**马夫不在这里建** —— 人物工厂 makeScholar
    就在本文件下方，马厩模块持有它会造成循环 import。这里只import 马厩整体与"手里的草料捆"。 */
 import { makeStable, loadStableHorses, makeStableRoad, makeStableExitRoad, prebuildStableRoadLamps } from './15-stable.js';
+import { makeFlowerGarden } from './15f-flower-garden.js';
 import { mesh } from './03-factory.js';
 /* 写意艺术处理登记（马厩/马车/外国马种：展示保留、标注为艺术处理，见 src/art-license.js） */
 import { markArtLicense } from './art-license.js';
@@ -445,6 +446,13 @@ deferBootFirst('马厩', () => {
      ⚠️ 放在马厩建好之后调用：它按 `userData.horseSlots` 找槽位。
      2026-10-19：撤马一轮后老黄要求"把之前的所有马都放回来"，恢复。 */
   loadStableHorses(st);
+});
+
+/* ══ 马厩后花圃（2026-12-02 · 老黄："马厩背后加一块大面积花圃，花海随四季换"）══════════
+   形制、尺度、品种与花期见 15f-flower-garden.js 文件头。私有随机流，不吃全局 rnd()。
+   季节生长量由 11-loop 每帧 tickFlowerGarden() 按 ENV.cur 的 garden* 物候通道写。 */
+deferBootFirst('花圃', () => {
+  deferRoot.add(makeFlowerGarden());
 });
 
 // 青竹丛（沿墙根密植，四角加倍）—— P1-4 延迟装配（竹竿几何 + 叶实例，量最大）

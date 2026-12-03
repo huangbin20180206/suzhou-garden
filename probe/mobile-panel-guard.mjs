@@ -33,7 +33,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -116,15 +116,15 @@ const panelState = (page) => page.evaluate(() => {
        正解是先 `commit` 拿到文档、再等产品自己的信号，不要等浏览器事件。
        ⚠️ 启动等待放宽到 10 分钟：本机（无头软件渲染）实测启动 3~4 分钟起，这是**测量预算**、
        不是被测信号（该门量的是"进场面板收起/命中区尺寸"，与启动快慢无关）。 */
-    await page.goto(`${base}?guide=1`, { waitUntil: 'commit', timeout: 240000 });
-    await page.waitForFunction(() => !!window.__garden, null, { timeout: 600000, polling: 500 });
+    await page.goto(`${base}?guide=1`, { waitUntil: 'commit', timeout: scaleMs(240000) });
+    await page.waitForFunction(() => !!window.__garden, null, { timeout: scaleMs(600000), polling: 500 });
     /* ⚠️⚠️ 2026-10-11 二次修：`page.waitForFunction(fn, options)` 是**错的签名** ——
        Playwright 是 `waitForFunction(fn, arg?, options?)`，第二个实参会被当成**传给页面函数的 arg**，
        options 变成 undefined ⇒ 这里写的 600000 被静默忽略、退回默认 30s 超时。
        （本项目 2026-10-10 已有同款教训："等待超时的预算写了却没生效"。）
        正确写法必须带占位 `null`：waitForFunction(fn, null, { timeout, polling })。 */
     await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-      null, { timeout: 600000, polling: 500 });
+      null, { timeout: scaleMs(600000), polling: 500 });
     await sleep(900);
 
     /* ── 前提断言：这一档是不是"触控口径"（判据的分支条件必须先断言） ── */

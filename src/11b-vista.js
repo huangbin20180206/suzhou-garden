@@ -85,7 +85,7 @@ function ensureEl(){
   _el.hidden = true;
   const motionCss = MOTION.reduced ? 'transform:none;' : 'transition:opacity .3s,transform .3s;transform:translateY(8px);';
   _el.style.cssText =
-    'position:fixed;right:24px;bottom:24px;max-width:340px;padding:14px 18px;' +
+    'position:fixed;right:max(24px, calc(env(safe-area-inset-right, 0px) + 12px));bottom:max(24px, calc(env(safe-area-inset-bottom, 0px) + 12px));max-width:340px;padding:14px 18px;' +
     'background:rgba(252,248,238,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
     'color:#302c25;border:1px solid rgba(138,122,95,.28);border-left:3px solid #b84434;' +
     'border-radius:6px;z-index:12;font:13px/1.7 serif;box-shadow:0 10px 28px rgba(24,20,14,.26);' +

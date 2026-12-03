@@ -17,7 +17,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -36,14 +36,14 @@ const check = (name, ok, detail = '') => {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(240000);
+  page.setDefaultTimeout(scaleMs(240000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   console.log(`\n[gtao-halfres] http://127.0.0.1:${port}/index.html?tier=high`);
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0&tier=high', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 240000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(240000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 
   const st = await page.evaluate(() => {

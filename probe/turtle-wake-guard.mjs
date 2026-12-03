@@ -28,7 +28,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -49,12 +49,15 @@ const finish = () => {
 };
 
 /* 一个测量窗口：返回 龟落圈数 / 池内拒绝数 / 墙钟秒 */
+/* 帧率低于此值 ⇒ 每只龟每帧至多落一圈的上限（2×60×fps 次/分）逼近或低于判据区间，频率判据进「帧率封顶」口径。 */
+const FRAME_CAP_FPS = 10;
+
 async function measure(page, seconds) {
   return page.evaluate(async (sec) => {
     const G = window.__garden, R = window.__mr;
-    const u0 = R.tur.length, r0 = R.reject, t0 = performance.now();
+    const u0 = R.tur.length, r0 = R.reject, k0 = R.ticks, t0 = performance.now();
     await new Promise(r => setTimeout(r, sec * 1000));
-    return { tur: R.tur.length - u0, reject: R.reject - r0,
+    return { tur: R.tur.length - u0, reject: R.reject - r0, ticks: R.ticks - k0,
              wall: (performance.now() - t0) / 1000 };
   }, seconds);
 }
@@ -64,17 +67,17 @@ async function measure(page, seconds) {
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
-  page.setDefaultTimeout(300000);
+  page.setDefaultTimeout(scaleMs(300000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 
   await page.goto('http://127.0.0.1:' + port + '/index.html?intro=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 300000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(300000) });
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
   const got = await page.waitForFunction(() => window.__garden.swimTurtles.length >= 2,
-    null, { timeout: 300000 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(300000) }).then(() => true).catch(() => false);
   check('前提：2 只泳龟已挂载（否则频率判据无意义）', got, got ? '2 只' : '资产未挂载');
   if (!got){ await finish(); return; }
 
@@ -130,28 +133,45 @@ async function measure(page, seconds) {
   const A = await measure(page, 60), B = await measure(page, 60);
   const wall = A.wall + B.wall;
   const perMin = (A.tur + B.tur) / wall * 60;
-  console.log(`  · 平时 120s 合并：龟链落圈 ${perMin.toFixed(1)}/分（2 只龟）`);
-  check('② 平时 · 龟链尾迹频率落在 12~24 次/分（水面合计回到合理水位）',
-    perMin >= 12 && perMin <= 24, `实测 ${perMin.toFixed(1)} 次/分`);
+  /* 2026-12-02（CI #144 / 沙箱 SwiftShader 复现）：尾迹按**墙钟** t 排期，但"到点"只能在帧上兑现 ——
+     每只龟每帧至多落一次圈。软渲染一帧数秒，频率被帧率封顶（实测 2 只龟 5.4 次/分），
+     与产品节奏无关。沙箱 0.11fps 实测：默认间隔 12.7 次/分、旧间隔 12.4 次/分 —— 两者都被帧率压平，
+     上限 24 判不红、负例也证不出牙。所以帧率 < FRAME_CAP_FPS 时 ② ④ 两条**频率判据不计入结论**，
+     只打印「不可判」并给出实测值；③ 冬季静默、⑤ 关闭归零、⑥ 容量这些逻辑判据照常判。
+     真 GPU（本机 npm run verify）下 ② ④ 与原来逐字相同。 */
+  const fps = (A.ticks + B.ticks) / wall;
+  const capped = fps < FRAME_CAP_FPS;
+  console.log(`  · 平时 120s 合并：龟链落圈 ${perMin.toFixed(1)}/分（2 只龟）｜ 帧率 ${fps.toFixed(2)}fps${capped ? '（帧率封顶口径）' : ''}`);
+  if (capped) console.log(`  · ② 频率水位：帧率封顶（${fps.toFixed(2)}fps < ${FRAME_CAP_FPS}），不可判 —— 需真 GPU 复核`);
+  else check('② 平时 · 龟链尾迹频率落在 12~24 次/分（水面合计回到合理水位）',
+    perMin >= 12 && perMin <= 24, `实测 ${perMin.toFixed(1)} 次/分 ｜ ${fps.toFixed(2)}fps`);
   check('② 平时 · 观察窗足够长（≥100s，避免 n 太小让中位数/频率抖）',
     wall >= 100, `${wall.toFixed(0)}s`);
 
   /* ══ ③ 季节：冬季龟被藏起来 ⇒ 必须完全静默 ══ */
+  /* 2026-12-02：原来等 ENV.t>=1 且 .catch 吞掉超时 —— 软渲染上 2.8s 的仿真过渡要走几分钟墙钟，
+     沙箱复现：进窗时 ENV.t=0.50、turtleShow=0.50、龟仍 visible，30s 里落 7 圈 ⇒ 判的是"过渡中"不是"冬季"。
+     改用产品自己的「立刻落位」settleEnv()（四季明信片同一条路径），并把"已到终点"作为前提显式判。 */
   const win = await page.evaluate(async () => {
     const G = window.__garden;
+    const { settleEnv } = await import('/src/12-env.js');
     G.setEnv('season', 'winter'); G.setEnv('time', 'noon'); G.setEnv('weather', 'clear');
-    return true;
+    settleEnv();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // 让季节显隐落到龟身上
+    return { t: G.ENV.t, show: G.ENV.cur.turtleShow, vis: G.swimTurtles.map(x => x.visible) };
   });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 120000 }).catch(() => {});
-  await new Promise(r => setTimeout(r, 2500));     // 让季节显隐逐帧落到龟身上
+  check('③ 前提：冬季已落位（ENV.t=1、turtleShow≈0、泳龟已隐藏）',
+    win.t >= 1 && win.show <= 0.03 && win.vis.every(v => !v),
+    `ENV.t=${win.t} turtleShow=${win.show} visible=${win.vis.join(',')}`);
   const W = await measure(page, 30);
   check('③ 冬季 · 龟被藏起后**完全不再留尾迹**（不然水面上有看不见的龟在留圈）',
     W.tur === 0, `冬季 30s 内落圈 ${W.tur} 次（应为 0）`);
   await page.evaluate(async () => {
+    const { settleEnv } = await import('/src/12-env.js');
     window.__garden.setEnv('season', 'summer');
+    settleEnv();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   });
-  await page.waitForFunction(() => window.__garden.ENV.t >= 1, null, { timeout: 120000 }).catch(() => {});
-  await new Promise(r => setTimeout(r, 1500));
 
   /* ══ ④ 负例自检：改回**旧间隔**（floor=1.5, spread=1.2）必须报红 ══ */
   const negCfg = await page.evaluate(() => window.__garden.setTurtleWake({ floor: 1.5, spread: 1.2 }));
@@ -159,7 +179,8 @@ async function measure(page, seconds) {
     negCfg.floor === 1.5 && negCfg.spread === 1.2, `读回 floor=${negCfg.floor} spread=${negCfg.spread}`);
   const N = await measure(page, 60);
   const nPerMin = N.tur / N.wall * 60;
-  check('④ 有牙负例：旧间隔下龟链频率**超出水位上限**（判据必须能判红）',
+  if (capped) console.log(`  · ④ 负例：帧率封顶，不可判（旧间隔 ${nPerMin.toFixed(1)} vs 平时 ${perMin.toFixed(1)} 次/分）—— 需真 GPU 复核`);
+  else check('④ 有牙负例：旧间隔下龟链频率**超出水位上限**（判据必须能判红）',
     nPerMin > 24, `旧间隔实测 ${nPerMin.toFixed(1)} 次/分 > 上限 24（② 的水位上限）`);
   const restored = await page.evaluate(() => window.__garden.setTurtleWake({ floor: 4.8, spread: 4.1 }));
   check('④ 负例收尾：已复原为产品默认 floor=4.8 spread=4.1',

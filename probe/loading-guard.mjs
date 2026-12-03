@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright(){
@@ -74,13 +74,13 @@ const INIT = () => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(200000);
+  page.setDefaultTimeout(scaleMs(200000));
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.addInitScript(INIT);
 
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: scaleMs(180000) });
 
   /* ① 结构：加载层该有的都在（等它存在，别在解析中就断言） */
   const struct = await page.waitForFunction(() => {
@@ -91,7 +91,7 @@ const INIT = () => {
              title: q('.ld-title'), kicker: q('.ld-kicker'), bar: q('.ld-bar'),
              prog: q('.ld-prog'), text: q('.ld-text'),
              reduced: matchMedia('(prefers-reduced-motion: reduce)').matches };
-  }, null, { timeout: 30000, polling: 100 }).then(h => h.jsonValue()).catch(() => null);
+  }, null, { timeout: scaleMs(30000), polling: 100 }).then(h => h.jsonValue()).catch(() => null);
   /* ⚠️ 只报"该有却没有的"结构项：struct 里还带着 reduced / attached 这类**布尔状态**，
      把它们一起当"缺失项"打印会写出"✓ 结构完整 — reduced"这种自相矛盾的行。 */
   const NEED = ['bg', 'wash', 'title', 'kicker', 'bar', 'prog', 'text'];
@@ -131,7 +131,7 @@ const INIT = () => {
   /* ④ 收尾：等 loading 收起，再回读整个进度序列 */
   const done = await page.waitForFunction(
     () => document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 180000, polling: 200 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(180000), polling: 200 }).then(() => true).catch(() => false);
   check('首帧后加载层收起（加 .done）', done);
   const log = await page.evaluate(() => window.__ldLog);
   await sleep(1000);

@@ -22,7 +22,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -58,12 +58,12 @@ const REQUIRED_BY_COLOR = [
   const { chromium } = require('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'), null, { timeout: 150000 });
-  await page.waitForFunction(() => window.__garden.koiGroup.userData.fishes.length >= 11, null, { timeout: 150000 });
+  await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(150000) });
+  await page.waitForFunction(() => window.__garden.koiGroup.userData.fishes.length >= 11, null, { timeout: scaleMs(150000) });
   await new Promise(r => setTimeout(r, 3000));
 
   const out = await page.evaluate(() => {

@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'outputs', '_diag', 'horse-motion-guard');
@@ -39,11 +39,11 @@ const { chromium } = lp();
 const port = await listenEphemeral(srv);
 const browser = await launchChromium(chromium);
 const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
-page.setDefaultTimeout(900000);
+page.setDefaultTimeout(scaleMs(900000));
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil:'load', timeout:180000 });
-await page.waitForFunction(() => window.__garden && window.__garden.bootDone(), null, { timeout:900000, polling:500 });
+await page.goto(`http://127.0.0.1:${port}/index.html?tier=low&intro=0`, { waitUntil:'load', timeout:scaleMs(180000) });
+await page.waitForFunction(() => window.__garden && window.__garden.bootDone(), null, { timeout:scaleMs(900000), polling:500 });
 await page.waitForTimeout(600);
 
 const data = await page.evaluate(async () => {

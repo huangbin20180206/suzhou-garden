@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>苏州园林 · 拙政园远香堂对景</title>
 <meta name="theme-color" content="#3a5a4a">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -779,6 +779,27 @@
          basic-enter-guard 只验它的 hidden / opacity / show / 可点，**从不量尺寸** ⇒ 静默至今。
        改后目标：≥46px（仍是右下角一行小字的观感，只把盒子垫高给手指；不动显隐语义）。 */
     #loading #ld-quick{ min-height:46px; padding:12px 14px; touch-action:manipulation; }
+  }
+  /* ── 刘海 / 圆角 / 手势条安全区（2026-12-02 · UI 批）──
+     viewport-fit=cover 让画布铺满整屏（横屏不再两侧留黑边），浮层控件按 env(safe-area-inset-*) 内收。
+     写法一律 max(原值, 安全区 + 小间距)：桌面与无刘海设备上 env() = 0 ⇒ 取原值，**像素与布局门的量逐项不变**；
+     只有 iPhone 横屏（左/右约 47px）、竖屏底部手势条（约 34px）等才会把控件推进来。
+     放在所有既有规则之后、同选择器 ⇒ 后者胜出；窄屏那组原值单独再写一遍。 */
+  #hud{ left:max(22px, calc(env(safe-area-inset-left, 0px) + 8px)); top:max(20px, calc(env(safe-area-inset-top, 0px) + 6px)); }
+  #env{ left:max(22px, calc(env(safe-area-inset-left, 0px) + 8px)); bottom:max(18px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  #stats{ right:max(16px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom:max(14px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  #caption{ bottom:max(96px, calc(env(safe-area-inset-bottom, 0px) + 84px)); }
+  body #ux-scenes{ right:max(20px, calc(env(safe-area-inset-right, 0px) + 8px)); top:max(18px, calc(env(safe-area-inset-top, 0px) + 6px)); }
+  body #ux-zen-exit{ right:max(18px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom:max(18px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  #loading #ld-quick{ right:max(18px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom:max(16px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  @media (max-width:768px),(hover:none){
+    #hud{ left:max(12px, calc(env(safe-area-inset-left, 0px) + 6px)); top:max(10px, calc(env(safe-area-inset-top, 0px) + 4px)); }
+    #env{ left:max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); bottom:max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+    #stats{ right:max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); top:max(10px, calc(env(safe-area-inset-top, 0px) + 4px)); bottom:auto; }
+    #caption{ bottom:auto; top:max(64px, calc(env(safe-area-inset-top, 0px) + 54px)); }
+    #see-lantern{ right:max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); bottom:max(74px, calc(env(safe-area-inset-bottom, 0px) + 64px)); }
+    /* 速览条窄屏改钉左下（见 11c-ux 的窄屏规则）：这里要把桌面那组 top/right 复位，否则会盖掉它。 */
+    body #ux-scenes{ top:auto; right:auto; left:max(90px, calc(env(safe-area-inset-left, 0px) + 84px)); bottom:max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
   }
 </style>
 </head>

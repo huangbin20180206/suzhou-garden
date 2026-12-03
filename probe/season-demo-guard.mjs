@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
@@ -26,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const { chromium } = createRequire(import.meta.url)('playwright');
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-  page.setDefaultTimeout(30000);
+  page.setDefaultTimeout(scaleMs(30000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
@@ -42,7 +42,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
      并把实测秒数打进 detail —— 数字只作读数、不作判据（并发负载下墙钟读数无效）。 */
   const tBoot = Date.now();
   await page.waitForFunction(() => window.__garden && document.getElementById('loading')
-    && document.getElementById('loading').classList.contains('done'), null, { timeout: 120000 });
+    && document.getElementById('loading').classList.contains('done'), null, { timeout: scaleMs(120000) });
   const bootSec = (Date.now() - tBoot) / 1000;
   await page.evaluate(async () => { await window.__garden.bootDonePromise; });
 

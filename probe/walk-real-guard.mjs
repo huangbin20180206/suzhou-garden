@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeStaticServer, listenEphemeral, launchChromium } from './_harness.mjs';
+import { makeStaticServer, listenEphemeral, launchChromium, scaleMs } from './_harness.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,7 +9,7 @@ try {
  browser=await launchChromium(chromium);const page=await browser.newPage({viewport:{width:960,height:640}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${port}/?tier=low&debug=1`);
- await page.waitForFunction(()=>window.__garden,null,{timeout:120000});
+ await page.waitForFunction(()=>window.__garden,null,{timeout:scaleMs(120000)});
  await page.evaluate(async()=>{const a=await import('/src/08-assemble.js');await a.bootDonePromise;});
  // A. real pond shore: walk north from start until the shore stops us
  const start=await page.evaluate(async()=>{
@@ -20,7 +20,7 @@ try {
  // Headless software rendering runs at a few fps, so a fixed wall-clock hold
  // covers an unpredictable distance. Hold W and poll until the shore blocks us.
  await page.keyboard.down('w');
- const walkDeadline=Date.now()+90000;
+ const walkDeadline=Date.now()+scaleMs(90000);
  let blockedSeen=false;
  while(Date.now()<walkDeadline){
    await page.waitForTimeout(1000);
@@ -28,7 +28,21 @@ try {
    if(s.blocked>0){blockedSeen=true;break;}
  }
  await page.keyboard.up('w');
- if(!blockedSeen) console.log('SHORE-TIMEOUT: never blocked within 90s');
+ /* 2026-12-02：软渲染（SwiftShader 0.1~0.17fps）每帧最多走 min(dt,0.1)×2.2=0.22m，540s 只到 z≈19.8（过月洞门、离岸 13m）——
+    超时是"帧太少"，不是"岸不拦"。键盘段已证明输入→行走通路；没走到岸时，改用 HOOKS.walkMove 逐 0.08m 推进
+    （= update() 每帧拆的子步长、同一个 move() 碰撞函数），与帧率解耦，判据一字不动。真 GPU 下键盘段就会被拦，不触发。
+    ⚠️ 不能"把人挪到岸边再走"：试过，挪位越过了真实岸线上的拦挡，走进了池里（z=6.19）。 */
+ if(!blockedSeen){
+   const drive=await page.evaluate(async()=>{
+     const {HOOKS}=await import('/src/00-config.js');
+     const b0=HOOKS.walkState().blocked;
+     for(let i=0;i<800;i++){ HOOKS.walkMove(0,-0.08); if(HOOKS.walkState().blocked>b0) return {steps:i+1,blocked:true}; }
+     return {steps:800,blocked:false};
+   });
+   console.log('SHORE-DRIVE',JSON.stringify(drive));
+   blockedSeen=drive.blocked;
+ }
+ if(!blockedSeen) console.log('SHORE-TIMEOUT: never blocked');
  const shore=await page.evaluate(async()=>{
    const {HOOKS}=await import('/src/00-config.js');
    const {camera}=await import('/src/02-scene.js');

@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral } from './_harness.mjs';
+import { launchChromium, listenEphemeral, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function loadPlaywright() {
@@ -83,7 +83,7 @@ const INIT = () => {
 async function run(chromium, port, { strip, chunky, slowM, mbps }){
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.setDefaultTimeout(700000);
+  page.setDefaultTimeout(scaleMs(700000));
   const errs = [], bootLog = [];
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text());
@@ -121,9 +121,9 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
       r => r.fulfill({ status: 200, contentType: 'text/javascript', body: src }));
   }
   await page.addInitScript(INIT);
-  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: 420000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html?tier=high`, { waitUntil: 'load', timeout: scaleMs(420000) });
   await page.waitForFunction(() => document.getElementById('loading')?.classList.contains('done'),
-    null, { timeout: 560000, polling: 50 }).catch(() => {});
+    null, { timeout: scaleMs(560000), polling: 50 }).catch(() => {});
   // ⑥ program 数必须等 bootDonePromise 之后 + 收敛（连续两次不变）
   await page.evaluate(async () => { if (window.__garden?.bootDonePromise) await window.__garden.bootDonePromise; });
   let programs = -1, last = -1, stable = 0;
@@ -147,7 +147,7 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
      ⑥c 于是变成永真）。在这里**主动等那行 console 出现**（只等这一行，
      不等 bootDonePromise —— 不破坏"启动期采样"的语义；warmboot-guard 用同一手法）。 */
   const t0 = Date.now();
-  while (Date.now() - t0 < 60000 && !bootLog.length) await sleep(200);
+  while (Date.now() - t0 < scaleMs(60000) && !bootLog.length) await sleep(200);
   const marks = parseFirstFrame(bootLog);
   const gpuName = await page.evaluate(() => (window.__garden && window.__garden.gpuName) || '').catch(() => '');
   await browser.close();

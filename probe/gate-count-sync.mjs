@@ -44,19 +44,24 @@ function collect(){
   const quick = parseList(vaSrc, 'QUICK', '\\)');
   const probeCount = fs.readdirSync(path.join(ROOT, 'probe')).filter(f => f.endsWith('.mjs')).length;
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  return { suites, quick, probeCount, readme };
+  const moduleCount = fs.readdirSync(path.join(ROOT, 'src')).filter(f => f.endsWith('.js')).length;
+  return { suites, quick, probeCount, moduleCount, readme };
 }
 
 /* ── 判据纯函数：入参是四份材料，出参是 checks[]（便于自检喂变异副本） ── */
-function audit({ suites, quick, probeCount, readme , truth }){
-  const T = truth || { suites: suites.length, quick: quick.length, probeCount };
+function audit({ suites, quick, probeCount, moduleCount, readme , truth }){
+  const T = { moduleCount, ...(truth || { suites: suites.length, quick: quick.length, probeCount }) };
   const checks = [];
   const ck = (name, ok, detail) => checks.push({ name, ok, detail });
 
   /* C1：README 里所有「N 道门」。
      ⚠️ 排除 N=0：README 里「拒绝以『0 道门全绿』收场」是在讲**错误用法**，不是总数
         （那是唯一合法出现的 0，写成别的意思就该被人看见了）。 */
-  const totalHits = [...readme.matchAll(/(\*\*)?(\d+)\s*道门(\*\*)?/g)].filter(m => Number(m[2]) !== 0);
+  /* 2026-12-02：补认「门禁 **N 道**」写法 —— README「当前能力」段就是这么写的，停在 95 道两个月没人发现。 */
+  const totalHits = [
+    ...readme.matchAll(/(\*\*)?(\d+)\s*道门(\*\*)?/g),
+    ...readme.matchAll(/门禁\s*(\*\*)?(\d+)\s*道(\*\*)?/g),
+  ].filter(m => Number(m[2]) !== 0);
   const badTotal = totalHits.filter(m => Number(m[2]) !== T.suites);
   ck(`C1 全量门数：README 的「N 道门」全部等于 SUITES.length（${T.suites}）`,
      badTotal.length === 0,
@@ -84,6 +89,15 @@ function audit({ suites, quick, probeCount, readme , truth }){
      badProbe.length
        ? `${badProbe.length} 处不符：${badProbe.map(m => `「${m[0]}」`).join('、')}`
        : `${probeHits.length} 处提及全部一致（${T.probeCount} 个）`);
+
+  /* C5：源码模块数（2026-12-02 新增）。README 目录树写「场景代码 N 个模块」，曾停在 26 而实际已 69。 */
+  const modHits = [...readme.matchAll(/场景代码\s*(\d+)\s*个模块/g)];
+  const badMod = modHits.filter(m => Number(m[1]) !== T.moduleCount);
+  ck(`C5 模块数：README 的「场景代码 N 个模块」等于 src/*.js 实际（${T.moduleCount}）`,
+     badMod.length === 0,
+     badMod.length
+       ? `${badMod.length} 处不符：${badMod.map(m => `「${m[0]}」`).join('、')}`
+       : `${modHits.length} 处提及全部一致（${T.moduleCount} 个）`);
 
   /* C1b：解析层自证 —— SUITES 里每一条都得是磁盘上真实存在的文件。
      没有这一条的话，门名改成笔误会让 verify-all 静默少跑一道（它不检查存在性，只 spawn）。 */

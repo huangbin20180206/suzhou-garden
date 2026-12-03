@@ -271,6 +271,18 @@ const QIN_HAND = {
 };
 
 const LADY_SPOT = PROP_SPOTS.ladyWell;
+/* 花圃路网上的赏花路线（世界坐标；花圃形制见 15f-flower-garden：中轴 x=40、横路 z=−12.9、中心花台 r=1.7）。
+   西端 → 横路 → 绕花台南半圈（半径 1.5，避开中心湖石与两只石鼓凳）→ 南甬路往门口一段 → 回花台 → 东端；往复。 */
+const GARDEN_WALK = [
+  [34.2, -12.9], [36.8, -12.9], [38.5, -12.9], [38.94, -11.84], [40.0, -11.4],
+  [40.0, -9.2], [40.0, -11.4], [41.06, -11.84], [41.5, -12.9], [43.4, -12.9], [45.8, -12.9],
+];
+/* 赏花时辰（钟点，季节键 → 若干段）：春秋晴日白昼皆宜；夏季避开日中暑热，只在清晨与傍晚；冬季休圃不来。 */
+const GARDEN_HOURS = {
+  spring: [[8.5, 17.0]],
+  summer: [[6.5, 9.5], [17.0, 19.0]],
+  autumn: [[9.0, 16.5]],
+};
 const LADY_YAW = Math.atan2(PROP_SPOTS.well.x - LADY_SPOT.x, PROP_SPOTS.well.z - LADY_SPOT.z);
 /* ── 井边孩童：主人离席迎客后，两书童跑去井边与仕女玩 ────────────────────────
    井心 −20.4,−6.1；井台外径 0.76；仕女在 −19.2,−5.2 面井。两子分别到井的南北侧
@@ -695,6 +707,36 @@ const DEFS_RAW = [
        x=−19.2 一列往北到 z=−7.4 全是 ground、高差 ≤0.03m，是最干净的一条）。 */
     route: { pts: [[LADY_SPOT.x, LADY_SPOT.z], [-18.85, -7.35]], speed: 0.58, pause: [5.0, 9.0] },
     idle: { breath: 0.013, head: 0.045, sway: 0.010, phase: 1.7 },
+  },
+  /* ── 花圃赏花：夫人携丫鬟（2026-12-02 · 老黄）────────────────────────────────
+     只在"晴好季节 + 合适时辰"出现在马厩后花圃（15f）：春 / 秋 晴天白昼、夏 晴天早晚避开日中暑热；
+     冬季花圃休圃，不来。规则见 actorVisibleNow 的 def.gardenHours 分支。
+     夫人沿花圃路网缓行，每到一处停 5~10s 赏花；丫鬟不走自己的路线，**跟在夫人右后方**
+     （def.follow，见 tickFollow），夫人停她也停、转身面向夫人所看之处。
+     两人共用 fig-lady.glb：夫人着淡胭脂（tint），身高 1.62；丫鬟着淡青、身高 1.50 —— 体量与衣色一眼分出主仆。
+     ⚠️ 只用 tint 不用 dye：这件生成件的袍面色相与肤色带太近，dye 会把脸一起染（见 scholar / laborer 的前科）。 */
+  {
+    id: 'madam',
+    url: 'assets/fig-lady.glb',
+    height: 1.62,
+    hidePose: null,
+    tint: 0xF4DCDC,
+    spot: { x: GARDEN_WALK[0][0], z: GARDEN_WALK[0][1], yaw: Math.PI / 2 },
+    route: { pts: GARDEN_WALK, speed: 0.46 * WALK_K, pause: [5.0, 10.0] },
+    gardenHours: GARDEN_HOURS,
+    idle: { breath: 0.013, head: 0.05, sway: 0.010, phase: 2.6 },
+  },
+  {
+    id: 'maid',
+    url: 'assets/fig-lady.glb',
+    height: 1.50,
+    hidePose: null,
+    tint: 0xD6E6DE,
+    spot: { x: GARDEN_WALK[0][0] - 1.0, z: GARDEN_WALK[0][1] + 0.55, yaw: Math.PI / 2 },
+    route: null,
+    follow: { id: 'madam', back: 1.05, side: 0.55 },
+    gardenHours: GARDEN_HOURS,
+    idle: { breath: 0.014, head: 0.035, sway: 0.008, phase: 4.4 },
   },
   {
     id: 'laborer',
@@ -1494,6 +1536,7 @@ function settleActor(def, ok, err){
   if (def.id === 'scholar') HOOKS.settleAsset?.('assets/fig-scholar.glb', ok, err);
   else if (def.id === 'qin') HOOKS.settleAsset?.('assets/fig-scholar.glb', ok, err);
   else if (def.id === 'lady') HOOKS.settleAsset?.('assets/fig-lady.glb', ok, err);
+  else if (def.id === 'madam' || def.id === 'maid') HOOKS.settleAsset?.('assets/fig-lady.glb', ok, err);
   else if (def.id === 'laborer') HOOKS.settleAsset?.('assets/fig-laborer.glb', ok, err);
   else if (def.id === 'groom') HOOKS.settleAsset?.('assets/fig-laborer.glb', ok, err);
   else if (def.id === 'child1' || def.id === 'child2') HOOKS.settleAsset?.('assets/fig-child.glb', ok, err);
@@ -2008,6 +2051,45 @@ function yieldNow(o, blocked, dt){
    ⚠️ 两点时仍走老的 `1 - target` 分支，保证"仕女/书童"这类既有路线一位不差。
    ⚠️ 转身是"站住转"（|Δyaw| > TURN_GATE 时不平移），不是边走边拧 ——
       真实的人转身时脚是原地倒步，边走边转在长袍上会看出膝盖朝侧面。 */
+/* 跟随（丫鬟随夫人，2026-12-02）：目标点 = 主人身后 back、右侧 side（按主人朝向）。
+   离目标 >0.18m 就走过去（速度随距离加，最多主人步速的 1.3 倍）；到位后站住、慢慢转向主人的朝向
+   ——主人停下赏花时，丫鬟也停在她右后方，一起看同一处。主人隐藏时丫鬟同隐（可见性同一套门控）。
+   走法与 tickRoute 同口径：大角度先原地转身，再边走边修正，步态相位按走过的距离推进。 */
+function tickFollow(a, dt){
+  const L = actorRef(a.def.follow.id);
+  a.moved = 0;
+  if (!L){ a.moveW = approach(a.moveW, 0, dt / 0.45); return; }
+  const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw);          // 主人朝向（yaw = atan2(dx,dz)）
+  const rx = -fz, rz = fx;                                    // 主人右手方向
+  const { back, side } = a.def.follow;
+  const tx = L.pos.x - fx * back + rx * side, tz = L.pos.z - fz * back + rz * side;
+  const dx = tx - a.pos.x, dz = tz - a.pos.z, dist = Math.hypot(dx, dz);
+  /* 隐藏中（时段外）直接贴到目标点：再出现时不会从远处"滑"过来 */
+  if (!a.holder.visible){ a.pos.x = tx; a.pos.z = tz; a.yaw = L.yaw; a.moveW = 0; return; }
+  if (dist < 0.18){
+    a.moveW = approach(a.moveW, 0, dt / 0.45);
+    turnToward(a, L.yaw, dt);
+    return;
+  }
+  let dy = Math.atan2(dx, dz) - a.yaw;
+  while (dy > Math.PI) dy -= Math.PI * 2;
+  while (dy < -Math.PI) dy += Math.PI * 2;
+  const dTurn = GAIT.turn * dt;
+  if (Math.abs(dy) > TURN_GATE){
+    a.yaw += dy > 0 ? dTurn : -dTurn;
+    a.step += dt * 0.17;
+    a.moveW = approach(a.moveW, 0.32, dt / 0.3);
+    return;
+  }
+  a.yaw += Math.max(-dTurn, Math.min(dTurn, dy));
+  const base = (L.def.route ? L.def.route.speed : 0.9);
+  const v = Math.min(base * 1.3, Math.max(base * 0.6, dist * 1.2)) * (1 - 0.5 * (Math.abs(dy) / TURN_GATE));
+  const k = Math.min(1, (v * dt) / dist);
+  a.pos.x += dx * k; a.pos.z += dz * k;
+  a.moved = v * dt;
+  a.step += a.moved;
+  a.moveW = approach(a.moveW, 1, dt / 0.40);
+}
 function tickRoute(a, dt){
   /* 并排段由导演层按弧长直接摆位（见 tickVisit 的 pair 相）——
      这里必须**整个让开**：tickRoute 是会写 moveW 的，两边都写就会一直打架。
@@ -2018,6 +2100,7 @@ function tickRoute(a, dt){
     a.moveW = approach(a.moveW, 0, dt / 0.45);
     return;
   }
+  if (a.def.follow){ tickFollow(a, dt); return; }
   const r = a.def.route;
   a.moved = 0;
   if (!r || a.walkOff || a.arrived){
@@ -4140,6 +4223,12 @@ function actorVisibleNow(a){
      （仿真 outputs/_diag/visit-night-20261124.mjs listen 150：入夜帧 qin 隐藏、scholar 仍在 QIN_STAND）。
      戏在演且主人已在琴边 ⇒ 抚琴人随戏可见；散场（done）后与主人一同按时段收工。 */
   if (def.id === 'qin' && playing && VISIT.hostAtQin) return true;
+  /* 花圃赏花（夫人 / 丫鬟）：季节 × 晴天 × 时辰，三条全满足才出来；灯会 / 烟花不豁免（夜里不去花圃）。 */
+  if (def.gardenHours){
+    const wins = def.gardenHours[env.season];
+    if (!wins || env.weather !== 'clear') return false;
+    return wins.some(([h0, h1]) => env.hour >= h0 && env.hour < h1);
+  }
   /* ② 灯会 / 烟花：夜里的豁免 */
   const festivalOn = !!env.festival || (HOOKS.fireworksOn && HOOKS.fireworksOn());
   /* ③ 各人时段（def.hours 优先；lady 沿用 LADY_SCHEDULE；其余白昼 6~18） */

@@ -18,7 +18,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'outputs', '_diag', 'lion-guard');
@@ -47,15 +47,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));
   const errs = [], responses = [];
   page.on('pageerror', e => errs.push(String(e && e.message || e)));
   page.on('response', r => { if (/stone-lion-(male|female)\.glb/.test(r.url())) responses.push([r.url().split('/').pop(), r.status()]); });
 
   console.log(`\n[lion-guard] http://127.0.0.1:${port}/index.html`);
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000, polling: 300 });
+    null, { timeout: scaleMs(120000), polling: 300 });
 
   /* 石狮在延迟批里加载，轮询到两件都在场 */
   const found = await page.waitForFunction(() => {
@@ -65,7 +65,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (o.name === 'stoneLionFemale') f++;
     });
     return (m && f) ? { m, f } : false;
-  }, null, { timeout: 90000, polling: 300 }).then(h => h.jsonValue()).catch(() => null);
+  }, null, { timeout: scaleMs(90000), polling: 300 }).then(h => h.jsonValue()).catch(() => null);
   check('公母两件石狮都已挂上', !!found, found ? `male×${found.m} female×${found.f}` : '90s 内没等到 holder');
   if (!found){
     await browser.close(); server.close();

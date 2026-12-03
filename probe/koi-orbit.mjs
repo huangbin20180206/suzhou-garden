@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'outputs');
@@ -36,20 +36,20 @@ const check = (name, ok, detail = '') => {
   const { chromium } = loadPlaywright();
   const browser = await launchChromium(chromium);
   const page = await browser.newPage({ viewport: { width: 480, height: 640 } });
-  page.setDefaultTimeout(150000);
+  page.setDefaultTimeout(scaleMs(150000));
   const errs = [];
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(120000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
-    null, { timeout: 120000 });
+    null, { timeout: scaleMs(120000) });
 
   /* koi.glb 是异步挂载的（loading 收起之后才到），必须轮询到齐 —— 固定 sleep 会卡在临界点。 */
   const gotFish = await page.waitForFunction(
     () => window.__garden.koiGroup.userData.fishes.length >= 11 &&
           window.__garden.swimTurtles.length >= 2,
-    null, { timeout: 120000 }).then(() => true).catch(() => false);
+    null, { timeout: scaleMs(120000) }).then(() => true).catch(() => false);
   check('锦鲤/泳龟异步挂载到齐', gotFish,
     gotFish ? '' : 'koi.glb 或 Turtle.glb 未挂载（探针结果无意义）');
   if (!gotFish){ await finish(); return; }

@@ -32,7 +32,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* 老黄 2026-10-07 定的触控下限，与 smoke 的「命中区 ≥44px」同口径。 */
@@ -207,10 +207,10 @@ const measureStats = (page, text) => page.evaluate((txt) => {
     /* ⚠️ 不等 load（这个页面 load 要数分钟）：CSS 在 <head> 内联，DOM 一解析完就能量。
        三处 waitForSelector 都必须是 state:'attached' —— #guide / #ld-quick 默认隐藏，
        默认的 state:'visible' 会直接超时。 */
-    await page.goto(base, { waitUntil: 'commit', timeout: 120000 });
-    await page.waitForSelector('#env .hint-toggle input[type="checkbox"]', { state: 'attached', timeout: 60000 });
-    await page.waitForSelector('#loading #ld-quick', { state: 'attached', timeout: 60000 });
-    await page.waitForSelector('#guide .g-acts button', { state: 'attached', timeout: 60000 });
+    await page.goto(base, { waitUntil: 'commit', timeout: scaleMs(120000) });
+    await page.waitForSelector('#env .hint-toggle input[type="checkbox"]', { state: 'attached', timeout: scaleMs(60000) });
+    await page.waitForSelector('#loading #ld-quick', { state: 'attached', timeout: scaleMs(60000) });
+    await page.waitForSelector('#guide .g-acts button', { state: 'attached', timeout: scaleMs(60000) });
     await sleep(500);
 
     const m = await measure(page);

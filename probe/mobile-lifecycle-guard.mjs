@@ -23,7 +23,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { launchChromium, listenEphemeral, makeStaticServer } from './_harness.mjs';
+import { launchChromium, listenEphemeral, makeStaticServer, scaleMs } from './_harness.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const server = makeStaticServer(ROOT);
@@ -126,8 +126,8 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
-    await page.goto(base, { waitUntil: 'commit', timeout: 240000 });
-    await page.waitForFunction(() => !!window.__garden, null, { timeout: 600000, polling: 500 });
+    await page.goto(base, { waitUntil: 'commit', timeout: scaleMs(240000) });
+    await page.waitForFunction(() => !!window.__garden, null, { timeout: scaleMs(600000), polling: 500 });
     await page.evaluate(async () => { const a = await import('/src/08-assemble.js'); await a.bootDonePromise; });
     /* 记下所有触摸指针 id（CDP 触摸的 pointerId 由浏览器分配，⑥ 要按 id 释放捕获） */
     await page.evaluate(() => {
@@ -246,7 +246,7 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     const held = t.pts.get(1);
     await t.move(1, held.x, held.y - 20);
     const lost = await page.waitForFunction(ids => ids.length > 0 && ids.every(id => window.__lcLostIds.has(id)), released,
-      { timeout: 60000 }).then(() => true, () => false);
+      { timeout: scaleMs(60000) }).then(() => true, () => false);
     check(`${name} ⑥：前提——已收到真实捕获丢失事件`, lost);
     s = await stillFor(page);
     check(`${name} ⑥：捕获丢失后不残留位移`, s.ok, fmt(s));

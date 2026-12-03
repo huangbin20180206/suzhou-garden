@@ -3,6 +3,50 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 默认画面或行为有变的条目都附逃生口（URL 开关）。详细的"为什么"写在代码注释和对应的 `docs/HANDOFF-*.md` 里。
 
+## [Unreleased]
+
+### 2026-12-02 夜 · 锦鲤游姿与马厩后花圃（第 4 批）
+- 锦鲤游姿：删掉与运动无关的点头正弦（`rotation.z = sin(t*4)*0.1`，模型前向 +x ⇒ 那是俯仰）；俯仰改由真实速度推出（上浮抬头、下潜低头，限 ±19°），转弯向内微倾（±7°），内层模型绕头后 0.18m 支点摆尾，频率 / 幅度随"发力—滑行"变化（1.1~2.6Hz）。欧拉序改 YZX。
+- 锦鲤深度：每条鱼一个巡游深度基值（水面下 0.20~0.30m）+ 两段慢正弦潜浮（全程 0.13~0.37m，不露背、不触底；旧版恒 0.12m 贴水皮）；越深越偏池水色（≤22%，逐鱼克隆材质）。冒头改为深度插值（上浮 40% · 停留 15% · 下潜 45%，全程 4.6s），不再水平升降。
+- 锦鲤路径：奇数号轨道顺时针、相邻同心轨道对向而行；巡游速度两段慢正弦调制（均值 1，平均周期不变）；轨道半径慢摆两段叠加，仍在 koi-orbit 扫描的 j∈[0.66,1.06] 内。
+- 涟漪频率：实测原来锦鲤 25 组/分 + 泳龟 17.5 组/分（池面约 1.4s 一组）。KOI_BREACH floor 14→40、spread 78→160（11 条 ≈ 5.5 次冒头/分），每次冒头只在破水时起一组 2 圈（原出水 3 圈 + 入水 3 圈）。koi-ripple-guard 按新设计同步水位（事件 / 落圈 3~8 次/分 1:1、间隔中位 ≥4s、短间隔 <60s、单组事件 ≥90%、负例等 210s 量 120s）。纯函数在 `src/12a-presets.js`（KOI_SWIM 等），env-nature-unit +5 条。
+- 新增马厩后花圃 `src/15f-flower-garden.js`（模块 69→70，sw 缓存 v53）：与马厩场院同面阔 14.8m、进深 10m（x 32.6~47.4，z −7.9~−17.9）；竹篱三面 + 南面竹拱门、青砖人字纹十字甬路、中心卵石海棠纹花台（小湖石 + 两只石鼓凳）、青砖砌边四畦 + 篱下花带。四季换花：春 二月兰铺底 + 牡丹；夏 萱草 / 凤仙对角分畦 + 篱下蜀葵；秋 四色菊 + 鸡冠花镶边；冬 休圃覆土 + 山茶 6 株 + 花台一圈水仙。花期在 `src/12g-phenology.js` 新增 9 条 garden* 曲线（env-phenology-unit +1 条）。私有随机流，不吃全局 rnd。
+- 新增人物：夫人（madam）携丫鬟（maid）在花圃赏花，共用 fig-lady.glb（夫人 1.62m 淡胭脂、丫鬟 1.50m 淡青）。只在晴天出现：春 8:30~17:00、秋 9:00~16:30、夏 6:30~9:30 与 17:00~19:00（避开暑热），冬季休圃不来。夫人沿花圃路网缓行、每处停 5~10s；丫鬟随行于右后方（`tickFollow`）。到访重播基线重录 5 份：去掉新增两人字段后与旧基线逐帧一致（`outputs/_diag/replay-diff-2026-12-02.mjs`）。
+
+### 2026-12-02 晚 · 执行效率与界面（第 3 批）
+- 效率：马车到访期间缰绳 / 拴绳每帧零分配（`src/15d-carriage.js` 的 `updateTravelBridles`）。原来每帧约 250 个临时对象（每马每侧一条新 CatmullRomCurve3 + 27 次新向量 + 27 次 clone）；现在曲线常驻、只改两端控制点，采样写模块暂存向量；当帧不可见的那组线不写顶点。数学逐项相同（同曲线类型、同采样、同下垂，node 对拍最大差 0）。
+- 效率：import-audit 97s → 8s（质量体检 E-05）。`probe/_codeonly.mjs` 的 `codeOnly` 按源码全文记忆化，新旧输出逐字节一致。
+- 界面：支持刘海 / 圆角 / 手势条。`viewport-fit=cover` 让画布铺满整屏；方印面板、标题、统计、字幕、速览条、禅模式退出钮、行走提示、景名卡都按 `env(safe-area-inset-*)` 内收，写法一律 `max(原值, 安全区+间距)`，桌面与无刘海设备位置逐项不变。
+- 交互：快捷键速查表（按 ?）补齐 5 组早已生效但没列出的键：5~9 导览机位、`,` `.` `'` `/` 看梅与马厩机位、`;` 流星雨、Shift+1~4 画质、? 本身；表加限高与内部滚动，横屏手机不再顶出屏。
+- 界面：新手引导气泡（`src/11-loop.js`）与加载页「先用基础版进入」也按安全区内收，无安全区时仍是 16px / 18px。
+- 新门禁 `probe/safe-area-guard.mjs`（logic，约 5 秒，不启动 3D）：①无安全区时 3 种视口下控件位置与改前逐项相同；②用 CDP 模拟 iPhone 横 / 竖屏安全区，控件整盒不进刘海与手势条；③负例：挖掉安全区规则后必须红。门禁 129 → 130（logic 48 → 49）。
+
+主题：收敛 CI 红门 + 修好发布流水线（不改产品代码与任何判据数值）。
+
+### 修复
+- **发布流水线不可用**：`release.yml`（bc61d21 重写版）引用了不存在的 `npm run test:visual`、`probe/selftest-browser.mjs`、`probe/production-pwa-guard.mjs`，且丢了 build job 的 `outputs` 与「检出指定 tag」——推 tag 必红、手动补发会检出 master。恢复 b3dd4ca 的 build → deploy → release 三段式，保留「动态值只经 env 进 shell」「tag 先按 vX.Y.Z 校验」两项加固，并补跑 eslint / unit / 纯 node 门。
+- **logic 浏览器门的等待上限没接 `HARK_TIMEOUT_SCALE`**：50 道 logic 浏览器门里 44 道把 `timeout` / `setDefaultTimeout` / 轮询截止写成裸数字，CI #144 的 40 条红里约 30 条就是这些裸上限（SwiftShader 开园 160~380s）先到。统一改为 `scaleMs(N)`（141 处 + 巡游/预载/PWA 三处轮询截止）；只放大"最多等多久"，<25s 的响应时限判据不动。
+- `turtle-wake-guard` ③ 冬季静默是**探针时序问题**，不是产品回归：原探针等 `ENV.t>=1` 时把超时吞掉，软渲染上季节过渡要走几分钟墙钟，沙箱复现进窗时 `ENV.t=0.50`、龟仍可见 ⇒ 30s 落 7 圈。改用产品的 `settleEnv()` 立刻落位并显式判前提，复现转绿（0 圈）。② ④ 频率判据在帧率 <10fps 时被帧率封顶（0.11fps 下默认/旧间隔 12.7/12.4 次/分），改为打印「不可判」不计入结论，真 GPU 下逐字不变。
+- `gl-warning-guard` 白名单补 ANGLE OpenGL 后端的驱动 **Performance** 类提示（`GL Driver Message (OpenGL, Performance, …)`）；GL 错误与其它类别 warning 仍零容忍。
+
+### 文档
+- 真机验收清单新增 2.6 触控可达性（单手可达、行走双区、刘海 / 手势条、边缘返回）、2.7 帧时间 p95 基线采集流程（`?selftest=1` → `perf-budget --update/--check`，三类设备各至少 2 台）、2.8 长时观察（`?health=log` 记第 1/5/15 分钟 p95）。
+- 新增 `docs/HANDOFF-2026-12-02.md`：本轮 CI 收敛交接、未定性红门清单与下一步。
+
+### 变更
+- `walk-real-guard` 岸线段：键盘行走没被拦时，改用 `HOOKS.walkMove` 按 0.08m 子步（= update 每帧拆的步长、同一个 move 碰撞函数）推进，与帧率解耦；判据不动。SwiftShader 本机实测 78 步后在 z=18.52 被拦、未入池、过月洞门，ALL PASS（与历史真 GPU 记录 z≈18.48 一致）。
+- `koi-feed`、`koi-ripple-guard` 由 logic 改标 pixel：判据是墙钟实时窗口（1s 内饵落水、3s 转向、破水次/分），CI 软渲染 0.1~0.2fps 下窗里没有一帧（#144/#146：饵落水 @-1ms、破水 0 次）。判据不动，在真 GPU 层跑。logic 浏览器门 48 道 / pixel 38 道。
+- `perfFlags` 改用 URLSearchParams（质量体检 L-04）：值按 URL 规则解码，`?warm=%70ar` 生效；片段不参与；重复参数仍取第一个。
+- GitHub Actions 升到 Node 24 版本：checkout / setup-node / upload-artifact / download-artifact 均 @v5（消除 Node 20 弃用告警）。
+- 质量体检文档补记：Q-01（天象灯光仲裁）、Q-02（S 弯茎法线，待人眼）已在 f2f4d2d 落地，L-04 本次修复。
+- `warmboot-guard` 由 logic 改标 pixel：主判据是按 GPU 档位定的首帧绝对毫秒预算，SwiftShader 上实测 24.8s，与回归无关；本机真 GPU 全量 verify 照跑，判据不动。
+- README：门数 95 → 129、模块数 26 → 69（目录树）/ 68 → 69（验证表），新增「门禁分层」一节写明 node / logic / pixel 三层的运行位置与结论效力。
+
+### 门禁
+- `gate-tags-unit` ⑥：logic 浏览器门里 ≥25s 的裸等待上限直接判红。
+- `release-unit`：ci.yml / release.yml 引用的 `npm run` 脚本与 `node probe|tools/…` 文件必须真实存在。
+- `gate-count-sync`：补认「门禁 **N 道**」写法；新增 C5「场景代码 N 个模块」= `src/*.js` 实数。
+
 ## [1.2.0] - 2026-11-29
 
 基线：origin/master `43dd4f4`（1.0.0）。本版在 1.1.0（polish3 + polish4）之上合入 polish5，详见 `docs/HANDOFF-2026-11-29-polish5.md`。

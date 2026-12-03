@@ -103,8 +103,12 @@ export function estimateRefreshHz(intervals){
    前两项只改"着色器何时编译"、不改像素，但它们的收益只有真机能量（软渲染探针里没有并行编译），
    所以先默认关，等 Kyle 本机量过再决定。第三项改的是过渡 3 秒内阴影图的刷新节奏（见下）。 */
 export function perfFlags(search = ''){
-  const q = String(search || '');
-  const get = (k) => { const m = new RegExp('[?&]' + k + '=([^&#]*)').exec(q); return m ? m[1] : null; };
+  /* 2026-12-02（质量体检 L-04）：原用正则取原文、不解码 ⇒ `?warm=%70ar` 不生效，与 B07 的
+     "按参数名和值精确解析"口径不一致。改走 URLSearchParams：只认确切参数名、值按 URL 规则解码，
+     重复参数取第一个（与旧正则相同）；`#` 之后是片段不参与。 */
+  let q;
+  try { q = new URLSearchParams(String(search || '').split('#')[0]); } catch { q = new URLSearchParams(''); }
+  const get = (k) => q.get(k);
   return Object.freeze({
     warmPar: get('warm') === 'par',
     precompile: get('precompile') === '1',

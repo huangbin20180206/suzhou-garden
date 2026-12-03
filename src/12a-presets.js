@@ -1182,6 +1182,58 @@ export function lotusDropK(p, wet){
 export function koiBreachRate(p){
   return 0.25 + 0.75 * _clamp01(((p.koiSpeed ?? 1) - 0.42) / 0.58);
 }
+/* ⑤b 锦鲤游姿（2026-12-02 · 用户："游动路径与潜浮姿势感觉不对，涟漪是不是太频繁"）。
+   旧实现的三处失真（11-loop 鱼段）：
+     · 姿态：`rotation.z = sin(t*4)*0.1` —— 模型前向是 +x，绕 z 转是**俯仰**，鱼一直以 0.64Hz 点头 ±5.7°（像跷跷板）；
+       上浮破水时整条鱼**水平平移**上去（像电梯），没有抬头 / 低头；没有摆尾。
+     · 深度：所有鱼中心恒在水面下 12cm、背鳍离水面只有 2cm，永远贴着水皮，看不出"潜"。
+     · 节奏：轨道角速度恒定，7 条轨道全部同向逆时针 —— 匀速转盘感。
+   这里只放纯函数（node 单测直接断言），11-loop 按帧调用。数值依据：锦鲤巡游 0.2~0.5 m/s、
+   "摆几下尾 → 滑行一段"交替；摆尾频率随速度 1~3Hz；上浮 / 下潜时头先抬 / 先低，俯仰通常 <20°。 */
+export const KOI_SWIM = Object.freeze({
+  depthMin: 0.20, depthMax: 0.30,   // 巡游中心深度基值（水面下，米），每条鱼取其一（再深平视时水面反光会把鱼吃掉）
+  depthWave: 0.07,                  // 慢潜浮的总振幅（两段正弦合计上界）
+  breachDepth: 0.07,                // 冒头时中心深度：背鳍高出水面 ≈ halfH − 0.07 ≈ 2.7cm
+  breachDur: 4.6,                   // 一次冒头全程（秒）：上浮 40% · 停留 15% · 下潜 45%
+  pitchMax: 0.34,                   // 俯仰上限（≈19°）
+  rollMax: 0.12,                    // 转弯侧倾上限（≈7°）
+  beatHzMin: 1.1, beatHzMax: 2.6,   // 摆尾频率：滑行 → 发力
+  beatAmpGlide: 0.025, beatAmpKick: 0.11,
+});
+/** 巡游速度倍率：两段慢正弦叠加，均值 1（不改平均周期），范围约 0.68~1.32 ⇒ "发力—滑行"交替。 */
+export function koiSpeedMul(t, phase){
+  return 1 + 0.22 * Math.sin(0.23 * t + phase) + 0.10 * Math.sin(0.61 * t + 2.3 * phase);
+}
+/** 每条鱼的巡游深度基值（由预抽的 phase / jitter 决定，**不抽任何随机流**）。 */
+export function koiDepthBase(phase, jitter){
+  const u = (Math.abs(Math.sin(phase * 3.7 + jitter * 11.3)) * 0.5 + jitter * 0.5) % 1;
+  return KOI_SWIM.depthMin + (KOI_SWIM.depthMax - KOI_SWIM.depthMin) * u;
+}
+/** 巡游深度（水面下，米）：慢潜浮，周期约 2.3 分钟 + 48 秒两段；恒在 [depthMin−wave, depthMax+wave] = [0.13, 0.37] 内。 */
+export function koiCruiseDepth(t, phase, base){
+  return base + 0.05 * Math.sin(0.045 * t + 1.7 * phase) + 0.02 * Math.sin(0.13 * t + phase);
+}
+/** 冒头权重 0→1→0：e 为冒头开始后的秒数。上浮段与下潜段用 smoothstep，速度两头为 0（无突变）。 */
+export function koiBreachWeight(e, dur = KOI_SWIM.breachDur){
+  if (!(e > 0) || e >= dur) return 0;
+  const u = e / dur, ss = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  if (u < 0.40) return ss(u / 0.40);
+  if (u < 0.55) return 1;
+  return 1 - ss((u - 0.55) / 0.45);
+}
+/** 俯仰目标：沿实际运动方向抬头 / 低头（vy 上为正），限幅；水平速度过小时按 4cm/s 计，防悬停时竖起来。 */
+export function koiPitchTarget(vy, vh){
+  const a = Math.atan2(vy, Math.max(vh, 0.04));
+  return Math.max(-KOI_SWIM.pitchMax, Math.min(KOI_SWIM.pitchMax, a));
+}
+/** 摆尾：速度倍率越高越快、越大；滑行段几乎不摆。返回 { hz, amp }（amp 为弧度）。 */
+export function koiBeat(speedMul){
+  const s = _clamp01((speedMul - 0.68) / 0.64);
+  return { hz: KOI_SWIM.beatHzMin + (KOI_SWIM.beatHzMax - KOI_SWIM.beatHzMin) * s,
+           amp: KOI_SWIM.beatAmpGlide + (KOI_SWIM.beatAmpKick - KOI_SWIM.beatAmpGlide) * s };
+}
+/** 轨道方向：1、3、5 号轨道顺时针，其余逆时针 —— 同轨道的鱼同向（不迎头相撞），相邻同心轨道对向而行。 */
+export function koiOrbitDir(orbit){ return (orbit % 2 === 1) ? -1 : 1; }
 /* ⑥ 声景各层目标（原 11-loop Snd.plan 的判据逐字搬来，wind01 由调用方从风场 uniform 算好传入）。
    改动只有三处（见上表头 ⑥），其余与旧 plan 同值：
      · drum × smoothstep(0.05, 0.35, bananaShow) —— 没有芭蕉叶就没有"雨打芭蕉"；

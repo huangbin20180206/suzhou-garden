@@ -13,7 +13,19 @@
 // 对应三道处理：codeOnly / codeOnly / stripObjKeys + 跳过 `.` 前缀。
 
 /* ── ① 挖掉注释与字符串字面文本，保留模板串里的 ${...}（那是真代码） ── */
+/* 2026-12-02 · 质量体检 E-05：import-audit 约 80~97s，CPU 剖析 84s 花在本函数 ——
+   同一份源码被 occ() 按"名字 × 模块"反复涂白上千次。函数是纯的（同输入同输出、返回不可变字符串），
+   按源码全文做记忆化，结果逐字节相同。上限 256 份防止长跑工具无限涨内存。 */
+const _codeOnlyMemo = new Map();
 export function codeOnly(src){
+  const hit = _codeOnlyMemo.get(src);
+  if (hit !== undefined) return hit;
+  const r = codeOnlyRaw(src);
+  if (_codeOnlyMemo.size >= 256) _codeOnlyMemo.delete(_codeOnlyMemo.keys().next().value);
+  _codeOnlyMemo.set(src, r);
+  return r;
+}
+function codeOnlyRaw(src){
   const out = src.split('');
   const blank = (i, j) => { for (let k = i; k < j; k++) if (out[k] !== '\n') out[k] = ' '; };
   let i = 0;
