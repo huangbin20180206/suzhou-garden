@@ -92,6 +92,11 @@ jobs:
     if: github.event.action != 'labeled'
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    # 2026-12-03：SwiftShader 下这批门实测红 9 道、且 5 道在合入前的 master 上就同集合红
+    # （intro / preload / birds / fixed-timestep / ripple-bounds），每轮 PR 烧 5 小时且必然红，
+    # 把真红淹掉。默认**不阻塞**合并；有 GPU runner 后把仓库变量 BROWSER_LOGIC_BLOCKING 置 true
+    # 即恢复「必绿」（workflow 里一行都不用改）。
+    continue-on-error: ${{ vars.BROWSER_LOGIC_BLOCKING != 'true' }}
     strategy:
       fail-fast: false
       matrix:

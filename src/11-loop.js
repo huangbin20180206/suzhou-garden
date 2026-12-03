@@ -737,6 +737,12 @@ const KOI_BODY_PIVOT = 0.18;
 /* 2026-09-28 同上批（水面合计 ≈ 30 次/分）：floor 3→4.8、spread 2.4→4.1
    （中位 6.85s × 2 只 ≈ 17.5 次/分）。turtle-wake-guard 水位区间同步为 12~24 次/分。 */
 const TURTLE_WAKE = { floor: 4.8, spread: 4.1, on: true };
+/* 调度统计（2026-12-03）：软渲染下"落圈次数/分"被帧率压平（每只龟每帧至多一圈），
+   turtle-wake-guard 的频率判据在 CI 上等于没有门。但**抽到的间隔**是产品自己的决定，
+   与帧率无关 —— 记下来让门禁在任何帧率下都能判"节奏"。只写统计，不参与 sim 决策。 */
+const TURTLE_WAKE_STATS = { n: 0, sum: 0 };
+/** 权威重置（探针每次测量窗之前调，避免窗口之间互相污染）。 */
+function resetTurtleWakeStats(){ TURTLE_WAKE_STATS.n = 0; TURTLE_WAKE_STATS.sum = 0; return { ...TURTLE_WAKE_STATS }; }
 /** 产品侧权威开关：{floor, spread, on}。探针做负例自检必须走它（铁律 3）。 */
 function setTurtleWake(v){
   if (v && typeof v === 'object'){
@@ -746,7 +752,8 @@ function setTurtleWake(v){
   }
   return { ...TURTLE_WAKE };
 }
-const turtleWakeConfig = () => ({ ...TURTLE_WAKE });
+const turtleWakeConfig = () => ({ ...TURTLE_WAKE,
+  n: TURTLE_WAKE_STATS.n, sum: TURTLE_WAKE_STATS.sum });
 
 /* 页签隐藏暂停渲染：rAF 仍排程（保持循环存活），但跳过这一帧的全部工作。
    仍调用 timer.update() 让 delta 归零，否则回到前台的第一次 getDelta 会带着
@@ -1362,7 +1369,9 @@ function frameWork(){
        按自己的节奏留圈；季节把乌龟藏起来时（冬季 turtleShow=0）不要再留。 */
     if (wakeDue){
       spawnRipple(tw.position.x, tw.position.z, t, 2);
-      d.wakeAt = t + TURTLE_WAKE.floor + Math.random() * TURTLE_WAKE.spread;
+      const iv = TURTLE_WAKE.floor + Math.random() * TURTLE_WAKE.spread;
+      d.wakeAt = t + iv;
+      TURTLE_WAKE_STATS.n++; TURTLE_WAKE_STATS.sum += iv;   // 供门禁在低帧率下判节奏（见 739）
     }
     tw.rotation.y = Math.atan2(-(o.b * Math.cos(d.t)), -(o.a * Math.sin(d.t)));
   }
@@ -2202,7 +2211,7 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                      下一帧 11-loop 的自增覆盖，冻不住。 */
                   setKoiBreachConfig, koiBreachConfig,
                   /* 泳龟尾迹间隔（D2）：与锦鲤同套路，权威开关供门禁做负例自检。 */
-                  setTurtleWake, turtleWakeConfig,
+                  setTurtleWake, turtleWakeConfig, resetTurtleWakeStats,
                   /* ── 资产预载（2026-09-27 · 高精资产批次）────────────────────────
                      探针要断言的是**"进度不撒谎"**：相邻两次更新间隔 ≥ coalesceMs、
                      只在整数百分比变化时更新、进度单调不减。必须在**页内**读，
