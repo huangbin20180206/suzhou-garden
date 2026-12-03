@@ -376,6 +376,12 @@ export function makeFlowerGarden(){
   const beam = new THREE.CylinderGeometry(0.04, 0.04, FG.gateW + 0.5, 6); beam.rotateZ(Math.PI / 2); beam.translate(FG.cx, gyG + 2.2, FG.zS); fence.push(beam);
   const fenceMat = (MAT.bambooA || MAT.wood).clone();
   fenceMat.color = new THREE.Color(0xB59A62);
+  /* ⚠️ 2026-12-03（weather-coverage G4 红门）：clone 会把源材质 userData **整体浅拷**过来，
+     bambooA 已被 initEnvScene 装过雪 ⇒ fenceMat.userData.snowInstalled 一出生就是 true，
+     registerWeatherRoles 的晚注册补装在 installSnow 第一行守卫就被"已装过"骗过 →
+     篱笆进雪表却永远收不到注入（冬天不积雪，状态全对不报错）。
+     任何从雪表材质 clone 出的新材质都必须清这个标记，这是结构性纪律不是本处特例。 */
+  if (fenceMat.userData) fenceMat.userData.snowInstalled = false;
   registerWeatherRoles(fenceMat, { snow: 1, wet: 1 });
   const fenceMesh = new THREE.Mesh(mergeGeometries(fence.map(p => { const q = p.index ? p.toNonIndexed() : p; if (q.attributes.uv) q.deleteAttribute('uv'); return q; })), fenceMat);
   fenceMesh.name = 'fgFence'; fenceMesh.castShadow = true; fenceMesh.receiveShadow = true;
