@@ -82,6 +82,10 @@ function samplePage([gx, gy]){
     refract: refr ? readTex(refr.texture) : null,
     shadowPending: r.shadowMap.needsUpdate === true,
     mem: { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs ? info.programs.length : -1 },
+    /* 场景图里的**几何对象实数**（去重 uuid）：不经过 renderer.info 的计数器，
+       上下文恢复换新 info 也不影响它 ⇒ 这是"多次恢复有没有新造对象"的**确定性**判据。
+       （info.memory 是回填量，抖动 ±9；sceneGeo 抖动 0。2026-12-03 实测三轮 841 纹丝不动。） */
+    sceneGeo: (() => { const s = new Set(); g.scene.traverse(o => { if (o.geometry) s.add(o.geometry.uuid); }); return s.size; })(),
     ctx: g.ctxRestoreState ? g.ctxRestoreState() : null,
     loop: g.loopErrors(),
   };
@@ -136,7 +140,7 @@ async function cycle(page, n){
           JSON.stringify({ mean: base.mean, env: base.env.mean, reflect: base.reflect, refract: base.refract }));
     check('基线：协调者已接管、五类所有者齐', base.ctx && base.ctx.on === true && base.ctx.owners.join() === 'pmrem,shadow,water,post,canvas',
           JSON.stringify(base.ctx && base.ctx.owners));
-    const mems = [];
+    const mems = [], geos = [base.sceneGeo];
     let prevEnv = base.env.uuid;
     for (let n = 1; n <= CYCLES; n++){
       await cycle(page, n);
@@ -153,25 +157,27 @@ async function cycle(page, n){
             && Object.values(s.ctx.runs).every(v => v === n), JSON.stringify({ runs: s.ctx.runs, errors: s.ctx.errors }));
       check(`恢复 ${n}：贴图源无丢失`, s.ctx.notes.canvas && s.ctx.notes.canvas.missingSource === 0, JSON.stringify(s.ctx.notes.canvas));
       check(`恢复 ${n}：零循环错误`, s.loop.count === 0, JSON.stringify(s.loop));
-      mems.push(s.mem); prevEnv = s.env.uuid;
+      mems.push(s.mem); geos.push(s.sceneGeo); prevEnv = s.env.uuid;
     }
-    /* ⚠️ 2026-12-03 改口径：原判据"第 1→3 次恢复间不增长"（grow ≤ 0）在 polish3 的
+    /* ⚠️ 2026-12-03 改口径（两版）：原判据"第 1→3 次恢复间不增长"（grow ≤ 0）在 polish3 的
        env-cache 接线后**结构性假红**。机理（vendor.js 逐字核对）：
        three 的 webglcontextrestored 处理器（Pe → Ce → ht=new OE; w.info=ht）把
        renderer.info **整个换成新对象** ⇒ memory 计数从 0 起只随"重新渲染到的对象"
-       渐进回填。回填到多少取决于各 pass（反射/折射/阴影）的调度时序 ⇒ 每轮天然
-       波动 ±6（实测 251→245→248→251，scene 图 841 个几何三轮纹丝不动 —— 不是泄露，
-       是计数器换了张纸重数）。且本门自己还有第二条"不超过丢失前基线 + RES_TOL"
-       （真泄露防线，它一直是绿的）。
-       ⇒ "不增长"这条的**意图**是"多次恢复不产生新对象"——在 info 归零语义下
-       等价写法是：**各轮计数的最大值与最小值之差有界**（回填轨迹可以波动，但
-       不能一轮比一轮多出基线外的增量）。对 geometries/textures/programs 各给
-       波动带 8（实测 ±6 上一倍余量；泄露形状是 3n 增长，8 带距它天差地别）。
-       有牙自检：若恢复路径真泄露（如 env-cache 忘 dispose 旧 target），第 3 轮
-       计数会比第 1 轮多出 RT 纹理数且**单调**，min-max 差 > 8 仍会红。 */
+       渐进回填。回填到多少取决于各 pass（反射/折射/阴影）的调度时序。
+       第一版改成"各轮 max−min ≤ 8"，但 2026-12-03 全量链实测就抖到 9（251→248→242），
+       同一份代码重跑又回到 6 —— **回填量本身不是稳定量，用它的带宽做判据注定在边缘反复 FLAKY**。
+       ⇒ 分两条，各管各的：
+         ① **确定性判据**（本门的主牙）：场景图里去重 geometry uuid 的实数，跨轮必须**完全相等**。
+            info 换新对象不影响它，是"多次恢复有没有新造几何"的直接答案（实测 841 三轮不动）。
+            这条才是"不增长"的原意，且抖动为 0，永不 FLAKY。
+         ② **有界波动**（副牙，只防数量级级别的暴涨）：info.memory 的 max−min ≤ 16
+            （实测抖动 3~9；真泄露形状是每轮 +RT数 且单调，三轮累积必超 16 且方向单一）。
+       "不超过丢失前基线 + RES_TOL"原样保留（另一道恒绿的真泄露防线）。 */
     const spread = (k) => Math.max(...mems.map(m => m[k])) - Math.min(...mems.map(m => m[k]));
-    check(`资源计数：各轮恢复间计数波动有界（geometries/textures/programs 的 max−min ≤ 8；info 归零后的回填轨迹）`,
-          spread('geometries') <= 8 && spread('textures') <= 8 && spread('programs') <= 8, JSON.stringify(mems));
+    check(`资源计数：场景图几何对象数跨轮完全不变（去重 uuid，确定性判据）`,
+          geos.every(v => v === geos[0]), JSON.stringify(geos));
+    check(`资源计数：info 回填量波动有界（geometries/textures/programs 的 max−min ≤ 16）`,
+          spread('geometries') <= 16 && spread('textures') <= 16 && spread('programs') <= 16, JSON.stringify(mems));
     check('资源计数：不超过丢失前基线 + 容差',
           mems.every(m => m.geometries <= base.mem.geometries + RES_TOL && m.textures <= base.mem.textures + RES_TOL && m.programs <= base.mem.programs + RES_TOL),
           JSON.stringify({ base: base.mem, last: mems[mems.length - 1] }));

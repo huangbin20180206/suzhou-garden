@@ -147,7 +147,15 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
     G.controls.update();
   });
   let dripPx = 0;
-  for (let g = 0; g < 3; g++){
+  /* ⚠️ 2026-12-03（全量链 FLAKY）：原来固定 3 组 × 500ms 采样，撞上"16 个滴点同时都在
+     停歇"（每滴点停 1.2~4.7s，期望 ~8 颗在空但不保证）就量到 0px —— 那是相位，不是坏件。
+     ⇒ 测量条件改成**先等到至少一颗滴真的在落，再冻结量**（判据一个字没动：产品得把滴
+     画进像素）。最多等 8 轮，每轮先 waitForFunction 等 live>0。 */
+  for (let g = 0; g < 8 && dripPx <= 4; g++){
+    await page.waitForFunction(async () => {
+      const M = await import('/src/12-env.js');
+      return M.POSTRAIN.drip.drops.some(d => d.live && d.y > 2.0);   // 落到檐下高度才算"看得见"
+    }, null, { timeout: 15000 }).catch(() => {});
     const px2 = await page.evaluate(async () => {
       const M = await import('/src/12-env.js');
       const P = M.POSTRAIN, G = window.__garden;
@@ -166,12 +174,12 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
       return { drip: hot(A, noDrip) };
     });
     dripPx = Math.max(dripPx, px2.drip);
-    if (g < 2) await page.waitForTimeout(500);   // 让 rAF 推进滴相位，下一组再量
+    if (g < 7 && dripPx <= 4) await page.waitForTimeout(300);   // 推进相位再等下一颗
   }
   check('自检：同状态连渲两次画面不变（超1LSB 像素为 0）', px.selfBig === 0, `超1LSB ${px.selfBig} 字节（裸最大差 ${px.selfMax} 存档）`);
   check('雨后初晴：16 个固定滴点在跑、且有空滴在落（0.5s 窗内 live>0）',
     st.spotsN === 16 && st.liveMax > 0, `滴点 ${st.spotsN} 处 · 0.5s 窗内空中水滴最多 ${st.liveMax} 颗`);
-  check('屋檐滴水真的画进了像素（檐下近景 3 组取最大 > 4px）', dripPx > 4, `滴水贡献 ${dripPx}px（3 组最大）`);
+  check('屋檐滴水真的画进了像素（檐下近景，"等到有滴在落"再量）', dripPx > 4, `滴水贡献 ${dripPx}px`);
   check('积水真的画进了像素（默认机位 > 3000px）', px.pud > 3000, `积水贡献 ${px.pud}px`);
 
   /* ── 2026-10-02 第九轮：檐滴**加速下落**（老黄："下落过程中应该越来越快，不是匀速的，
