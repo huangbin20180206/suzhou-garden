@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+### 2026-12-04 · 芭蕉冬季枯叶（第 7 批）
+自然规律依据：芭蕉（Musa basjoo）是**多年生草本**，地上假茎由叶鞘包成；冬霜后叶片先边缘焦枯、
+整叶转黄褐，叶柄失水**下垂**；叶片大而重，**枯叶仍挂在假茎上不脱落**过冬，次年春从假茎中心抽新叶。
+⇒ 冬季正确表现是"叶还在、变褐、垂下来"，不是消失，也不是常绿。
+- `src/06m-banana.js` 新增 `injectBananaDry()`：给芭蕉冠层叶材质（GLB 叶 + 程序化替身）链式注入
+  `uBananaDry`（0 绿 → 1 枯）：保明度换色转黄褐（`0x8A7444`），并沿离叶基距离把叶尖压下去
+  （`length(position)` 归一化，GLB / 替身两种叶片来源都成立）。程序缓存键保留 `wind|` 前缀再追加
+  `|bananaDry`，风场审计照旧认得。
+- `src/12g-phenology.js` `SEASON_MATERIAL_TARGETS` 增加 `bananaDry` 端点：春 / 夏 0、秋 0.35、冬 1.0，
+  由 `mixInto` 连续插值 ⇒ 枯黄是渐变不是闪现。`src/12-env.js` 的 `applyEnv` 写入 `bananaDryUniform`。
+- 刻意**不改** `collectSeasonGLB` 的 `o.isMesh` 判据与其下游的 `bananaShow` 缩放：实测该判据漏收
+  Group 形式的 holder（`seasonGLB.BananaPlant` 一直为空、`applyGLBSeason` 从没碰过任何一株），
+  但修它的下一步是"按 bananaShow 缩放"，而按自然规律芭蕉冬天本来就不该消失 —— 走 `uBananaDry`
+  这条路绕开了那个坑。实测记在 06m 的注释里，将来要修收集逻辑先读那段。
+- 门禁：`env-state-unit` 增三条 `bananaDry` 端点 / 插值断言。变更链 110 道门全绿（见下）。
+
 ### 2026-12-03 · 花圃按苏式重做（第 6 批，基于 v1.3.0）
 - 第一版花圃（田字四畦 + 黑土 + 灰砖畦沿 + 十字砖路 + 竹篱）读起来像菜园 / 市政花坛，冬天只剩四块裸土。按"以墙为纸"重做 `src/15f-flower-garden.js`：
   - 北面粉墙黛瓦（2.5m，三扇六角 / 八角漏窗带菱花斜棂），两端各折回 2.2m；去掉竹篱与竹拱门。
