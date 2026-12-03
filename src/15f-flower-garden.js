@@ -1,132 +1,211 @@
-// 15f-flower-garden.js — 马厩背后的四季花圃（2026-12-02 · 老黄："马厩背后加一块大面积花圃，
-// 按马厩长宽合理配置，中式审美与建造风格，花海随四季换，品种你来定；夫人携丫鬟晴好时赏花"）。
+// 15f-flower-garden.js — 马厩背后的四季花圃（2026-12-02 建 · 2026-12-03 按苏式重做）。
 //
-// ── 尺度：跟着马厩走 ──────────────────────────────────────────────────────────
-//   马厩整组（厩身 + 场院）世界 x∈[32,48]、厩身后墙在 z=−6.4（15e：BZ1=4.4，院身 yaw=π）。
-//   花圃与马厩**同面阔**取 14.8m（x 32.6~47.4，两侧各让出 0.6m，西距园东墙外皮 30.6 尚余 2m），
-//   进深取 10m（z −7.9 ~ −17.9）：后墙外留 1.5m 檐下通道，进深 ≈ 厩身进深 3.8m 的 2.6 倍，
-//   占地 150m² ≈ 厩身的 4 倍 ⇒ 站在花圃南门口回望马厩，是"前厩后圃"的规整院落关系。
+// 2026-12-03 老黄看了第一版冬景："这个审美跟你的智力和气质不是很符合"。第一版的毛病：
+//   田字四畦 + 黑土 + 灰砖畦沿 + 十字砖路 + 竹篱 = 菜园 / 市政花坛；花按网格插；冬天只剩四块裸土；中心石头是个团块。
+// 重做依据苏州宅园的花木做法（"以墙为纸、以石为绘"）：
+//   · 北面一堵粉墙黛瓦（带三扇漏窗）作底，两端各折回一小段 —— 花木是画在墙上的；
+//   · 墙前正中一座**叠石牡丹台**（湖石勾边的不规则高台，苏州园林常见），春天牡丹，平时芍药叶 / 书带草；
+//   · 两侧与前方是**自然式花境**：不规则的一团团，湖石半埋勾边，花从中心向边缘渐稀，不排行列；
+//   · 地被用**书带草**（沿阶草）镶边，四季常绿 —— 冬天也不露黑土；
+//   · 一条**冰裂纹**石板曲径从马厩后墙下蜿蜒到牡丹台前，台前一方卵石小场、两只石鼓凳；
+//   · 骨架常绿 / 冬景：南天竹（冬挂红果）、山茶（冬春红花）、蜡梅（深冬黄花、枝条先于叶）、水仙（台脚）。
 //
-// ── 形制：田字四畦 + 中心花台（明清宅园"花圃 / 花坞"的常见做法）─────────────────
-//   · 竹篱（菱格编篱，高 0.9m）三面围合；南面正中开竹篱门（拱形竹门楣），与马厩后墙正中对齐；
-//   · 中轴南北一条青砖人字纹甬路（宽 1.3m），东西一条横路（宽 1.1m），交于中心圆形花台广场
-//     （卵石"海棠纹"铺地，半径 1.7m），广场中立一峰小太湖石、两只石鼓凳；
-//   · 四畦青砖砌边（露明 0.14m），畦内覆土；北、东、西三面篱下各留 0.8m 的"篱下花带"种高秆花。
+// ── 尺度：跟着马厩走 ──
+//   马厩场院世界 x∈[32,48]，厩身后墙 z=−6.4。花圃同面阔 14.8m（x 32.6~47.4），进深到北墙 z=−17.6（约 9.7m），
+//   ≈ 厩身占地的 4 倍。西距园东墙外皮（30.6）2m。
 //
-// ── 四季花海（品种按苏州花期；花历曲线在 12g PHENO，代表日 春 4/12 · 夏 7/10 · 秋 10/12 · 冬 1/22）──
-//   春：二月兰（诸葛菜，紫蓝）铺满四畦作"花海"底色，畦心各一丛牡丹（胭脂 / 粉 / 白 / 紫）高出花海；
-//   夏：萱草（橙）与凤仙（粉 / 红 / 白）两两对角分畦，篱下一排蜀葵（粉 / 胭脂 / 白，高 1.4~1.8m）；
-//   秋：菊花四畦分色（黄 / 白 / 紫 / 橙），畦沿两侧镶一行鸡冠花（深红）；
-//   冬：四畦休圃覆土（下雪即积雪），畦角与门侧 6 株山茶（常绿，冬春开红 / 粉花），中心花台一圈水仙（白）。
-//   园艺上这正是"换季摆花"：一畦一季一种，花谢即换，所以每季只亮一套，其余三套缩到 0 并隐藏。
+// ── 四季（花历曲线在 12g PHENO 的 garden*，代表日 春 4/12 · 夏 7/10 · 秋 10/12 · 冬 1/22）──
+//   春：牡丹（台上）+ 二月兰（花境，紫蓝）；
+//   夏：萱草（橙）、绣球（蓝 / 白）、墙下蜀葵；
+//   秋：菊（各团分色）；南天竹叶转红；
+//   冬：蜡梅（黄）、山茶（红）、南天竹红果、水仙（白）。书带草与山茶、南天竹四季常绿。
 //
-// ── 实现约束 ──
-//   · 随机全走**私有流** mulberry32(20261202)：不吃全局 rnd()（铁律 1，布局指纹不漂）。
-//   · 每个品种两张 InstancedMesh（叶丛 + 花头），花头逐实例颜色；生长量走材质 uniform uGrow
-//     （每帧只写一个 float，不重写实例矩阵），uGrow≈0 时 visible=false（不进渲染队列）。
-//   · 风：沿用 01-materials 的 addWind（base 模式，几何以根部 y=0 为原点）。
-//   · 花头不投影（数量多、体量小），叶丛只接收。
+// ── 实现约束（不变）──
+//   · 随机全走私有流 mulberry32：不吃全局 rnd()（布局指纹不漂）。不调 06h 的 makeTaihuPeak（它吃全局 rr）。
+//   · 每个品种两张 InstancedMesh（叶 + 花），花头逐实例颜色；生长量走材质 uniform uGrow，值变了才写；≈0 时隐藏。
+//   · 湖石 / 墙 / 台 / 路都是静态网格，各自合并成一张。
 import { THREE, mergeGeometries } from '../vendor.js';
 import { mulberry32, ENV_REF } from './00-config.js';
 import { MAT, addWind, registerWeatherRoles } from './01-materials.js';
+import { makeWallRun, makeWallCap } from './03-factory.js';
 import { groundHeight } from './05-water.js';
 import { fbm3 } from './06h-rock.js';
 
-/* 花圃范围与路网（世界坐标；南 = +z 一侧靠马厩） */
+/* 范围、北墙、牡丹台、曲径（世界坐标；南 = +z 一侧靠马厩） */
 export const FG = Object.freeze({
-  x0: 32.6, x1: 47.4, zS: -7.9, zN: -17.9,
-  cx: 40.0, cz: -12.9,                  // 中心花台
-  mainW: 1.3, crossW: 1.1, plazaR: 1.7,
-  stripW: 0.8,                          // 篱下花带宽
-  gateW: 1.6,                           // 南门洞宽
-  fenceH: 0.9,
+  x0: 32.6, x1: 47.4, zS: -7.9, wallZ: -17.6, cx: 40.0,
+  wallH: 2.5, returnLen: 2.2,
+  terrace: { x: 40.0, z: -16.15, rx: 2.7, rz: 1.05, h: 0.55 },
+  plaza: { x: 40.0, z: -14.25, r: 1.0 },
+  path: [[40.0, -7.6], [39.2, -9.0], [39.4, -10.4], [40.6, -11.6], [40.4, -12.9], [40.0, -13.6]],
+  pathW: 1.05,
 });
+/* 花境团块：中心、半径、扭转相位（轮廓 = 椭圆 × 低频起伏，见 blobR） */
+export const DRIFTS = Object.freeze([
+  { id: 'W',  x: 35.4, z: -13.4, rx: 2.1, rz: 2.1, ph: 0.7 },
+  { id: 'E',  x: 44.7, z: -12.6, rx: 2.3, rz: 2.3, ph: 2.1 },
+  { id: 'SW', x: 35.9, z: -9.5,  rx: 1.7, rz: 1.05, ph: 4.0 },
+  { id: 'SE', x: 43.9, z: -9.3,  rx: 1.9, rz: 1.15, ph: 5.2 },
+  { id: 'NW', x: 34.4, z: -16.5, rx: 1.4, rz: 0.75, ph: 1.3 },
+  { id: 'NE', x: 45.6, z: -16.5, rx: 1.4, rz: 0.75, ph: 3.3 },
+]);
 
-/* 品种表：channel = ENV.cur 上的物候通道（12g phenoChannels 产出、12a 合成、mixInto 插值）。 */
+/* 品种表：ch = ENV.cur 上的物候通道；leafCh 缺省 ⇒ 叶随花通道（"换季摆花"），'always' ⇒ 常绿。 */
 const SPECIES = {
-  orycho:   { ch: 'gardenOrycho',   leaf: 0x557F3A, head: 'small', hr: 0.030, h: [0.26, 0.38], lr: 0.10,
-              cols: [0x8C7CC8, 0x9A86D4, 0x7E70BE, 0xA597DA], perHead: 3 },
-  peony:    { ch: 'gardenPeony',    leaf: 0x4C7A36, head: 'cup',   hr: 0.085, h: [0.62, 0.86], lr: 0.30,
-              cols: [0xB3264E, 0xE88AA6, 0xF3ECE2, 0x7B3A78, 0xD24A6A], perHead: 4 },
-  daylily:  { ch: 'gardenDaylily',  leaf: 0x5A8A3A, head: 'trumpet', hr: 0.050, h: [0.55, 0.78], lr: 0.16,
-              cols: [0xE8742A, 0xF08C2E, 0xE0602A], perHead: 3 },
-  impatiens:{ ch: 'gardenImpatiens',leaf: 0x4F8A3C, head: 'small', hr: 0.034, h: [0.28, 0.40], lr: 0.12,
-              cols: [0xE85C8A, 0xD8304A, 0xF4E6EC, 0xF08AB0], perHead: 4 },
-  hollyhock:{ ch: 'gardenHollyhock',leaf: 0x4E8034, head: 'cup',   hr: 0.060, h: [1.35, 1.80], lr: 0.18,
-              cols: [0xE0789A, 0xA81E44, 0xF2E8E0, 0xD85C84], perHead: 5, spike: true },
-  mum:      { ch: 'gardenMum',      leaf: 0x48723A, head: 'pom',   hr: 0.050, h: [0.42, 0.62], lr: 0.15,
-              cols: null, perHead: 3 },        // 菊：按畦分色（见 MUM_BY_BED）
-  celosia:  { ch: 'gardenCelosia',  leaf: 0x5B6E30, head: 'plume', hr: 0.050, h: [0.34, 0.50], lr: 0.09,
-              cols: [0x9E1028, 0xB8152E, 0x8A0E24], perHead: 1 },
-  narcissus:{ ch: 'gardenNarcissus',leaf: 0x5E8A48, head: 'small', hr: 0.030, h: [0.24, 0.32], lr: 0.07,
-              cols: [0xF6F2E4, 0xFBF6EA], perHead: 2 },
-  camellia: { ch: 'gardenCamellia', leaf: 0x2F5A2C, head: 'cup',   hr: 0.050, h: [1.0, 1.3], lr: 0.55,
-              cols: [0xB81E2E, 0xD04A5E, 0xC22838], perHead: 14, shrub: true },
+  orycho:   { ch: 'gardenOrycho',   leaf: 0x56803C, head: 'small', hr: 0.034, h: [0.24, 0.36], lr: 0.11, blades: 6,
+              cols: [0x8C7CC8, 0x9A86D4, 0x7E70BE, 0xA597DA, 0xB8AEE0], perHead: 4 },
+  peony:    { ch: 'gardenPeony',    leafCh: 'gardenPeonyLeaf', leaf: 0x4C7A36, head: 'peony', hr: 0.10, h: [0.55, 0.75], lr: 0.32, blades: 9, mound: true,
+              cols: [0xB3264E, 0xE88AA6, 0xF3ECE2, 0x8A3A80, 0xD24A6A], perHead: 3 },
+  daylily:  { ch: 'gardenDaylily',  leaf: 0x5A8A3A, head: 'trumpet', hr: 0.050, h: [0.55, 0.80], lr: 0.20, blades: 8,
+              cols: [0xE8742A, 0xF08C2E, 0xE0602A, 0xF2A13A], perHead: 3 },
+  hydrangea:{ ch: 'gardenHydrangea', leafCh: 'gardenHydrangeaLeaf', leaf: 0x3F7032, head: 'mop',   hr: 0.13, h: [0.75, 1.0], lr: 0.42, blades: 0, shrub: true,
+              cols: [0x7FA3D8, 0x9AB6E2, 0x6E8FCC, 0xE8ECF2, 0xB7A4D6], perHead: 7 },
+  hollyhock:{ ch: 'gardenHollyhock',leaf: 0x4E8034, head: 'cup',   hr: 0.060, h: [1.35, 1.80], lr: 0.18, blades: 7,
+              cols: [0xE0789A, 0xA81E44, 0xF2E8E0, 0xD85C84], perHead: 6, spike: true },
+  mum:      { ch: 'gardenMum',      leaf: 0x48723A, head: 'pom',   hr: 0.048, h: [0.40, 0.62], lr: 0.16, blades: 8,
+              cols: null, perHead: 4 },
+  narcissus:{ ch: 'gardenNarcissus',leaf: 0x5E8A48, head: 'small', hr: 0.032, h: [0.24, 0.32], lr: 0.08, blades: 5,
+              cols: [0xF6F2E4, 0xFBF6EA], perHead: 3 },
+  camellia: { ch: 'gardenCamellia', leafCh: 'always', leaf: 0x2F5A2C, head: 'cup', hr: 0.050, h: [1.0, 1.35], lr: 0.55, shrub: true,
+              cols: [0xB81E2E, 0xD04A5E, 0xC22838], perHead: 16 },
+  nandina:  { ch: 'gardenNandinaBerry', leafCh: 'always', leaf: 0x4A6A30, head: 'berry', hr: 0.022, h: [0.85, 1.15], lr: 0.30, shrub: true, canes: true,
+              cols: [0xC0201E, 0xD8302A, 0xA81818], perHead: 18 },
+  wintersweet:{ ch: 'gardenWintersweet', leafCh: 'gardenWintersweetLeaf', leaf: 0x557A34, head: 'small', hr: 0.030, h: [1.5, 1.9], lr: 0.65, shrub: true, twigs: true,
+              cols: [0xF2CE4A, 0xE8C040, 0xF6D860], perHead: 60 },
 };
-const MUM_BY_BED = [[0xE8B923, 0xF0C840], [0xF2EEE0, 0xE8E4D2], [0xA45AA8, 0xC07AB8], [0xE88A2A, 0xF0A040]];
+/* 菊：各团分色（宅园菊花讲究"一团一色"，不做彩虹混种） */
+const MUM_BY_DRIFT = { W: [0xE8B923, 0xF0C840], SW: [0xF2EEE0, 0xE6E1CF], SE: [0xA45AA8, 0xC07AB8] };
 
-/* ── 小工具 ── */
 const gy = (x, z) => groundHeight(x, z);
-function inPlaza(x, z, pad = 0){ return Math.hypot(x - FG.cx, z - FG.cz) < FG.plazaR + pad; }
-/* 四畦（顺序：西南、东南、西北、东北 —— 夏季萱草 / 凤仙按对角分） */
-function beds(){
-  const m = 0.15, xa = FG.x0 + FG.stripW + 0.35, xb = FG.x1 - FG.stripW - 0.35;
-  const zs = FG.zS - 0.5, zn = FG.zN + FG.stripW + 0.35;
-  const wL = FG.cx - FG.mainW / 2 - m, eL = FG.cx + FG.mainW / 2 + m;
-  const sC = FG.cz + FG.crossW / 2 + m, nC = FG.cz - FG.crossW / 2 - m;
-  return [
-    { x0: xa, x1: wL, z0: sC, z1: zs },     // 西南
-    { x0: eL, x1: xb, z0: sC, z1: zs },     // 东南
-    { x0: xa, x1: wL, z0: zn, z1: nC },     // 西北
-    { x0: eL, x1: xb, z0: zn, z1: nC },     // 东北
-  ];
+/* 花境轮廓：归一化半径 ≤ 1 即在团内 */
+function blobR(d, x, z){
+  const dx = (x - d.x) / d.rx, dz = (z - d.z) / d.rz;
+  const a = Math.atan2(dz, dx);
+  const k = 1 + 0.16 * Math.sin(2 * a + d.ph) + 0.09 * Math.sin(3 * a + 2.1 * d.ph);
+  return Math.hypot(dx, dz) / k;
 }
-/* 抖动网格撒点：bed 内、避开中心花台 */
-function scatter(rect, step, prng, pad = 0.08){
+function blobEdge(d, a){
+  const k = 1 + 0.16 * Math.sin(2 * a + d.ph) + 0.09 * Math.sin(3 * a + 2.1 * d.ph);
+  return [d.x + Math.cos(a) * d.rx * k, d.z + Math.sin(a) * d.rz * k];
+}
+const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/* 团内撒点：抖动网格 + 向边缘渐稀（中心满、外缘 25% 处开始稀到 0） */
+function scatterDrift(d, step, prng, inner = 0.92){
   const out = [];
-  for (let x = rect.x0 + step / 2; x < rect.x1; x += step){
-    for (let z = rect.z0 + step / 2; z < rect.z1; z += step){
-      const px = x + (prng() - 0.5) * step * 0.8, pz = z + (prng() - 0.5) * step * 0.8;
-      if (px < rect.x0 + pad || px > rect.x1 - pad || pz < rect.z0 + pad || pz > rect.z1 - pad) continue;
-      if (inPlaza(px, pz, 0.45)) continue;
+  for (let x = d.x - d.rx * 1.3; x < d.x + d.rx * 1.3; x += step){
+    for (let z = d.z - d.rz * 1.3; z < d.z + d.rz * 1.3; z += step){
+      const px = x + (prng() - 0.5) * step * 0.9, pz = z + (prng() - 0.5) * step * 0.9;
+      const r = blobR(d, px, pz);
+      if (r > inner) continue;
+      if (prng() > 1 - ss(0.62 * inner, inner, r)) continue;
       out.push([px, pz]);
     }
   }
   return out;
 }
+/* 牡丹台台面轮廓（同 blob 写法） */
+const TER = { x: FG.terrace.x, z: FG.terrace.z, rx: FG.terrace.rx, rz: FG.terrace.rz, ph: 0.4 };
 
 /* ── 几何 ── */
 function headGeo(kind){
-  let g;
-  if (kind === 'cup'){ g = new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.62); g.scale(1, 0.62, 1); }
-  else if (kind === 'pom'){ g = new THREE.IcosahedronGeometry(1, 1); g.scale(1, 0.7, 1); }
-  else if (kind === 'trumpet'){ g = new THREE.ConeGeometry(1, 1.5, 6, 1, true); g.rotateX(Math.PI); g.translate(0, 0.75, 0); }
-  else if (kind === 'plume'){ g = new THREE.ConeGeometry(0.75, 2.6, 5); g.translate(0, 1.3, 0); }
-  else { g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 1); }
-  return g;
-}
-/* 叶丛：一束 5 片窄叶（交叉竖片）+ 一根茎，根部 y=0，高 1、半径 1（实例里再缩放） */
-function clumpGeo(shrub){
-  if (shrub){ const g = new THREE.IcosahedronGeometry(1, 1); g.scale(1, 0.85, 1); g.translate(0, 0.85, 0); return g; }
-  const parts = [];
-  for (let i = 0; i < 5; i++){
-    const p = new THREE.PlaneGeometry(0.55, 0.62, 1, 2);
-    p.translate(0, 0.31, 0);
-    const pos = p.attributes.position;
-    for (let k = 0; k < pos.count; k++){ const y = pos.getY(k); pos.setX(k, pos.getX(k) * (1 - y * 0.9)); pos.setZ(k, 0.25 * y * y); }
-    p.rotateY(i / 5 * Math.PI * 2);
-    parts.push(p);
+  if (kind === 'peony'){
+    /* 两圈花瓣（每瓣一只压扁的半球）+ 花心：远看是重瓣的团花，不再是一粒圆点 */
+    const parts = [];
+    for (const [n, r, tilt, y] of [[6, 0.55, 0.9, 0.05], [5, 0.28, 0.5, 0.18]]){
+      for (let i = 0; i < n; i++){
+        const p = new THREE.SphereGeometry(0.42, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+        p.scale(1, 0.45, 0.75);
+        p.rotateZ(-tilt);
+        p.translate(r, y, 0);
+        p.rotateY(i / n * Math.PI * 2 + (r < 0.4 ? 0.5 : 0));
+        parts.push(p.toNonIndexed());
+      }
+    }
+    const c = new THREE.IcosahedronGeometry(0.22, 0); c.translate(0, 0.22, 0); parts.push(c);
+    for (const p of parts) p.deleteAttribute('uv');
+    const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
   }
-  const stem = new THREE.CylinderGeometry(0.03, 0.04, 1, 4, 1, true); stem.translate(0, 0.5, 0);
-  parts.push(stem);
-  const all = parts.map(p => p.index ? p.toNonIndexed() : p);
-  for (const p of all){ if (p.attributes.uv) p.deleteAttribute('uv'); }
-  const g = mergeGeometries(all);
+  if (kind === 'mop'){ const g = new THREE.IcosahedronGeometry(1, 2); const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++){ const s = 1 + 0.10 * Math.sin(p.getX(i) * 9) * Math.sin(p.getZ(i) * 8); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s * 0.78, p.getZ(i) * s); }
+    g.computeVertexNormals(); return g; }
+  if (kind === 'cup'){ const g = new THREE.SphereGeometry(1, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.62); g.scale(1, 0.62, 1); return g; }
+  if (kind === 'pom'){ const g = new THREE.IcosahedronGeometry(1, 1); g.scale(1, 0.72, 1); return g; }
+  if (kind === 'trumpet'){ const g = new THREE.ConeGeometry(1, 1.5, 6, 1, true); g.rotateX(Math.PI); g.translate(0, 0.75, 0); return g; }
+  if (kind === 'berry'){ return new THREE.IcosahedronGeometry(1, 0); }
+  const g = new THREE.IcosahedronGeometry(1, 0); g.scale(1, 0.6, 1); return g;
+}
+/* 草本叶丛：n 片弯垂的窄叶（叶尖外翻），根部 y=0，高 1、半径 1（实例里缩放） */
+function bladeClump(n, bend = 0.45, bw = 0.16){
+  const parts = [];
+  for (let i = 0; i < n; i++){
+    const p = new THREE.PlaneGeometry(bw, 1, 1, 4);
+    p.translate(0, 0.5, 0);
+    const pos = p.attributes.position;
+    for (let k = 0; k < pos.count; k++){
+      const y = pos.getY(k);
+      pos.setX(k, pos.getX(k) * (1 - y * 0.85));
+      pos.setZ(k, bend * y * y);                       // 外翻
+      pos.setY(k, y * (1 - 0.25 * y * bend));
+    }
+    p.rotateY(i / n * Math.PI * 2 + (i % 2) * 0.3);
+    const lean = 0.25 + 0.25 * ((i * 7) % 3) / 2;
+    p.scale(1, 1 - lean * 0.2, 1);
+    parts.push(p.toNonIndexed());
+  }
+  for (const p of parts) p.deleteAttribute('uv');
+  const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
+}
+/* 灌木冠：5 团压扁的多面球叠成一丘（不是一颗光滑绿球） */
+function shrubMound(){
+  const parts = [], pr = mulberry32(31);
+  for (let i = 0; i < 6; i++){
+    const g = new THREE.IcosahedronGeometry(0.55 + pr() * 0.2, 1);
+    const p = g.attributes.position;
+    for (let k = 0; k < p.count; k++){ const s = 0.85 + 0.3 * fbm3(p.getX(k) * 3, p.getY(k) * 3, p.getZ(k) * 3, 7 + i, 2); p.setXYZ(k, p.getX(k) * s, p.getY(k) * s, p.getZ(k) * s); }
+    const a = i / 6 * Math.PI * 2;
+    g.translate(Math.cos(a) * 0.42 * (i ? 1 : 0), 0.55 + pr() * 0.45, Math.sin(a) * 0.42 * (i ? 1 : 0));
+    parts.push(g);
+  }
+  const g = mergeGeometries(parts); g.scale(1, 0.9, 1); g.computeVertexNormals(); return g;
+}
+/* 枝条（蜡梅冬天先花后叶，枝要看得见）/ 竹状茎（南天竹）：几根从根部扇出的细枝，局部高 1 */
+function twigGeo(canes){
+  const parts = [], pr = mulberry32(canes ? 52 : 41);
+  const n = canes ? 7 : 9;
+  for (let i = 0; i < n; i++){
+    const a = i / n * Math.PI * 2 + pr() * 0.5, lean = canes ? 0.10 + pr() * 0.12 : 0.30 + pr() * 0.35;
+    const L = canes ? 0.85 + pr() * 0.2 : 0.8 + pr() * 0.25;
+    const c = new THREE.CylinderGeometry(canes ? 0.012 : 0.008, canes ? 0.016 : 0.018, L, 4, 1, true);
+    c.translate(0, L / 2, 0);
+    c.rotateZ(lean); c.rotateY(a);
+    parts.push(c.toNonIndexed());
+    if (!canes){                                       // 蜡梅：每枝两根小侧枝
+      for (const t of [0.45, 0.7]){
+        const s = new THREE.CylinderGeometry(0.004, 0.008, L * 0.4, 3, 1, true);
+        s.translate(0, L * 0.2, 0); s.rotateZ(lean + 0.6 * (pr() > 0.5 ? 1 : -1)); s.rotateY(a);
+        const tip = new THREE.Vector3(0, L * t, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), lean).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+        s.translate(tip.x, tip.y, tip.z);
+        parts.push(s.toNonIndexed());
+      }
+    }
+  }
+  for (const p of parts) p.deleteAttribute('uv');
+  return mergeGeometries(parts);
+}
+/* 湖石块：球面网格按 fbm 推出起伏，再压扁 —— 平滑法线，石面有皱 */
+function stoneGeo(seed){
+  const g = new THREE.SphereGeometry(1, 14, 10);
+  const p = g.attributes.position;
+  for (let k = 0; k < p.count; k++){
+    const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
+    const s = 0.72 + 0.55 * fbm3(x * 1.7 + seed, y * 1.9, z * 1.7, 300 + seed, 4);
+    p.setXYZ(k, x * s, y * s * 0.72, z * s);
+  }
   g.computeVertexNormals();
   return g;
 }
 
-/* 生长量 uniform：在 addWind 的着色器之上再缩放一次（几何根部在 0 ⇒ 缩放即"长高 / 收拢"） */
+/* 生长量 uniform（同第一版）：在 addWind 的着色器之上再缩放 */
 function growMat(base, amp){
   const m = base;
   addWind(m, amp, 1.6, 'base');
@@ -138,10 +217,8 @@ function growMat(base, amp){
     sh.vertexShader = 'uniform float uGrow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= uGrow;');
   };
   /* 键要保留 addWind 的 'wind|' 前缀：wind-audit / _coverage-audit 都以
-     `customProgramCacheKey().indexOf('wind|')===0` 判"材质是否在风场里"，
-     直接写 'fgGrow' 会让 18 份花圃材质在审计里被读成"未进风场"。
-     后接 '|fgGrow' 是必需的：本材质比普通风材质多一个 uGrow 注入，不能与它们共用 program。
-     同前缀全花圃共用一份 program（amp/mode 都是 uniform），program 数不增。 */
+     `customProgramCacheKey().indexOf('wind|')===0` 判"材质是否在风场里"（v1.3.0 修）。
+     后接 '|fgGrow'：本材质多一个 uGrow 注入，不能与普通风材质共用 program。 */
   m.customProgramCacheKey = () => 'wind|v2|fgGrow';
   return m;
 }
@@ -149,53 +226,86 @@ function growMat(base, amp){
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const _Y = new THREE.Vector3(0, 1, 0);
 
-/* 一个品种：给定根点表，造叶丛 + 花头两张实例网格 */
+/* 一个品种：roots = [[x,z,(baseY)], …]（baseY 缺省取地形；牡丹台上的给台面高） */
 function plantSpecies(key, roots, prng, colsFor){
   const sp = SPECIES[key];
   const leafMat = growMat(new THREE.MeshStandardMaterial({ color: sp.leaf, roughness: 0.86, side: THREE.DoubleSide }), sp.shrub ? 0.02 : 0.05);
-  const headMat = growMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }), sp.shrub ? 0.02 : 0.06);
-  const leaves = new THREE.InstancedMesh(clumpGeo(!!sp.shrub), leafMat, roots.length);
-  const nHead = roots.length * sp.perHead;
-  const heads = new THREE.InstancedMesh(headGeo(sp.head), headMat, nHead);
+  const headMat = growMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide }), sp.shrub ? 0.02 : 0.06);
+  const leafGeo = sp.shrub ? (sp.canes ? bladeClumpTop() : shrubMound()) : sp.mound ? shrubMound() : bladeClump(sp.blades || 6, sp.bend ?? 0.45, sp.bw ?? 0.16);
+  const leaves = new THREE.InstancedMesh(leafGeo, leafMat, roots.length);
+  const heads = new THREE.InstancedMesh(headGeo(sp.head), headMat, roots.length * sp.perHead);
+  let twigs = null;
+  if (sp.twigs || sp.canes){
+    const tm = new THREE.MeshStandardMaterial({ color: sp.canes ? 0x6B5A34 : 0x4A3626, roughness: 0.9 });
+    twigs = new THREE.InstancedMesh(twigGeo(!!sp.canes), tm, roots.length);
+    twigs.castShadow = true; twigs.receiveShadow = true;
+  }
   leaves.castShadow = !!sp.shrub; leaves.receiveShadow = true;
   heads.castShadow = false; heads.receiveShadow = false;
   let hi = 0;
-  roots.forEach(([x, z], i) => {
-    const y = gy(x, z) + 0.04;
+  roots.forEach(([x, z, by], i) => {
+    const y = (by !== undefined ? by : gy(x, z)) + 0.01;
     const h = sp.h[0] + (sp.h[1] - sp.h[0]) * prng();
     const yaw = prng() * Math.PI * 2;
     _q.setFromAxisAngle(_Y, yaw);
     const lr = sp.lr * (0.8 + prng() * 0.4);
-    _s.set(lr, sp.shrub ? h * 0.5 : h * (sp.spike ? 1 : 0.85), lr);
-    leaves.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s));
+    if (sp.shrub){
+      if (sp.canes) _s.set(lr, h, lr);                         // 南天竹：叶在茎顶（见 bladeClumpTop）
+      else if (sp.twigs) _s.set(lr * 0.9, h * 0.42, lr * 0.9);  // 蜡梅：叶冠贴着枝
+      else _s.set(lr, h * 0.62, lr);
+      leaves.setMatrixAt(i, _m4.compose(_p.set(x, y + (sp.twigs ? h * 0.38 : 0), z), _q, _s));
+      if (twigs) twigs.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s.set(h * 0.9, h, h * 0.9)));
+    } else {
+      if (sp.mound) _s.set(lr * 0.75, h * 0.42, lr * 0.75);   // 牡丹：阔叶一丘，花开在叶上
+      else _s.set(lr, h * (sp.spike ? 0.55 : 0.8), lr);
+      leaves.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s));
+    }
     const pal = colsFor ? colsFor(x, z) : sp.cols;
     for (let k = 0; k < sp.perHead; k++){
       let hx, hy, hz;
-      if (sp.shrub){
-        const a = prng() * Math.PI * 2, e = 0.2 + prng() * 0.9;
-        hx = x + Math.cos(a) * lr * 0.95 * Math.cos(e * 0.6); hz = z + Math.sin(a) * lr * 0.95 * Math.cos(e * 0.6);
-        hy = y + h * 0.5 * (0.85 + Math.sin(e) * 0.8);
+      if (sp.twigs){                                           // 蜡梅花：贴枝散布
+        const a = prng() * Math.PI * 2, t = 0.3 + prng() * 0.7, lean = 0.3 + prng() * 0.4;
+        hx = x + Math.cos(a) * Math.sin(lean) * t * h * 0.9; hz = z + Math.sin(a) * Math.sin(lean) * t * h * 0.9;
+        hy = y + Math.cos(lean) * t * h * 0.95;
+      } else if (sp.canes){                                    // 南天竹果：茎顶垂成一串串
+        const c = k % 6, a = c / 6 * Math.PI * 2 + yaw, rr0 = lr * 0.45;
+        hx = x + Math.cos(a) * rr0 + (prng() - 0.5) * 0.06; hz = z + Math.sin(a) * rr0 + (prng() - 0.5) * 0.06;
+        hy = y + h * (0.86 + prng() * 0.08);
+      } else if (sp.shrub){
+        const a = prng() * Math.PI * 2, e = 0.25 + prng() * 1.0;
+        hx = x + Math.cos(a) * lr * 0.9 * Math.cos(e * 0.55); hz = z + Math.sin(a) * lr * 0.9 * Math.cos(e * 0.55);
+        hy = y + h * 0.62 * (0.55 + 0.5 * Math.sin(e));
       } else if (sp.spike){
-        hx = x + (prng() - 0.5) * 0.06; hz = z + (prng() - 0.5) * 0.06;
-        hy = y + h * (0.45 + 0.55 * (k / Math.max(1, sp.perHead - 1)));
+        hx = x + (prng() - 0.5) * 0.05; hz = z + (prng() - 0.5) * 0.05;
+        hy = y + h * (0.42 + 0.56 * (k / Math.max(1, sp.perHead - 1)));
       } else {
-        const a = prng() * Math.PI * 2, r = lr * (sp.perHead > 1 ? 0.25 + prng() * 0.7 : 0);
+        const a = prng() * Math.PI * 2, r = lr * (0.15 + prng() * 0.75);
         hx = x + Math.cos(a) * r; hz = z + Math.sin(a) * r;
-        hy = y + h * (0.78 + prng() * 0.22);
+        hy = y + h * (0.72 + prng() * 0.28);
       }
-      const hr = sp.hr * (0.8 + prng() * 0.45) * (sp.spike ? 1 - 0.35 * (k / sp.perHead) : 1);
+      const hr = sp.hr * (0.78 + prng() * 0.45) * (sp.spike ? 1 - 0.35 * (k / sp.perHead) : 1);
       _q.setFromAxisAngle(_Y, prng() * Math.PI * 2);
       heads.setMatrixAt(hi, _m4.compose(_p.set(hx, hy, hz), _q, _s.set(hr, hr, hr)));
       heads.setColorAt(hi, _c.setHex(pal[(prng() * pal.length) | 0]));
       hi++;
     }
   });
-  leaves.instanceMatrix.needsUpdate = true; heads.instanceMatrix.needsUpdate = true;
+  for (const m of [leaves, heads, twigs]) if (m){ m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
   if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
-  leaves.name = 'fg_' + key + '_leaf'; heads.name = 'fg_' + key + '_head';
-  /* 实例分布很散：包围盒按整块花圃算，免得视锥剔除把整张网格误剔掉 */
-  leaves.computeBoundingSphere(); heads.computeBoundingSphere();
-  return { key, ch: sp.ch, leaves, heads, shrub: !!sp.shrub, grow: -1 };
+  leaves.name = 'fg_' + key + '_leaf'; heads.name = 'fg_' + key + '_head'; if (twigs) twigs.name = 'fg_' + key + '_twig';
+  return { key, ch: sp.ch, leafCh: sp.leafCh || null, leaves, heads, twigs, shrub: !!sp.shrub, grow: -1 };
+}
+/* 南天竹叶：羽状小叶团在茎顶（局部 y 0.55~1） */
+function bladeClumpTop(){
+  const parts = [], pr = mulberry32(63);
+  for (let i = 0; i < 7; i++){
+    const g = new THREE.IcosahedronGeometry(0.30, 0);
+    g.scale(1, 0.45, 1);
+    const a = i / 7 * Math.PI * 2;
+    g.translate(Math.cos(a) * 0.38, 0.62 + pr() * 0.3, Math.sin(a) * 0.38);
+    parts.push(g);
+  }
+  const g = mergeGeometries(parts); g.computeVertexNormals(); return g;
 }
 
 /* ── 硬质景观 ── */
@@ -206,286 +316,288 @@ function canvasTex(draw, size = 256){
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-/* 青砖人字纹（每张贴图 = 1m × 1m） */
-function brickTex(){
+/* 冰裂纹：随机点的 Voronoi 胞（逐像素最近点，2 次最近差小于阈值即缝）。可平铺：点集在 3×3 周期里取。 */
+function iceCrackTex(){
   return canvasTex((g, S) => {
-    g.fillStyle = '#6f716c'; g.fillRect(0, 0, S, S);
-    const bw = S / 4, bh = S / 8, prng = mulberry32(77);
-    for (let i = -8; i < 16; i++) for (let j = -8; j < 16; j++){
-      const x = i * bw / 2 + j * bh, y = j * bh - i * bw / 2 + ((i + j) & 1 ? 0 : 0);
-      g.save(); g.translate(x, y); g.rotate(((i & 1) ? 1 : -1) * Math.PI / 4);
-      const v = 0x80 + ((prng() * 26) | 0);
-      g.fillStyle = `rgb(${v - 6},${v - 2},${v - 6})`;
-      g.fillRect(1, 1, bw - 2, bh - 2); g.restore();
+    const pr = mulberry32(1203), N = 26, pts = [];
+    for (let i = 0; i < N; i++) pts.push([pr() * S, pr() * S, 150 + pr() * 40]);
+    const img = g.createImageData(S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){
+      let b1 = 1e9, b2 = 1e9, c = 0;
+      for (const [px, py, tone] of pts){
+        for (let oy = -S; oy <= S; oy += S) for (let ox = -S; ox <= S; ox += S){
+          const dd = (x - px - ox) ** 2 + (y - py - oy) ** 2;
+          if (dd < b1){ b2 = b1; b1 = dd; c = tone; } else if (dd < b2) b2 = dd;
+        }
+      }
+      const edge = Math.sqrt(b2) - Math.sqrt(b1) < 2.2;
+      const n = ((x * 13 + y * 7) % 11) - 5;
+      const v = edge ? 78 : c + n;
+      const o = (y * S + x) * 4;
+      d[o] = v - 4; d[o + 1] = v - 2; d[o + 2] = v - 6; d[o + 3] = 255;
     }
+    g.putImageData(img, 0, 0);
   });
 }
-/* 卵石海棠纹：同心卵石环 + 四瓣海棠 */
 function pebbleTex(){
   return canvasTex((g, S) => {
     g.fillStyle = '#7d7a70'; g.fillRect(0, 0, S, S);
-    const prng = mulberry32(91);
-    for (let k = 0; k < 1400; k++){
-      const x = prng() * S, y = prng() * S, r = 2 + prng() * 3.2, v = 150 + ((prng() * 70) | 0);
+    const pr = mulberry32(91);
+    for (let k = 0; k < 1500; k++){
+      const x = pr() * S, y = pr() * S, r = 2 + pr() * 3.2, v = 150 + ((pr() * 70) | 0);
       g.fillStyle = `rgb(${v},${v - 4},${v - 14})`;
-      g.beginPath(); g.ellipse(x, y, r, r * 0.7, prng() * 3, 0, Math.PI * 2); g.fill();
-    }
-    g.strokeStyle = 'rgba(92,88,80,0.55)'; g.lineWidth = 3;
-    for (const [cx, cy] of [[S / 4, S / 4], [3 * S / 4, S / 4], [S / 4, 3 * S / 4], [3 * S / 4, 3 * S / 4]]){
-      for (let p = 0; p < 4; p++){
-        const a = p * Math.PI / 2;
-        g.beginPath(); g.arc(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 9, 0, Math.PI * 2); g.stroke();
-      }
+      g.beginPath(); g.ellipse(x, y, r, r * 0.7, pr() * 3, 0, Math.PI * 2); g.fill();
     }
   });
 }
-/* 贴地带（平面网格逐顶点贴地形 + 抬高 lift）：rect 或圆 */
-function groundPatch(x0, x1, z0, z1, lift, mat, segM = 0.5, repeat = 1){
-  const w = x1 - x0, d = z1 - z0;
-  const g = new THREE.PlaneGeometry(w, d, Math.max(1, Math.ceil(w / segM)), Math.max(1, Math.ceil(d / segM)));
-  g.rotateX(-Math.PI / 2);
-  const pos = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < pos.count; i++){
-    const x = pos.getX(i) + (x0 + x1) / 2, z = pos.getZ(i) + (z0 + z1) / 2;
-    pos.setXYZ(i, x, gy(x, z) + lift, z);
-    uv.setXY(i, x * repeat, z * repeat);
+/* 曲径：Catmull-Rom 中线 → 贴地带（逐顶点取地形 + lift），UV 按米 */
+function pathRibbon(pts, w, lift, mat){
+  const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+  const L = curve.getLength(), n = Math.max(8, Math.ceil(L / 0.2));
+  const pos = [], uv = [], idx = [];
+  for (let i = 0; i <= n; i++){
+    const u = i / n, p = curve.getPointAt(u), t = curve.getTangentAt(u);
+    const nx = -t.z, nz = t.x;
+    /* 宽度轻微起伏（石板路不是等宽带子） */
+    const ww = w * (1 + 0.08 * Math.sin(u * 17.3));
+    for (const s of [-1, 1]){
+      const x = p.x + nx * ww / 2 * s, z = p.z + nz * ww / 2 * s;
+      pos.push(x, gy(x, z) + lift, z);
+      uv.push(x * 0.85, z * 0.85);
+    }
+    if (i < n){ const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false;
-  return m;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  /* 绕序可能朝下：法线 y<0 就翻 */
+  if (g.attributes.normal.getY(0) < 0){ for (let i = 0; i < idx.length; i += 3){ const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
+  return { mesh: m, curve };
 }
 function groundDisc(cx, cz, r, lift, mat){
-  const g = new THREE.CircleGeometry(r, 40, 0, Math.PI * 2);
+  const g = new THREE.CircleGeometry(r, 36);
   g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < pos.count; i++){
     const x = pos.getX(i) + cx, z = pos.getZ(i) + cz;
     pos.setXYZ(i, x, gy(x, z) + lift, z);
-    uv.setXY(i, (x - cx) * 0.9, (z - cz) * 0.9);          // 每 1.1m 一张，纹样不放大成整盘大圈
+    uv.setXY(i, x * 0.9, z * 0.9);
   }
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
   return m;
 }
-/* 竹篱：一段 A→B，立柱每 1.2m、两道横档、菱格斜片 */
-function fenceRun(ax, az, bx, bz, parts){
-  const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, H = FG.fenceH;
-  const yaw = Math.atan2(ux, uz);
-  const add = (geo, x, y, z, rx, ry, rz) => {
-    geo.rotateX(rx || 0); geo.rotateZ(rz || 0); geo.rotateY(ry || 0); geo.translate(x, y, z); parts.push(geo);
-  };
-  const nPost = Math.max(1, Math.round(L / 1.2));
-  for (let i = 0; i <= nPost; i++){
-    const s = L * i / nPost, x = ax + ux * s, z = az + uz * s;
-    add(new THREE.CylinderGeometry(0.04, 0.045, H + 0.1, 6), x, gy(x, z) + (H + 0.1) / 2, z);
+/* 牡丹台台面：blob 轮廓的平顶（扇形三角化），顶高 = 台下最高地面 + h */
+function terraceTop(topY, mat){
+  const n = 48, pos = [TER.x, topY, TER.z], idx = [];
+  for (let i = 0; i <= n; i++){
+    const [x, z] = blobEdge(TER, i / n * Math.PI * 2);
+    pos.push(x, topY, z);
+    if (i < n) idx.push(0, i + 2, i + 1);
   }
-  /* 横档与斜片按地面走（每 1.2m 一小节，节内直线） */
-  for (let i = 0; i < nPost; i++){
-    const s0 = L * i / nPost, s1 = L * (i + 1) / nPost;
-    const x0 = ax + ux * s0, z0 = az + uz * s0, x1 = ax + ux * s1, z1 = az + uz * s1;
-    const y0 = gy(x0, z0), y1 = gy(x1, z1), seg = s1 - s0;
-    const pitch = Math.atan2(y1 - y0, seg);
-    for (const hh of [0.32, H - 0.06]){
-      const rail = new THREE.CylinderGeometry(0.022, 0.022, seg, 5);
-      rail.rotateZ(Math.PI / 2);                      // 沿 x
-      rail.rotateZ(pitch);
-      rail.rotateY(yaw - Math.PI / 2);
-      rail.translate((x0 + x1) / 2, (y0 + y1) / 2 + hh, (z0 + z1) / 2);
-      parts.push(rail);
-    }
-    /* 菱格：±45° 细竹片，间距 0.3m，高 0.12~H−0.1 */
-    const hLat = H - 0.22, n = Math.max(1, Math.round(seg / 0.3));
-    for (let k = 0; k < n; k++){
-      for (const sg of [1, -1]){
-        const t = (k + 0.5) / n, sx = x0 + (x1 - x0) * t, sz = z0 + (z1 - z0) * t, sy = y0 + (y1 - y0) * t;
-        const len = Math.min(hLat * Math.SQRT2, seg * 1.2);
-        const st = new THREE.CylinderGeometry(0.011, 0.011, len, 4);
-        st.rotateZ(sg * Math.PI / 4);
-        st.rotateY(yaw - Math.PI / 2);
-        st.translate(sx, sy + 0.12 + hLat / 2, sz);
-        parts.push(st);
-      }
-    }
-  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  if (g.attributes.normal.getY(0) < 0){ for (let i = 0; i < idx.length; i += 3){ const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
+  return m;
 }
 
 /** 建花圃（08-assemble 的延迟批「花圃」调用）。返回组；userData.species 供 tick 与探针读。 */
 export function makeFlowerGarden(){
   const g = new THREE.Group(); g.name = 'flowerGarden';
-  const prng = mulberry32(20261202);
-  /* ① 路网：南北甬路、东西横路（青砖人字纹）、中心花台（卵石海棠纹） */
-  const brickMat = new THREE.MeshStandardMaterial({ map: brickTex(), roughness: 0.92, color: 0xffffff });
-  registerWeatherRoles(brickMat, { snow: 1, wet: 1 });
-  const pebbleMat = new THREE.MeshStandardMaterial({ map: pebbleTex(), roughness: 0.9 });
-  registerWeatherRoles(pebbleMat, { snow: 1, wet: 1 });
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4E3B2A, roughness: 0.98 });
-  registerWeatherRoles(soilMat, { snow: 1, wet: 1 });
-  const lift = 0.035;
-  g.add(Object.assign(groundPatch(FG.cx - FG.mainW / 2, FG.cx + FG.mainW / 2, FG.zN + 0.3, FG.zS + 1.2, lift, brickMat, 0.5, 1), { name: 'fgPathMain' }));
-  g.add(Object.assign(groundPatch(FG.x0 + 0.3, FG.x1 - 0.3, FG.cz - FG.crossW / 2, FG.cz + FG.crossW / 2, lift - 0.004, brickMat, 0.5, 1), { name: 'fgPathCross' }));
-  g.add(Object.assign(groundDisc(FG.cx, FG.cz, FG.plazaR, lift + 0.006, pebbleMat), { name: 'fgPlaza' }));
-  /* ② 四畦：覆土面 + 青砖畦沿 */
-  const B = beds(), curbParts = [];
-  for (const b of B){
-    g.add(Object.assign(groundPatch(b.x0, b.x1, b.z0, b.z1, 0.05, soilMat, 0.6), { name: 'fgBedSoil' }));
-    const segs = [[b.x0, b.z0, b.x1, b.z0], [b.x1, b.z0, b.x1, b.z1], [b.x1, b.z1, b.x0, b.z1], [b.x0, b.z1, b.x0, b.z0]];
-    for (const [ax, az, bx, bz] of segs){
-      const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 0.8);
-      for (let i = 0; i < n; i++){
-        const t0 = i / n, t1 = (i + 1) / n;
-        const x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
-        const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-        if (inPlaza(mx, mz, 0.15)) continue;
-        const seg = Math.hypot(x1 - x0, z1 - z0);
-        const c = new THREE.BoxGeometry(seg + 0.02, 0.26, 0.11);
-        c.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-        c.translate(mx, gy(mx, mz) + 0.01, mz);      // 高 0.26：露明 0.14、埋 0.12
-        curbParts.push(c);
+  const prng = mulberry32(20261203);
+
+  /* ① 北墙：粉墙黛瓦 + 三扇漏窗，两端各折回 returnLen。墙脚埋进最低处地面以下。 */
+  {
+    const len = FG.x1 - FG.x0;
+    let lo = 1e9, hi = -1e9;
+    for (let x = FG.x0; x <= FG.x1; x += 0.5){ const y = gy(x, FG.wallZ); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    const H = FG.wallH + (hi - lo) + 0.15, base = lo - 0.15;
+    const holes = [-4.6, 0, 4.6].map((dx, i) => ({ x: dx, y: (hi - base) + 1.45, r: 0.48, n: i === 1 ? 8 : 6, rot: i === 1 ? Math.PI / 8 : 0 }));
+    const north = makeWallRun({ len, h: H, t: 0.32, holes });
+    north.position.set(FG.cx, base, FG.wallZ); north.name = 'fgWall';
+    g.add(north);
+    /* 漏窗花格：两向斜棂（菱花格），棂长按窗内切圆截 —— 光洞看着像施工没完 */
+    const bars = [], inner = 0.48 * Math.cos(Math.PI / 6) - 0.03;
+    for (const hd of holes){
+      for (const ang of [Math.PI / 4, -Math.PI / 4]){
+        for (let k = -2; k <= 2; k++){
+          const o = k * 0.17, len2 = 2 * Math.sqrt(Math.max(0, inner * inner - o * o));
+          if (len2 < 0.08) continue;
+          const b = new THREE.BoxGeometry(len2, 0.035, 0.07);
+          b.translate(0, o, 0); b.rotateZ(ang); b.translate(hd.x, hd.y, 0);
+          bars.push(b);
+        }
+      }
+    }
+    const latMat = new THREE.MeshStandardMaterial({ color: 0x8F8B83, roughness: 0.9 });
+    const lattice = new THREE.Mesh(mergeGeometries(bars), latMat);
+    lattice.position.set(FG.cx, base, FG.wallZ); lattice.name = 'fgLattice'; lattice.castShadow = true;
+    g.add(lattice);
+    const cap = makeWallCap(len + 0.3, 0.32, H); cap.position.set(FG.cx, base, FG.wallZ); g.add(cap);
+    for (const sx of [FG.x0, FG.x1]){
+      const rl = FG.returnLen, zc = FG.wallZ + rl / 2;
+      const rH = H - 0.5;
+      const r = makeWallRun({ len: rl, h: rH, t: 0.3, holes: [] });
+      r.rotation.y = Math.PI / 2; r.position.set(sx, base, zc); r.name = 'fgWallReturn';
+      g.add(r);
+      const rc = makeWallCap(rl, 0.3, rH); rc.rotation.y = Math.PI / 2; rc.position.set(sx, base, zc); g.add(rc);
+    }
+  }
+
+  /* ② 湖石：牡丹台两层叠石 + 各花境半埋勾边 + 入口一对。6 种石形，全部合成一张网格。 */
+  const stoneVar = [0, 1, 2, 3, 4, 5].map(i => stoneGeo(i * 3.7));
+  const rockParts = [];
+  const putStone = (x, z, y, sx, sy, sz, yaw) => {
+    const s = stoneVar[(prng() * stoneVar.length) | 0].clone();
+    s.scale(sx, sy, sz); s.rotateY(yaw); s.translate(x, y, z);
+    rockParts.push(s);
+  };
+  /* 牡丹台：台下最高地面 + h；勾边石下排大、上排小，错缝 */
+  let terHi = -1e9;
+  for (let i = 0; i < 24; i++){ const [x, z] = blobEdge(TER, i / 24 * Math.PI * 2); terHi = Math.max(terHi, gy(x, z)); }
+  const terTop = terHi + FG.terrace.h;
+  {
+    const n = 26;
+    for (let i = 0; i < n; i++){
+      const a = (i + 0.5 * prng()) / n * Math.PI * 2, [x, z] = blobEdge(TER, a);
+      const big = 0.30 + prng() * 0.14;
+      putStone(x, z, gy(x, z) + big * 0.45, big * 1.25, big * 1.05, big * 0.95, a + prng());
+      const [x2, z2] = blobEdge(TER, a + Math.PI / n);
+      const sm = 0.20 + prng() * 0.1;
+      const up = prng() < 0.25 ? 1.7 : 0.9;              // 间或一块竖起的，台沿起伏才像叠石不像一圈卵石
+      putStone(x2 + (TER.x - x2) * 0.04, z2 + (TER.z - z2) * 0.04, terTop - 0.02 + (up > 1 ? sm * 0.4 : 0), sm * 1.2, sm * up, sm, a + prng() * 2);
+    }
+    /* 台上一峰小立石（台的西侧，不压正中，留给牡丹） */
+    putStone(TER.x - 1.6, TER.z - 0.15, terTop + 0.35, 0.32, 0.75, 0.28, 0.6);
+    putStone(TER.x - 1.35, TER.z + 0.05, terTop + 0.12, 0.26, 0.34, 0.24, 1.9);
+  }
+  /* 花境：每团只在两三处点几块小石成组（"三五成组"），不沿边一路摆 —— 摆满一圈像垫脚石 */
+  for (const d of DRIFTS){
+    if (d.id === 'NW' || d.id === 'NE') continue;
+    const groups = d.rx + d.rz > 3.4 ? 3 : 2;
+    for (let gi = 0; gi < groups; gi++){
+      const a0 = d.ph + gi / groups * Math.PI * 2 + prng() * 0.6, [x0, z0] = blobEdge(d, a0);
+      const n = 2 + ((prng() * 2) | 0);
+      for (let k = 0; k < n; k++){
+        const r = (k ? 0.10 : 0.17) + prng() * 0.07;
+        const x = x0 + (prng() - 0.5) * 0.45, z = z0 + (prng() - 0.5) * 0.45;
+        putStone(x, z, gy(x, z) + r * 0.25, r * 1.2, r * (k ? 0.9 : 1.25), r, prng() * 6);
       }
     }
   }
-  /* 中心花台石沿（一圈 24 块） */
-  for (let i = 0; i < 24; i++){
-    const a0 = i / 24 * Math.PI * 2, a1 = (i + 1) / 24 * Math.PI * 2, am = (a0 + a1) / 2, r = FG.plazaR + 0.06;
-    const x = FG.cx + Math.cos(am) * r, z = FG.cz + Math.sin(am) * r;
-    const pathGap = [0, Math.PI / 2, Math.PI, Math.PI * 1.5].some(p => Math.abs(Math.atan2(Math.sin(am - p), Math.cos(am - p))) < 0.36);
-    if (pathGap) continue;                          // 四条路口不砌沿
-    const c = new THREE.BoxGeometry(0.12, 0.2, 2 * r * Math.sin(Math.PI / 24) + 0.02);
-    c.rotateY(-am);
-    c.translate(x, gy(x, z) + 0.1, z);
-    curbParts.push(c);
-  }
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0x5F625E, roughness: 0.9 });
-  registerWeatherRoles(curbMat, { snow: 1, wet: 1 });
-  const curbs = new THREE.Mesh(mergeGeometries(curbParts.map(p => p.index ? p.toNonIndexed() : p)), curbMat);
-  curbs.name = 'fgCurbs'; curbs.castShadow = true; curbs.receiveShadow = true;
-  g.add(curbs);
-  /* ③ 竹篱（西、北、东三面 + 南面门两侧） + 南门竹门楣 */
-  const fence = [];
-  const gx0 = FG.cx - FG.gateW / 2, gx1 = FG.cx + FG.gateW / 2;
-  fenceRun(FG.x0, FG.zS, FG.x0, FG.zN, fence);
-  fenceRun(FG.x0, FG.zN, FG.x1, FG.zN, fence);
-  fenceRun(FG.x1, FG.zN, FG.x1, FG.zS, fence);
-  fenceRun(FG.x1, FG.zS, gx1, FG.zS, fence);
-  fenceRun(gx0, FG.zS, FG.x0, FG.zS, fence);
-  /* 门楣：两根门柱 + 半圆竹拱 + 一道横梁 */
-  const gyG = gy(FG.cx, FG.zS);
-  for (const x of [gx0, gx1]){ const p = new THREE.CylinderGeometry(0.06, 0.07, 2.25, 8); p.translate(x, gyG + 1.125, FG.zS); fence.push(p); }
-  const arch = new THREE.TorusGeometry(FG.gateW / 2, 0.045, 6, 18, Math.PI);
-  arch.translate(FG.cx, gyG + 2.2, FG.zS); fence.push(arch);
-  const beam = new THREE.CylinderGeometry(0.04, 0.04, FG.gateW + 0.5, 6); beam.rotateZ(Math.PI / 2); beam.translate(FG.cx, gyG + 2.2, FG.zS); fence.push(beam);
-  const fenceMat = (MAT.bambooA || MAT.wood).clone();
-  fenceMat.color = new THREE.Color(0xB59A62);
-  /* ⚠️ 2026-12-03（weather-coverage G4 红门）：clone 会把源材质 userData **整体浅拷**过来，
-     bambooA 已被 initEnvScene 装过雪 ⇒ fenceMat.userData.snowInstalled 一出生就是 true，
-     registerWeatherRoles 的晚注册补装在 installSnow 第一行守卫就被"已装过"骗过 →
-     篱笆进雪表却永远收不到注入（冬天不积雪，状态全对不报错）。
-     任何从雪表材质 clone 出的新材质都必须清这个标记，这是结构性纪律不是本处特例。 */
-  if (fenceMat.userData) fenceMat.userData.snowInstalled = false;
-  registerWeatherRoles(fenceMat, { snow: 1, wet: 1 });
-  const fenceMesh = new THREE.Mesh(mergeGeometries(fence.map(p => { const q = p.index ? p.toNonIndexed() : p; if (q.attributes.uv) q.deleteAttribute('uv'); return q; })), fenceMat);
-  fenceMesh.name = 'fgFence'; fenceMesh.castShadow = true; fenceMesh.receiveShadow = true;
-  g.add(fenceMesh);
-  /* ④ 中心小太湖石（"云头雨脚"：脚细、腰收、顶展，fbm 皱褶，高 1.45m）+ 两只石鼓凳。
-     用球面网格逐顶点按剖面 + 噪声推出（索引几何 ⇒ 法线平滑，不是碎面多面体）；不调 06h 的 makeTaihuPeak ——
-     那个吃全局 rr() 流，会让全园布局漂移。 */
-  const rg = new THREE.SphereGeometry(1, 36, 28);
-  {
-    const pos = rg.attributes.position, H = 1.45, R = 0.30;
-    for (let k = 0; k < pos.count; k++){
-      const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
-      const t = (y + 1) / 2, a = Math.atan2(z, x);
-      const prof = (0.55 + 0.45 * Math.sqrt(Math.min(1, t / 0.25))) * (1 - 0.18 * Math.sin(Math.PI * Math.min(1, t / 0.6)))
-                 * (1 + 0.9 * Math.pow(Math.max(0, t - 0.45) / 0.55, 1.1)) * (1 - 0.7 * Math.pow(Math.max(0, t - 0.86) / 0.14, 1.5));
-      const n = fbm3(x * 2.2, t * 3.1, z * 2.2, 1202, 4);
-      const wr = R * prof * (0.78 + 0.5 * n + 0.06 * Math.sin(a * 5 + t * 9));
-      const lean = 0.10 * Math.sin(t * 2.4);
-      const rh = Math.hypot(x, z) || 1;
-      pos.setXYZ(k, x / rh * wr * Math.sqrt(1 - y * y) * (rh > 1e-6 ? 1 : 0) + lean, t * H, z / rh * wr * Math.sqrt(1 - y * y) * (rh > 1e-6 ? 1 : 0));
-    }
-    rg.computeVertexNormals();
-  }
-  const rock = new THREE.Mesh(rg, MAT.taihu || MAT.rock);
-  rock.position.set(FG.cx, gy(FG.cx, FG.cz) - 0.05, FG.cz);
-  rock.name = 'fgRock'; rock.castShadow = true; rock.receiveShadow = true;
-  g.add(rock);
-  for (const a of [Math.PI * 0.82, Math.PI * 1.18]){
-    const x = FG.cx + Math.cos(a) * 1.15, z = FG.cz + Math.sin(a) * 1.15;
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.42, 14), MAT.stone);
-    s.position.set(x, gy(x, z) + 0.25, z); s.name = 'fgStool'; s.castShadow = true; s.receiveShadow = true;
+  for (const [x, z, r] of [[38.9, -7.9, 0.42], [41.2, -8.1, 0.32]]) putStone(x, z, gy(x, z) + r * 0.3, r * 1.3, r * 1.25, r, prng() * 6);
+  const rockMat = MAT.taihu || MAT.rock;
+  const rocks = new THREE.Mesh(mergeGeometries(rockParts), rockMat);
+  rocks.name = 'fgRocks'; rocks.castShadow = true; rocks.receiveShadow = true;
+  g.add(rocks);
+  /* 台面：深青苔土（上面再种书带草 / 牡丹） */
+  const mossMat = new THREE.MeshStandardMaterial({ color: 0x4A5634, roughness: 0.98 });
+  registerWeatherRoles(mossMat, { snow: 1, wet: 1 });
+  g.add(Object.assign(terraceTop(terTop, mossMat), { name: 'fgTerraceTop' }));
+
+  /* ③ 曲径（冰裂纹）+ 台前卵石小场 + 两只石鼓凳 */
+  const iceMat = new THREE.MeshStandardMaterial({ map: iceCrackTex(), roughness: 0.9 });
+  registerWeatherRoles(iceMat, { snow: 1, wet: 1 });
+  const { mesh: pathMesh, curve } = pathRibbon(FG.path, FG.pathW, 0.03, iceMat);
+  pathMesh.name = 'fgPath'; g.add(pathMesh);
+  const pebMat = new THREE.MeshStandardMaterial({ map: pebbleTex(), roughness: 0.9 });
+  registerWeatherRoles(pebMat, { snow: 1, wet: 1 });
+  g.add(Object.assign(groundDisc(FG.plaza.x, FG.plaza.z, FG.plaza.r, 0.034, pebMat), { name: 'fgPlaza' }));
+  for (const dx of [-1.15, 1.15]){
+    const x = FG.plaza.x + dx, z = FG.plaza.z + 0.15;
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.42, 16), MAT.stone);
+    s.position.set(x, gy(x, z) + 0.22, z); s.name = 'fgStool'; s.castShadow = true; s.receiveShadow = true;
     g.add(s);
   }
 
-  /* ⑤ 花：按季节分套 */
+  /* ④ 花木 */
   const species = [];
-  const inner = (b, m) => ({ x0: b.x0 + m, x1: b.x1 - m, z0: b.z0 + m, z1: b.z1 - m });
-  const centerRect = (b, fx, fz) => {
-    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, hw = (b.x1 - b.x0) * fx / 2, hd = (b.z1 - b.z0) * fz / 2;
-    return { x0: cx - hw, x1: cx + hw, z0: cz - hd, z1: cz + hd };
-  };
-  const all = (fn) => B.flatMap(fn);
-  /* 春：二月兰铺满 + 牡丹畦心 */
-  species.push(plantSpecies('orycho', all(b => scatter(inner(b, 0.12), 0.24, prng)), prng));
-  species.push(plantSpecies('peony', all(b => scatter(centerRect(b, 0.62, 0.5), 0.85, prng)), prng));
-  /* 夏：萱草（西南 / 东北）、凤仙（东南 / 西北）、篱下蜀葵 */
-  species.push(plantSpecies('daylily', [0, 3].flatMap(i => scatter(inner(B[i], 0.12), 0.34, prng)), prng));
-  species.push(plantSpecies('impatiens', [1, 2].flatMap(i => scatter(inner(B[i], 0.12), 0.27, prng)), prng));
-  const strip = [];
-  for (let x = FG.x0 + 0.5; x < FG.x1 - 0.4; x += 0.72) strip.push([x + (prng() - 0.5) * 0.2, FG.zN + 0.42 + (prng() - 0.5) * 0.12]);
-  for (let z = FG.zN + 1.2; z < FG.zS - 0.6; z += 0.72){
-    strip.push([FG.x0 + 0.42 + (prng() - 0.5) * 0.12, z + (prng() - 0.5) * 0.2]);
-    strip.push([FG.x1 - 0.42 + (prng() - 0.5) * 0.12, z + (prng() - 0.5) * 0.2]);
+  const D = Object.fromEntries(DRIFTS.map(d => [d.id, d]));
+  const onTer = (pts) => pts.map(([x, z]) => [x, z, terTop]);
+  const terPts = (step, inner) => scatterDrift(TER, step, prng, inner).filter(([x, z]) => !(x < TER.x - 1.1 && Math.abs(z - TER.z) < 0.5));
+  /* 春 */
+  species.push(plantSpecies('peony', onTer(terPts(0.55, 0.82)), prng));
+  species.push(plantSpecies('orycho', ['W', 'E', 'SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.22, prng)), prng));
+  /* 夏：萱草三团（W / SW / SE）、绣球一团（E，灌木，叶 4~11 月）、蜀葵立在 W / E 两团的北缘作背景 */
+  species.push(plantSpecies('daylily', ['W', 'SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.36, prng)), prng));
+  species.push(plantSpecies('hydrangea', scatterDrift(D.E, 0.95, prng, 0.72), prng));
+  species.push(plantSpecies('hollyhock', ['W', 'E'].flatMap(k => scatterDrift(D[k], 0.5, prng, 0.9).filter(([, z]) => z < D[k].z - D[k].rz * 0.4)), prng));
+  /* 秋：菊三团一团一色（W 黄 / SW 白 / SE 紫）；E 团绣球叶仍绿 */
+  const mumCols = (x, z) => { let best = 'W', bd = 1e9; for (const k of ['W', 'SW', 'SE']){ const r = blobR(D[k], x, z); if (r < bd){ bd = r; best = k; } } return MUM_BY_DRIFT[best]; };
+  species.push(plantSpecies('mum', ['W', 'SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.30, prng)), prng, mumCols));
+  /* 冬 + 常绿骨架：墙角两株蜡梅、东西两株山茶、南天竹四丛（台两侧墙下 + 曲径两旁）、台前水仙 */
+  species.push(plantSpecies('wintersweet', [[34.2, -16.6], [45.8, -16.6]], prng));
+  species.push(plantSpecies('camellia', [[33.4, -10.9], [46.7, -10.6]], prng));
+  species.push(plantSpecies('nandina', [[36.55, -16.85], [43.45, -16.85], [38.25, -11.6], [41.8, -10.7]], prng));
+  const narc = [];
+  for (let i = 0; i < 34; i++){
+    const a = Math.PI * (0.12 + 0.76 * i / 33), [x, z] = blobEdge(TER, a);
+    const nx = x + (prng() - 0.5) * 0.15, nz = z + 0.32 + prng() * 0.22;
+    if (Math.hypot(nx - FG.plaza.x, nz - FG.plaza.z) < FG.plaza.r + 0.15) continue;
+    narc.push([nx, nz]);
   }
-  species.push(plantSpecies('hollyhock', strip.filter(([x, z]) => !(Math.abs(z - FG.cz) < FG.crossW / 2 + 0.2)), prng));
-  /* 秋：菊花四畦分色 + 畦沿鸡冠花 */
-  const bedOf = (x, z) => (x < FG.cx ? 0 : 1) + (z < FG.cz ? 2 : 0);
-  species.push(plantSpecies('mum', all(b => scatter(inner(b, 0.32), 0.3, prng)), prng, (x, z) => MUM_BY_BED[bedOf(x, z)]));
-  const edge = [];
-  for (const b of B){
-    for (let x = b.x0 + 0.2; x < b.x1 - 0.1; x += 0.3){ edge.push([x, b.z0 + 0.16]); edge.push([x, b.z1 - 0.16]); }
+  species.push(plantSpecies('narcissus', narc, prng));
+
+  /* ⑤ 书带草（沿阶草）：常绿地被，镶在曲径两侧、各花境外缘与牡丹台台面 —— 冬天也不露土 */
+  const tufts = [];
+  {
+    const L = curve.getLength();
+    for (let s = 0.2; s < L; s += 0.22){
+      const p = curve.getPointAt(s / L), t = curve.getTangentAt(s / L);
+      for (const sd of [-1, 1]){
+        if (prng() < 0.2) continue;
+        const off = FG.pathW / 2 + 0.12 + prng() * 0.1;
+        tufts.push([p.x - t.z * off * sd, p.z + t.x * off * sd]);
+      }
+    }
+    for (const d of DRIFTS){
+      const n = Math.round((d.rx + d.rz) * 7);
+      for (let i = 0; i < n; i++){
+        const a = i / n * Math.PI * 2 + prng() * 0.2, [x, z] = blobEdge(d, a);
+        const k = 0.88 + prng() * 0.12;
+        tufts.push([d.x + (x - d.x) * k, d.z + (z - d.z) * k]);
+      }
+    }
   }
-  species.push(plantSpecies('celosia', edge.filter(([x, z]) => !inPlaza(x, z, 0.4)), prng));
-  /* 冬：山茶（畦外角 4 + 门侧 2，常绿）+ 花台一圈水仙 */
-  const cam = [
-    [B[0].x0 + 0.5, B[0].z1 - 0.5], [B[1].x1 - 0.5, B[1].z1 - 0.5], [B[2].x0 + 0.5, B[2].z0 + 0.5], [B[3].x1 - 0.5, B[3].z0 + 0.5],
-    [FG.cx - FG.gateW / 2 - 0.75, FG.zS - 0.75], [FG.cx + FG.gateW / 2 + 0.75, FG.zS - 0.75],
-  ];
-  species.push(plantSpecies('camellia', cam, prng));
-  const ring = [];
-  for (let i = 0; i < 40; i++){
-    const a = i / 40 * Math.PI * 2;
-    if ([0, Math.PI / 2, Math.PI, Math.PI * 1.5].some(p => Math.abs(Math.atan2(Math.sin(a - p), Math.cos(a - p))) < 0.42)) continue;
-    const r = FG.plazaR + 0.32 + (prng() - 0.5) * 0.08;
-    ring.push([FG.cx + Math.cos(a) * r, FG.cz + Math.sin(a) * r]);
-  }
-  species.push(plantSpecies('narcissus', ring, prng));
-  for (const s of species){ g.add(s.leaves); g.add(s.heads); }
+  /* 花境团内也铺一层稀疏书带草：换季花撤了（冬天），团块仍是一片常绿种植，不是空草坪 */
+  for (const k of ['W', 'E', 'SW', 'SE']) for (const pt of scatterDrift(D[k], 0.29, prng, 0.95)) tufts.push(pt);
+  const ter = scatterDrift(TER, 0.24, prng, 0.9).map(([x, z]) => [x, z, terTop]);
+  species.push(plantSpecies('ophio', tufts.concat(ter), prng));
+
+  for (const s of species){ g.add(s.leaves); g.add(s.heads); if (s.twigs) g.add(s.twigs); }
   g.userData.species = species;
   g.userData.flowerGarden = true;
-  /* 不进 mergeStatics（实例网格 + 每帧改 uniform） */
+  g.userData.walk = FG.path.slice();
   g.traverse(o => { if (o.isMesh) o.userData.noMerge = true; });
   FLOWER_GARDEN.group = g;
   tickFlowerGarden(true);
   return g;
 }
+/* 书带草：只有叶，没有花（perHead 0），四季常绿 */
+SPECIES.ophio = { ch: 'always', leafCh: 'always', leaf: 0x3C5E32, head: 'small', hr: 0.01, h: [0.20, 0.28], lr: 0.21, blades: 11, bw: 0.24, bend: 0.75, cols: [0x6E5AA0], perHead: 0 };
 
 export const FLOWER_GARDEN = { group: null };
 const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
-/** 每帧：按物候通道写生长量（值变了才写）。常绿山茶的叶丛恒在，只有花随通道开合。 */
+const chan = (p, k) => (k === 'always' ? 1 : (p[k] || 0));
+/** 每帧：按物候通道写生长量（值变了才写）。常绿的叶恒为 1；雪厚时花头收一些（雪压花）。 */
 export function tickFlowerGarden(force = false){
   const g = FLOWER_GARDEN.group, p = ENV_REF.cur;
   if (!g || !p) return;
-  const snowHide = 1 - 0.75 * Math.max(0, Math.min(1, p.snowCover || 0));
+  const snowHide = 1 - 0.6 * Math.max(0, Math.min(1, p.snowCover || 0));
   for (const s of g.userData.species){
-    const v = ease(p[s.ch] || 0);
+    const v = ease(chan(p, s.ch));
     const head = v * (s.shrub ? 1 : snowHide);
-    const leaf = s.shrub ? 1 : ease(Math.min(1, (p[s.ch] || 0) * 1.6));
+    const leaf = s.leafCh ? ease(chan(p, s.leafCh)) : ease(Math.min(1, chan(p, s.ch) * 1.6));
     const key = Math.round(head * 200) * 1000 + Math.round(leaf * 200);
     if (!force && key === s.grow) continue;
     s.grow = key;
     s.heads.material.userData.uGrow.value = Math.max(0.001, head);
     s.leaves.material.userData.uGrow.value = Math.max(0.001, leaf);
-    s.heads.visible = head > 0.02;
+    s.heads.visible = head > 0.02 && s.heads.count > 0;
     s.leaves.visible = leaf > 0.02;
   }
 }

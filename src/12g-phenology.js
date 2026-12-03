@@ -44,13 +44,17 @@ export const PHENO = {
   /* ── 马厩后花圃（2026-12-02）：一畦一季一种的"换季摆花"，曲线即"摆上 → 盛花 → 撤换"。 ── */
   gardenOrycho:   [[5.5, 0], [6.5, 0.6], [7.3, 1], [10.8, 1], [11.6, 0.3], [12.2, 0]],      // 二月兰 3上~4中（4/12 仍盛）
   gardenPeony:    [[9.0, 0], [9.6, 0.7], [9.95, 1], [12.4, 1], [13.0, 0.3], [13.4, 0]],      // 牡丹 4上~5上（苏州清明至谷雨）
+  gardenPeonyLeaf:[[6.5, 0], [8.0, 0.6], [9.0, 1], [30.0, 1], [31.5, 0.3], [32.2, 0]],       // 牡丹叶：3 月萌、11 月落
   gardenDaylily:  [[15.0, 0], [15.8, 0.6], [16.4, 1], [20.4, 1], [21.0, 0.3], [21.4, 0]],     // 萱草 6~7 月
   gardenHollyhock:[[13.8, 0], [14.6, 0.6], [15.2, 1], [20.0, 1], [20.8, 0.3], [21.2, 0]],     // 蜀葵 5下~7 月
-  gardenImpatiens:[[16.8, 0], [17.6, 0.6], [18.2, 1], [24.4, 1], [25.2, 0.3], [25.8, 0]],     // 凤仙 6下~8 月
+  gardenHydrangea:[[14.0, 0], [14.8, 0.6], [15.4, 1], [20.4, 1], [21.4, 0.3], [22.0, 0]],     // 绣球 5中~7 月
+  gardenHydrangeaLeaf:[[9.0, 0], [10.2, 0.6], [11.0, 1], [31.0, 1], [32.2, 0.3], [32.8, 0]],  // 绣球叶 4~11 月
   gardenMum:      [[26.8, 0], [27.4, 0.6], [27.9, 1], [32.4, 1], [33.0, 0.3], [33.4, 0]],     // 菊 10上~11下（苏州菊展）
-  gardenCelosia:  [[20.0, 0], [20.8, 0.6], [21.4, 1], [29.0, 1], [29.6, 0.3], [30.0, 0]],     // 鸡冠花 7下~10中
   gardenCamellia: [[0.0, 1], [7.6, 1], [8.6, 0.3], [9.2, 0], [33.0, 0], [34.0, 0.6], [34.8, 1]],  // 山茶 12中~3中（跨年）
   gardenNarcissus:[[0.0, 1], [4.8, 1], [5.6, 0.3], [6.2, 0], [33.4, 0], [34.2, 0.6], [35.0, 1]],  // 水仙 12中~2中（跨年）
+  gardenWintersweet:[[3.4, 1], [4.0, 0.4], [4.5, 0], [33.3, 0], [34.0, 0.7], [34.6, 1]],       // 蜡梅 12中~2上（同园中腊梅曲线）
+  gardenWintersweetLeaf:[[9.0, 0], [10.5, 0.7], [11.5, 1], [30.5, 1], [32.0, 0.2], [33.0, 0]], // 蜡梅叶：4 月展叶、11 月落尽（冬天只剩枝与花）
+  gardenNandinaBerry:[[0.0, 1], [6.0, 1], [7.5, 0.3], [8.5, 0], [29.5, 0], [31.0, 0.6], [32.0, 1]], // 南天竹红果 11~3 月
 };
 
 const ss = (t) => t * t * (3 - 2 * t);
@@ -113,9 +117,11 @@ export function phenoChannels(doy){
     lotusBloom: stage[0] === 'lotusBloom' ? stage[1] : 0,
     lotusPod: stage[0] === 'lotusPod' ? stage[1] : 0,
     osmanthusShow: v('osmanthus'), autumnFoliage: v('autumnFoliage'),
-    gardenOrycho: v('gardenOrycho'), gardenPeony: v('gardenPeony'), gardenDaylily: v('gardenDaylily'),
-    gardenHollyhock: v('gardenHollyhock'), gardenImpatiens: v('gardenImpatiens'), gardenMum: v('gardenMum'),
-    gardenCelosia: v('gardenCelosia'), gardenCamellia: v('gardenCamellia'), gardenNarcissus: v('gardenNarcissus'),
+    gardenOrycho: v('gardenOrycho'), gardenPeony: v('gardenPeony'), gardenPeonyLeaf: v('gardenPeonyLeaf'),
+    gardenDaylily: v('gardenDaylily'), gardenHollyhock: v('gardenHollyhock'), gardenHydrangea: v('gardenHydrangea'),
+    gardenHydrangeaLeaf: v('gardenHydrangeaLeaf'), gardenMum: v('gardenMum'), gardenCamellia: v('gardenCamellia'),
+    gardenNarcissus: v('gardenNarcissus'), gardenWintersweet: v('gardenWintersweet'),
+    gardenWintersweetLeaf: v('gardenWintersweetLeaf'), gardenNandinaBerry: v('gardenNandinaBerry'),
   };
 }
 
