@@ -8,8 +8,8 @@ import { mulberry32, HOOKS } from './00-config.js';
 import { _stT, advanceStableTime, applyTinkerPose, applyRodinPose, _tv, HORSE_GLB, installHorseRig, HORSE_TOTAL_H, tinkerBuffer, tinkerLoader, tinkerMaterial, markCoatPoints, slimNeck, TINKER_ANIM_BONES, markTinkerHorse } from './15b-horse-rig.js';
 import { THREE, mergeGeometries } from '../vendor.js';
 import { makeSoftAlphaTex, prRange } from './15a-shared.js';
-import { ENV } from './12-env.js';
-import { camera, scene, renderer } from './02-scene.js';
+import { BREATH, makeBreathMesh, breathDrift, breathFade, writePuff, flushPuffs } from './06n-breath.js';
+import { scene, renderer } from './02-scene.js';
 import { tubeRadiusRamp } from './06-vegetation.js';
 import { markCasterBoxDirty } from './09-lights.js';
 import { mesh, box } from './03-factory.js';
@@ -24,8 +24,7 @@ export const HORSE_LIFE = [];
 export const _sr = mulberry32(20261011);          // 私有流：事件间隔/相位/抖颈方向
 /* 白雾 billboard 的临时对象（2026-10-27 复核 C1：原来 tickStableLife 每帧 new 四个，
    挪模块级复用 —— 单线程、同步体里用完即弃，与 15b 的 _tq/_te 同一套做法）。 */
-const _lifeM = new THREE.Matrix4(), _lifeQ = new THREE.Quaternion(),
-      _lifeSC = new THREE.Vector3(), _lifePP = new THREE.Vector3();
+const _lifePP = new THREE.Vector3(), _lifeDrift = { x: 0, z: 0 };   // polish7：矩阵 / 四元数改由 06n writePuff 复用
 
 /* 诊断用：返回 HORSE_LIFE 本体（可变）。仅供探针在"冻结相位"下拍步态，
    产品逻辑不读它。用法：const h = m.horseLifeDebug().find(x=>x.gait);
@@ -76,25 +75,9 @@ export function tinkerPoseDebug(){
    CPU 不知道，所以这里照抄同一套旋转公式算出**鼻端**，再乘槽位组的世界矩阵。
    ⚠️ 四个纪律：私有流（可复现）、`raycast=()=>{}`（别拦视线判定）、`userData.aoSkip`（不进 GTAO
    法线 pass，否则亮片被当成实体写成一块黑）、**不写任何全局灯光**（与闪电/烟花/流星同一条教训）。 */
-export const horseBreathMesh = (() => {
-  const MAXB = 48;
-  const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const cx = cv.getContext('2d');
-  const grd = cx.createRadialGradient(S/2, S/2, 0, S/2, S/2, S/2);
-  grd.addColorStop(0.00, 'rgba(255,255,255,0.52)');
-  grd.addColorStop(0.45, 'rgba(255,255,255,0.20)');
-  grd.addColorStop(1.00, 'rgba(255,255,255,0)');
-  cx.fillStyle = grd; cx.fillRect(0, 0, S, S);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.45 });
-  const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, MAXB);
-  im.name = 'horseBreath';
-  im.frustumCulled = false;
-  im.raycast = () => {};
-  im.userData.aoSkip = true;
-  im.count = 0;
-  return im;
-})();
+/* polish7（2026-12-04）：网格 / 材质改由 06n-breath 共享件建（每实例 aFade 淡入淡出、雾色着色），
+   名字仍是 'horseBreath'（layout-fingerprint 按名排除、horse-motion-guard 读 live 数）。 */
+export const horseBreathMesh = makeBreathMesh('horseBreath', 48, 0.45);
 
 /* ── 马的步态（2026-10-21）──────────────────────────────────────────────────
    目标：院中那匹灰马不再"站桩"，会自己走几步、偶尔小跑、停下吃草。
@@ -257,11 +240,13 @@ export function tickStableLife(dt){
   if (!HORSE_LIFE.length) return;
   /* 仿真时钟由 15b 持有（原来就是本文件里的一个 let）——本模块只读，推进走这个函数 */
   const t = advanceStableTime(dt);
-  const winter = ENV && ENV.season === 'winter';
+  /* polish7：白气不再只认"面板季节 == winter"，改看 06n 按苏州气候算出的可见度
+     （冬日清晨最浓、冬日正午很淡、深秋寒晨也会有）。旧变量名 winter 保留，语义 = "此刻呵气可见"。 */
+  const winter = BREATH.vis > BREATH.minVis;
   let puff = 0;
   /* 白雾 billboard 的临时对象（2026-10-27 复核 C1：原来每帧 new 四个，挪模块级复用；
      单线程、本函数同步体里用完即弃，与 15b 的 _tq/_te 同一套做法）。 */
-  const M = _lifeM, Q = _lifeQ, SC = _lifeSC, PP = _lifePP;
+  const PP = _lifePP;
   for (const h of HORSE_LIFE){
     const ph = h.phase;
     /* 2026-10-21：步态（走/小跑/停下吃草）—— 只有配了 gait 的马会动，其余原样。 */
@@ -375,10 +360,14 @@ export function tickStableLife(dt){
   const im = horseBreathMesh;
   if (im){
     const anyLife = anyBreathAlive();                   // 原为每帧两层 some 闭包
-    if (!anyLife){ if (im.count !== 0) im.count = 0; }
+    if (!anyLife){ if (im.count !== 0) flushPuffs(im, 0); }
     else {
+      breathDrift(_lifeDrift);
       for (const h of HORSE_LIFE){
         if (!h.breath) continue;
+        /* polish7：槽位组世界矩阵每匹马每帧只更一次（原来每团白雾各调一次 updateWorldMatrix(true)，
+           最多 42 团 × 整条父链） */
+        let gmReady = false;
         for (const b of h.breath){
           if (b.life <= 0) continue;
           b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -388,15 +377,15 @@ export function tickStableLife(dt){
           const size = 0.09 + 0.21 * u;
           if (puff < im.instanceMatrix.count){
             PP.set(b.x, b.y, b.z);
-            if (!b.world){ h.group.updateWorldMatrix(true, false); PP.applyMatrix4(h.group.matrixWorld); }
-            Q.copy(camera.quaternion); SC.set(size, size, size);
-            M.compose(PP, Q, SC); im.setMatrixAt(puff, M); puff++;
+            if (!b.world){ if (!gmReady){ h.group.updateWorldMatrix(true, false); gmReady = true; } PP.applyMatrix4(h.group.matrixWorld); }
+            /* polish7：风漂在**世界**坐标里加（局部点已在上一行变到世界），按已活时长累计 */
+            const age = 1.35 - b.life;
+            writePuff(im, puff, PP.x + _lifeDrift.x * age, PP.y, PP.z + _lifeDrift.z * age, size, breathFade(u));
+            puff++;
           }
         }
       }
-      im.count = puff;
-      im.instanceMatrix.needsUpdate = true;
-      im.visible = puff > 0;
+      flushPuffs(im, puff);
     }
   }
 }

@@ -179,6 +179,28 @@ const DROOP_GLSL = `
           vec2 bdShift = bdH > 1e-4 ? bdD * (bdH2 / bdH - 1.0) : vec2(0.0);
           transformed += inverse(mat3(modelMatrix)) * vec3(bdShift.x, -bdDrop, bdShift.y);
         }`;
+/* 法线随垂（polish7）：叶面绕株心转下去了，法线不转 ⇒ 垂到 50° 的枯叶仍按"水平叶"受光，
+   正午从上看一片发亮、读不出"耷拉"。按下垂曲线在该点的斜率 d(drop)/dh 求倾角 θ，
+   把世界法线绕"水平切向轴"转 −θ（叶面外倾 ⇒ 法线向外倒），再用 transpose(M3) 变回物体空间
+   （模型矩阵等比缩放，正交部分的逆 = 转置，长度由 normalize 收）。只进主材质，深度材质不需要法线。 */
+const DROOP_NORMAL_GLSL = `
+        {
+          vec4 bnW = modelMatrix * vec4(position, 1.0);
+          vec2 bnD = bnW.xz - uBananaBase.xz;
+          float bnH = length(bnD);
+          float bnK = clamp(uBananaDry, 0.0, 1.0);
+          float bnSlope = bnK * (${(2 * BANANA_DROOP.K).toFixed(4)} * bnH < ${BANANA_DROOP.CAP.toFixed(4)} ? ${(2 * BANANA_DROOP.K).toFixed(4)} * bnH : ${BANANA_DROOP.CAP.toFixed(4)});
+          if (bnH > 1e-4 && bnSlope > 1e-4){
+            float bnA = -atan(bnSlope);
+            vec2 bnR = bnD / bnH;
+            vec3 bnAx = vec3(-bnR.y, 0.0, bnR.x);
+            mat3 bnM3 = mat3(modelMatrix);
+            vec3 bnN = normalize(bnM3 * objectNormal);
+            float c = cos(bnA), sn = sin(bnA);
+            bnN = bnN * c + cross(bnAx, bnN) * sn + bnAx * dot(bnAx, bnN) * (1.0 - c);
+            objectNormal = normalize(transpose(bnM3) * bnN);
+          }
+        }`;
 function droopVertex(vs){
   return vs
     .replace('#include <common>', '#include <common>\nuniform float uBananaDry;\nuniform vec3 uBananaBase;')
@@ -227,7 +249,8 @@ export function injectBananaDry(mat){
     shader.uniforms.uBananaDry = bananaDryUniform;
     shader.uniforms.uBananaBase = baseU;
     shader.uniforms.uBananaDryColor = { value: bananaDryColor };
-    shader.vertexShader = droopVertex(shader.vertexShader);
+    shader.vertexShader = droopVertex(shader.vertexShader)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + DROOP_NORMAL_GLSL);
     /* 枯黄：保明度换色（与 seasonTint 同一套写法），只在干态混入 ——
        湿叶时完全不动，避免把夏景压暗。 */
     shader.fragmentShader = shader.fragmentShader

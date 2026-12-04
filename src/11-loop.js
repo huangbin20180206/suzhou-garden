@@ -11,6 +11,7 @@ import { camera, renderer, GPU_TIER, GPU_TIER_FORCED, ACTIVE_QUALITY, QUALITY_PR
          QOS_IMMUNE, SOFTWARE_GL, PROBE_DRIVEN, scene, skyMesh, rainbowMesh, controls, SUPERSAMPLE, resetCamera, GPU_NAME, world, CAM_MIN_DIST, envBakeState, SHADOW_CAP } from './02-scene.js';
 import { composer, gtaoPass, AO_ENABLED, collectAOSkip, bloom, setHFogEnabled, setGradeSoftenConfig, gradeSoftenState, gradePass } from './10-post.js';
 import { WIND, waterNormalTex, waterSurface, MAT, WET_MATS } from './01-materials.js';
+import { updateBreathEnv, tickFigureBreath } from './06n-breath.js';
 import { natureGates, koiBreachRate, windNature, KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
 import { ENV, applyState, realSeasonBoot, setRealSeason, realSeasonState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev } from './12-env.js';
 import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.js';
@@ -969,6 +970,7 @@ function frameWork(){
   /* 马厩那 6 匹马的"生活"（2026-10-11）：低头吃草 / 摇尾 / 抬蹄 / 抬头抖颈 / 冬天口鼻白雾。
      ⚠️ 它只写**自己的**材质 uniform（着色器伪蒙皮）与自己的白雾实例矩阵 —— 不碰 root 的
      visible/position/rotation，也不写任何全局灯光（与闪电/烟花/流星同一条纪律）。 */
+  updateBreathEnv();      // polish7：呵气可见度（苏州气候气温）+ 白气着雾色，人 / 马两路共用
   tickStableLife(dt);
   /* P1 半写实人物：只写骨骼（以绑定姿态为基准），不碰 root / 灯光 / 材质。 */
   /* 2026-11-24 · 第 5 批：经 tickBySteps 按策略调。2026-11-25 起默认开 = 每个固定步各调一次 tickActors(1/60)；
@@ -1533,6 +1535,8 @@ function frameWork(){
        角色不可见时函数内部直接 return，不推进相位：切回来是接着做，不瞬跳。 */
     tickFigureAction(f, dt);
   }
+  /* polish7：人物呵气（冷天才有，节拍与上面衣袍呼吸同一条正弦）。只写自己的白气实例，不碰 root。 */
+  tickFigureBreath(dt, figures);
 
   if (SEASON_DEMO.on) advanceSeasonDemo(dt);
   if (WALK.state.active){ WALK.update(dt); VISTA.update(); }

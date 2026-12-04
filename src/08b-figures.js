@@ -4,6 +4,7 @@
 import { THREE } from '../vendor.js';
 import { world } from './02-scene.js';
 import { mesh } from './03-factory.js';
+import { WIND } from './01-materials.js';
 import { groundHeight } from './05-water.js';
 import { TAU, mulberry32, LADY_SCHEDULE } from './00-config.js';
 import { WALK_PATH, WALKERS, walkPointAt, WALK_SPEED, WALK_TURN, WALK_STRIDE, WALK_BOB, WALK_SWAY } from './08d-tour.js';
@@ -95,6 +96,42 @@ export const FIG_PALETTE = {
   russet:  { robe:0xA03A28, trim:0xE8DFC8, sash:0x4A2018 },   // 赭红 · 马夫（马厩）
 };
 const figMat = (color, rough) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.0, envMapIntensity: 0.3 });
+
+/* ── 袍摆随风（2026-12-04 polish7 · 自然条件下的人物响应）──────────────────────────
+   以前狂风里柳条横飞、灯笼斜摆，人的袍子却纹丝不动 —— 读作"纸片人钉在地上"。
+   做法：只给袍身回转体（robe）每顶点写一条 aHem 权重（下摆 1 → 膝上 0，平方衰减），
+   袍材质注入一段位移：顺风向偏（底值风越大越偏）+ 小幅抖动 + 下摆微微扬起；
+   雨湿袍重 ⇒ 幅度 ×(1 − 0.6·雨量)。同材质的袖 / 领 / 披没有 aHem 属性 ⇒ WebGL 默认 0，原地不动。
+   吃全园 WIND 的 uTime / uWindGlobal / uWindVec / uRain（与植被同源，风向一致），CPU 每帧零开销。
+   逃生口 ?robewind=0。⚠️ 不消耗任何 jr()（铁律 1：等量且同序）。 */
+const ROBE_WIND_ON = !(typeof location !== 'undefined' && /[?&]robewind=0(?:&|#|$)/.test(location.search || ''));
+export const ROBE_HEM = Object.freeze({ calm: 0.006, gust: 0.055, rainDamp: 0.6 });
+export function hemWeight(y, hemTop){ const k = Math.max(0, 1 - y / hemTop); return k * k; }
+function addHemFlutter(robe, hemTop){
+  if (!ROBE_WIND_ON) return;
+  const pos = robe.geometry.attributes.position, n = pos.count, w = new Float32Array(n);
+  for (let i = 0; i < n; i++) w[i] = hemWeight(pos.getY(i), hemTop);
+  robe.geometry.setAttribute('aHem', new THREE.BufferAttribute(w, 1));
+  const mat = robe.material;
+  if (mat.userData.hemFlutter) return;
+  mat.userData.hemFlutter = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = WIND.uTime; sh.uniforms.uWindGlobal = WIND.uWindGlobal;
+    sh.uniforms.uWindVec = WIND.uWindVec; sh.uniforms.uRain = WIND.uRain;
+    sh.vertexShader = 'attribute float aHem;\nuniform float uTime;\nuniform float uWindGlobal;\nuniform vec2 uWindVec;\nuniform float uRain;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (aHem > 0.0){
+          vec3 hW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          float hG = clamp(uWindGlobal, 0.0, 1.2);
+          float hPh = uTime * (2.2 + 1.6 * hG) + dot(hW.xz, vec2(3.1, 2.3));
+          float hAmp = aHem * (${ROBE_HEM.calm.toFixed(4)} + ${ROBE_HEM.gust.toFixed(4)} * hG) * (1.0 - ${ROBE_HEM.rainDamp.toFixed(2)} * clamp(uRain, 0.0, 1.0));
+          vec2 hD = uWindVec * hAmp * (0.55 + 0.45 * sin(hPh)) + vec2(-uWindVec.y, uWindVec.x) * hAmp * 0.18 * sin(hPh * 1.7 + 0.8);
+          float hLift = aHem * hAmp * 0.25 * (0.5 + 0.5 * sin(hPh * 1.3 + 1.0));
+          transformed += inverse(mat3(modelMatrix)) * vec3(hD.x, hLift, hD.y);
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'robe-hem';
+}
 /* ══ 半写实贴图与皮肤件（2026-10-06 · 用户选"第 3 档：半写实"）══════════════════
    此前的人物是"纯色积木"：头是一颗无脸黑球、袍是一片单色、手只到袖口为止。
    半写实升级 = 三件事，全部**程序化**（零外部文件，与 01-materials 的 Canvas 贴图同一套做法）：
@@ -411,6 +448,7 @@ function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe', skin =
     new THREE.Vector2(0.001, 1.31),
   ];
   const robe = mesh(new THREE.LatheGeometry(prof, 18), ink, { name:'scholarRobe' });
+  addHemFlutter(robe, 0.55);              // polish7：袍摆随风（膝上 0.55m 以下）
   g.add(robe);
   /* 腰带（2026-09-18）：参考图里人人束腰 —— 一道对比色横带把袍身切成上下两段，
      是小尺寸下最省成本的"衣服感"信号（没有它，彩色袍身仍读成一块色团）。
@@ -1158,6 +1196,7 @@ function makeChildScholar({ x = 0, z = 0, y, yaw = 0, s = 1, skin = 'moss', arms
     new THREE.Vector2(0.001, 0.96),
   ];
   const robe = mesh(new THREE.LatheGeometry(prof, 14), ink, { name:'childRobe' });
+  addHemFlutter(robe, 0.42);              // polish7：童子袍摆随风
   g.add(robe);
   // 童腰带（同成人：一道横带 = 最省成本的"衣服感"）；半径按 y=0.60 处袍半径 0.118 外放 8mm
   const cSash = mesh(new THREE.CylinderGeometry(0.124, 0.128, 0.05, 12, 1, true), cSashMat, { name:'childSash' });

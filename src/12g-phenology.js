@@ -187,3 +187,38 @@ export function seasonMaterialTargets(season){
   const src = SEASON_MATERIAL_TARGETS[season] || SEASON_MATERIAL_TARGETS.spring;
   return { ...src };
 }
+
+/* ── 气温与呵气可见度（2026-12-04 polish7）─────────────────────────────────────
+   冬天人/马口鼻冒白气，原来只看"面板季节 == winter"：腊月清晨与冬日正午一样浓，
+   深秋清晨（实际已到 5℃ 上下）却一口气都没有。改成按**苏州气候**算一个气温，再换成可见度：
+     · 月均温（苏州 1991-2020 气候平均，取整到 0.1℃）按 doy 在月中点之间线性插值（年环）；
+     · 日较差：cos 型，峰在 14:30、谷在 02:30；晴夜辐射降温大、阴雨日较差小；
+     · 天气偏置：雪 −3、雪霁 −2、暴雨 −2、细雨 −1；
+     · 可见度 = clamp((10 − T)/9)：10℃ 以上看不见，1℃ 以下最浓；湿天（雾、细雨、雨后、雪）
+       水汽近饱和，同温更显 ×1.2。
+   纯函数，无 THREE / 无 DOM；06n-breath 每帧读一次（只是十几次算术）。 */
+export const SUZHOU_TMEAN = Object.freeze([3.9, 5.9, 9.8, 15.6, 20.9, 24.6, 28.6, 28.2, 24.3, 18.9, 12.9, 6.5]);
+const TEMP_WX = Object.freeze({
+  clear:     { off:  0,   amp: 4.5, hum: 1.0 },
+  snowclear: { off: -2,   amp: 5.0, hum: 1.0 },
+  overcast:  { off:  0,   amp: 2.5, hum: 1.0 },
+  mist:      { off:  0,   amp: 2.5, hum: 1.2 },
+  afterrain: { off: -0.5, amp: 3.0, hum: 1.2 },
+  drizzle:   { off: -1,   amp: 2.0, hum: 1.2 },
+  storm:     { off: -2,   amp: 2.0, hum: 1.0 },
+  thunder:   { off: -1,   amp: 2.5, hum: 1.0 },
+  snow:      { off: -3,   amp: 1.5, hum: 1.2 },
+});
+export function airTempC(doy, hour, weather){
+  const W = TEMP_WX[weather] || TEMP_WX.clear;
+  /* 月中点：第 m 月（0 起）约在 doy = 15.2 + 30.44·m */
+  let x = ((doy - 15.2) / 30.44) % 12; if (x < 0) x += 12;
+  const i = Math.floor(x), f = x - i;
+  const mean = SUZHOU_TMEAN[i] + (SUZHOU_TMEAN[(i + 1) % 12] - SUZHOU_TMEAN[i]) * f;
+  return mean + W.off + W.amp * Math.cos(2 * Math.PI * (hour - 14.5) / 24);
+}
+export function breathVisibility(doy, hour, weather){
+  const W = TEMP_WX[weather] || TEMP_WX.clear;
+  const v = Math.max(0, Math.min(1, (10 - airTempC(doy, hour, weather)) / 9));
+  return Math.min(1, v * W.hum);
+}

@@ -177,6 +177,7 @@ const MODULES = [
   './src/06k-willow.js',
   './src/06l-orchard.js',
   './src/06m-banana.js',
+  './src/06n-breath.js',
   './src/07-ground.js',
   './src/08-assemble.js',
   './src/08b-figures.js',

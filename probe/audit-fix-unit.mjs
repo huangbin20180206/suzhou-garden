@@ -185,3 +185,57 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.ok(!/'BananaPlant' \? 'bananaShow'/.test(src12f));
   });
 }
+
+/* ── polish7（2026-12-04）呵气 / 袍摆 / 枯叶法线 ─────────────────────────────── */
+{
+  const { readFileSync } = await import('node:fs');
+  const { airTempC, breathVisibility, SEASON_DOY } = await import('../src/12g-phenology.js');
+  const src06n = readFileSync(new URL('../src/06n-breath.js', import.meta.url), 'utf8');
+  const src08b = readFileSync(new URL('../src/08b-figures.js', import.meta.url), 'utf8');
+  const src15c = readFileSync(new URL('../src/15c-horse-life.js', import.meta.url), 'utf8');
+  const src06m = readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
+  const fnBody = (src, name) => new RegExp(`export function ${name}\\(([^)]*)\\)\\{([\\s\\S]*?)\\n\\}`).exec(src);
+  const mk = (src, name) => { const m = fnBody(src, name); return new Function(...m[1].split(',').map(s => s.trim()), m[2]); };
+  const breathFade = mk(src06n, 'breathFade');
+  const BREATH_MIN = Number(/minVis: ([\d.]+)/.exec(src06n)[1]);
+  const hemWeight = new Function('y', 'hemTop', /export function hemWeight\(y, hemTop\)\{ ([^}]*) \}/.exec(src08b)[1]);
+
+  test('polish7 气温：苏州气候量级与日较差方向', () => {
+    const w6 = airTempC(SEASON_DOY.winter, 6, 'clear'), w14 = airTempC(SEASON_DOY.winter, 14.5, 'clear');
+    assert.ok(w6 < 3 && w6 > -2, `冬晨 ${w6}`);
+    assert.ok(w14 > w6 + 6, '晴天午后明显高于清晨');
+    assert.ok(airTempC(SEASON_DOY.summer, 14.5, 'clear') > 30, '盛夏午后 > 30℃');
+    assert.ok(airTempC(SEASON_DOY.winter, 6, 'snow') < w6 + 1.5, '雪天不比晴天清晨暖太多');
+    assert.ok(Math.abs(airTempC(1, 12, 'clear') - airTempC(366, 12, 'clear')) < 0.2, '年环连续');
+  });
+  test('polish7 呵气可见度：冬晨浓、冬午淡、夏全无、湿天更显', () => {
+    const W = SEASON_DOY.winter;
+    assert.ok(breathVisibility(W, 6, 'clear') > 0.8);
+    const noon = breathVisibility(W, 12.5, 'clear');
+    assert.ok(noon > 0.12 && noon < 0.4, `冬午 ${noon}（须 > 门槛 0.12：horse-motion-guard 在冬季正午验白气）`);
+    for (const s of ['spring', 'summer', 'autumn']) assert.equal(breathVisibility(SEASON_DOY[s], 12.5, 'clear'), 0, s);
+    assert.ok(breathVisibility(W, 12.5, 'mist') > noon);
+    assert.ok(breathVisibility(330, 6, 'clear') > BREATH_MIN, '11 月下旬寒晨已有白气（旧实现只认面板冬季）');
+  });
+  test('polish7 白气淡入淡出：两端为 0、中段为 1、全程有界', () => {
+    assert.equal(breathFade(0), 0); assert.ok(breathFade(1) < 1e-9);
+    assert.ok(Math.abs(breathFade(0.3) - 1) < 1e-9);
+    for (let u = 0; u <= 1.0001; u += 0.05){ const v = breathFade(u); assert.ok(v >= 0 && v <= 1); }
+  });
+  test('polish7 袍摆权重：下摆 1、膝上 0、单调', () => {
+    assert.equal(hemWeight(0, 0.55), 1); assert.equal(hemWeight(0.55, 0.55), 0); assert.equal(hemWeight(1.2, 0.55), 0);
+    assert.ok(hemWeight(0.1, 0.55) > hemWeight(0.3, 0.55));
+    assert.match(src08b, /addHemFlutter\(robe, 0\.55\)/); assert.match(src08b, /addHemFlutter\(robe, 0\.42\)/);
+    assert.ok(!/addHemFlutter[\s\S]{0,400}jr\(\)/.test(src08b.slice(src08b.indexOf('function addHemFlutter'))), '袍摆不得消耗 jr()');
+  });
+  test('polish7 马白气改看可见度，不再只认面板冬季；共享淡出', () => {
+    assert.ok(!/ENV\.season === 'winter'/.test(src15c));
+    assert.match(src15c, /BREATH\.vis > BREATH\.minVis/);
+    assert.match(src15c, /breathFade\(u\)/);
+  });
+  test('polish7 枯叶法线随垂：只进主材质', () => {
+    assert.match(src06m, /beginnormal_vertex>' \+ DROOP_NORMAL_GLSL/);
+    const depth = /function bananaDepthMat[\s\S]*?\n\}/.exec(src06m)[0];
+    assert.ok(!/DROOP_NORMAL_GLSL/.test(depth));
+  });
+}
