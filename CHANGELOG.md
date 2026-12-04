@@ -3,6 +3,12 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 默认画面或行为有变的条目都附逃生口（URL 开关）。详细的"为什么"写在代码注释和对应的 `docs/HANDOFF-*.md` 里。
 
+## polish8d · GLB 主角缎面（2026-12-04）
+- 文士 / 仕女 / 宾客 / 孩童（GLB）换 MeshPhysicalMaterial + sheen：片元里按"衣料掩膜"开关 —— 肤色（橙相、偏亮、低饱和）与发色（近黑）不吃缎光、粗糙度不变；衣料粗糙度 0.92→0.64。掩膜在重染之后求。material.color 不动（figure-audit 判色不受影响）。
+- 仆役（laborer / groom 号衣）保持哑光棉布：身份分别。
+- 主人绛紫袍 dye sat 1.35→1.12、val 0.95→0.85（缎面下旧值读成洋红）。
+- 逃生口 `?silk=0`（与程序化人物同一开关）。sw v60。
+
 ## polish8c · 夜里灯火（2026-12-04）
 - 远香堂长窗 / 山墙窗窗纸入夜从里面透出暖光（`MAT.winPaper` 随 fx.hallWarm，自发光遮罩中心亮、四周退暗带纸筋）。旧版入夜整面长窗是黑的，只有门缝一道亮。
 - 堂内加一盏无阴影暖色点光源（两盏宫灯之间，强度随 fx.hallWarm，白天 0），陈设 / 匾额 / 主客夜里看得见。随 `?furnish=0` 一起关。

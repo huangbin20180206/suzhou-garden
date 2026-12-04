@@ -663,7 +663,9 @@ const DEFS_RAW = [
        （0.03~0.10）有 0.25 安全边，脸彻底出带。⚠️ 图集 repeat=16：attribute UV 的
        0.0625 子区 ×16 后铺满全图，袍面岛遍布——**矩形选染罩不住**（会连脸罩进去），
        uRect 通道在此资产上弃用（机制保留给未来图集分区合理的资产）。 */
-    dye: { hue: 0.65, w: 0.30, shift: 0.30, sat: 1.35, val: 0.95, vMax: 0.50, pat: 0.18 },
+    /* polish8d：sat 1.35→1.12、val 0.95→0.85 —— 换上缎面后旧值读成"洋红"（掠射 sheen 再提一层亮），
+       低调的富贵是沉一点的绛紫。色相不动（figure-audit 的同框可区分只看色差，收沉不改相对色相）。 */
+    dye: { hue: 0.65, w: 0.30, shift: 0.30, sat: 1.12, val: 0.85, vMax: 0.50, pat: 0.18 },
     /* layerRange 再删（2026-11-04 定案）：碎岛图集上 UV 区间段（y 0.55~0.95）必然同时
        罩到袍面领口**和脸的 UV 岛**——恢复当天老黄即复测"脸左右肤色不一样"。
        机制性误伤，腰带领口层次放弃；"金带"同理不可做（详见 guest 的 dye 注释）。 */
@@ -1188,6 +1190,57 @@ const DYED_BODY =
   '    diffuseColor.rgb = rc_;\n' +
   '  }\n' +
   '  #endif\n';
+
+/* ── GLB 人物丝绸化（2026-12-04 polish8d · 老黄："廉价感主要在人物服饰"）──────────────
+   程序化人物 polish8 已换缎面（08b figSilk），但 GLB 主角（文士 / 仕女 / 宾客 / 孩童）还是
+   tintMaterial 写死的 roughness 0.92 哑光 ⇒ 全身"毛毡 / 塑料"。
+   做法：换成 MeshPhysicalMaterial（拷回贴图 / 法线 / 颜色，isMeshStandardMaterial 仍为真），
+   sheen 承担掠射缎光；**片元里按"衣料掩膜"开关**：肤色（橙相、偏亮、低饱和）和发色（近黑）不吃 sheen、
+   粗糙度保持原样 —— 只有衣料变缎，脸不会变成"丝绒脸"。掩膜在染色（dye）之后求，跟随重染后的颜色。
+   仆役（laborer/groom 号衣）不换：棉布短打本来就该是哑光，这也是身份的分别。
+   ⚠️ material.color 不动（figure-audit 判色）；不消耗任何随机数。逃生口 ?silk=0（与 08b 同一开关）。 */
+const GLB_SILK_ON = !(typeof location !== 'undefined' && /[?&]silk=0(?:&|#|$)/.test(location.search || ''));
+const GLB_SILK_SKIP = new Set(['laborer', 'groom']);
+function silkifyGlbMaterial(m){
+  if (!m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return m;
+  const p = new THREE.MeshPhysicalMaterial();
+  for (const k of ['map', 'normalMap', 'normalScale', 'aoMap', 'aoMapIntensity', 'roughnessMap', 'metalnessMap',
+                   'emissive', 'emissiveMap', 'emissiveIntensity', 'transparent', 'opacity', 'alphaTest', 'side', 'vertexColors', 'name']){
+    if (m[k] !== undefined && m[k] !== null){
+      const v = m[k];
+      p[k] = (v && typeof v.clone === 'function' && !v.isTexture) ? v.clone() : v;
+    }
+  }
+  p.color.copy(m.color);
+  p.sheen = 0.75; p.sheenRoughness = 0.42; p.sheenColor = new THREE.Color(0xFFF2DC);
+  p.userData.glbSilk = true;
+  return p;
+}
+const GLB_SILK_FRAG = `
+  {
+    vec3 sk_ = dyeRgb2Hsv(diffuseColor.rgb);
+    float skin_ = (1.0 - smoothstep(0.10, 0.14, sk_.x)) * smoothstep(0.42, 0.55, sk_.z) * (1.0 - smoothstep(0.55, 0.70, sk_.y));
+    float hair_ = 1.0 - smoothstep(0.10, 0.18, sk_.z);
+    float cloth_ = clamp(1.0 - max(skin_, hair_), 0.0, 1.0);
+    #ifdef USE_SHEEN
+    material.sheenColor *= cloth_ * mix(vec3(1.0), diffuseColor.rgb * 1.6 + 0.25, 0.55);
+    #endif
+    material.roughness = mix(material.roughness, min(material.roughness, 0.64), cloth_);
+  }`;
+function addGlbSilkMask(m){
+  if (!m || !m.userData.glbSilk || m.userData.glbSilkMask) return;
+  m.userData.glbSilkMask = true;
+  const prevCB = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (shader, renderer){
+    if (prevCB) prevCB.call(this, shader, renderer);
+    if (shader.fragmentShader.indexOf('vec3 dyeRgb2Hsv') < 0){
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + DYED_DECL.split('\n').filter(l => !/^uniform /.test(l)).join('\n'));
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + GLB_SILK_FRAG);
+  };
+  m.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|glbsilk'; };
+  m.needsUpdate = true;
+}
 
 function dyeMaterial(m, dye, layerRange){
   if (!m || !dye) return;
@@ -1715,8 +1768,11 @@ function loadActor(def){
         o.receiveShadow = true;
         o.frustumCulled = false;
         o.userData.noMerge = true;         // 不进 mergeStatics
-        if (Array.isArray(o.material)) o.material.forEach(m => { tintMaterial(m, def.tint); dyeMaterial(m, def.dye, def.layerRange); });
-        else { tintMaterial(o.material, def.tint); dyeMaterial(o.material, def.dye, def.layerRange); }
+        if (GLB_SILK_ON && !GLB_SILK_SKIP.has(def.id)){
+          o.material = Array.isArray(o.material) ? o.material.map(silkifyGlbMaterial) : silkifyGlbMaterial(o.material);
+        }
+        if (Array.isArray(o.material)) o.material.forEach(m => { tintMaterial(m, def.tint); dyeMaterial(m, def.dye, def.layerRange); addGlbSilkMask(m); });
+        else { tintMaterial(o.material, def.tint); dyeMaterial(o.material, def.dye, def.layerRange); addGlbSilkMask(o.material); }
       });
 
       const bones = {};
