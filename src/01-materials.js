@@ -4,8 +4,8 @@ import { CFG, mulberry32, registry, BOOT, bootMark } from './00-config.js';
 /* ══════════════════════════════════════════════════════════════
    1 · 材质库（命名角色，全局复用）
    ══════════════════════════════════════════════════════════════ */
-import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
-export { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makeSteleTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex };   // 先 import 再 export：别写成 export { X } from …（探针 import-audit 会误报"用到 X 但没 import"）
+import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
+export { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex };   // 先 import 再 export：别写成 export { X } from …（探针 import-audit 会误报"用到 X 但没 import"）
 export const WATER_REFLECT_SHADER = {
   uniforms: {
     color:         { value: null },       // Reflector 会用 options.color 覆盖
@@ -423,7 +423,7 @@ const _inkTex = makeInkWashTex(mulberry32(20261006));
 
 export const MAT = {
   // —— 建筑 ——
-  wall:     new THREE.MeshStandardMaterial({ color:0xDCD8CF, roughness:0.95, metalness:0.0,  envMapIntensity:0.35 }),
+  wall:     new THREE.MeshStandardMaterial({ color:0xE2DCCF, roughness:0.95, metalness:0.0,  envMapIntensity:0.35 }),   // 纸筋石灰（polish8：略回暖，冷灰白读作"新刷乳胶漆"）
   wallCap:  new THREE.MeshStandardMaterial({ map:roofTileTex, normalMap:roofNormalTex, normalScale:new THREE.Vector2(0.9,0.9), color:0x6C7783, roughness:0.72, metalness:0.06, envMapIntensity:0.7 }),
   roof:     new THREE.MeshStandardMaterial({ map:roofTileTex, normalMap:roofNormalTex, normalScale:new THREE.Vector2(1.1,1.1), color:0x8B95A1, roughness:0.66, metalness:0.08, envMapIntensity:0.85, side:THREE.DoubleSide }),
   /* 主堂黛瓦（2026-11-22 · 美术批次 #9）：全园原一色 8B95A1 ⇒ 主堂与游廊/马厩/亭
@@ -435,11 +435,11 @@ export const MAT = {
   ridge:    new THREE.MeshStandardMaterial({ color:0x3C444F, roughness:0.6,  metalness:0.12, envMapIntensity:0.9 }),
   // 博风板：歇山/悬山山面沿屋面边缘的封檐板。用 DoubleSide —— 它是一条很薄的闭合板条，
   // 与其在代码里赌四个侧面的绕序，不如两面都画（薄板没有性能意义）
-  gableBoard: new THREE.MeshStandardMaterial({ color:0x5A2E14, roughness:0.66, metalness:0.0,
+  gableBoard: new THREE.MeshStandardMaterial({ color:0x5A2E14, roughness:0.52, metalness:0.0,
                                                envMapIntensity:0.5, side:THREE.DoubleSide }),
-  wood:     new THREE.MeshStandardMaterial({ color:0x7C3F1D, roughness:0.66, metalness:0.0,  envMapIntensity:0.5 }),
-  woodDark: new THREE.MeshStandardMaterial({ color:0x4A2610, roughness:0.74, metalness:0.0,  envMapIntensity:0.4 }),
-  woodRed:  new THREE.MeshStandardMaterial({ color:0x8A3A16, roughness:0.62, metalness:0.0,  envMapIntensity:0.5 }),
+  wood:     new THREE.MeshStandardMaterial({ color:0x6E3519, roughness:0.48, metalness:0.0,  envMapIntensity:0.7 }),   // 栗壳漆（polish8：0.66 哑光 → 0.48 退光漆面，颜色压半档更沉）
+  woodDark: new THREE.MeshStandardMaterial({ color:0x42210E, roughness:0.58, metalness:0.0,  envMapIntensity:0.55 }),
+  woodRed:  new THREE.MeshStandardMaterial({ color:0x7A3014, roughness:0.42, metalness:0.0,  envMapIntensity:0.75 }),  // 朱栗漆：比旧色少一分"新刷油漆"的火气
   // —— 石作 ——
   stone:    new THREE.MeshStandardMaterial({ color:0xB2B0A6, roughness:0.84, metalness:0.03, envMapIntensity:0.45 }),
   stoneDark:new THREE.MeshStandardMaterial({ color:0x8E8D87, roughness:0.9,  metalness:0.02, envMapIntensity:0.45 }),
@@ -727,6 +727,76 @@ export const MAT = {
   harness:       new THREE.MeshStandardMaterial({ color: 0x53341E, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.35 }),
 };
 Object.values(MAT).forEach(m => registry.mats++);
+
+/* ══ 表面细节（2026-12-04 polish8 · "低模拼凑感"的材质侧解法）══════════════════════════
+   老黄："大量低模几何体拼凑，看起来不真实、廉价"。几何是一方面，另一半是**每块面都是一个
+   均匀的颜色和均匀的粗糙度** —— 真实的粉墙有返潮水渍、雨痕；漆木有包浆与磨亮处；石作有斑驳。
+   做法：着色器里按**世界坐标**取三维值噪声（不依赖 UV —— 本项目的盒子/拉伸体 UV 各不相同，
+   世界坐标取样保证同一面墙跨构件连续、无接缝、无平铺重复），调制 diffuse 与 roughness：
+     · plaster（粉墙）：大尺度斑驳 ±5% + 墙根 0.9m 内返潮（偏灰绿、暗）+ 竖向雨痕；
+     · lacquer（漆木）：顺纹细木理 + 包浆磨亮（亮一分、哑一分）；
+     · stone（石作）：三层斑驳 + 冷暖微变 + 近地 1.2m 内的苔渍。
+   ⚠️ 注入共享材质（不克隆：季节/雪/湿表按材质同一性认领）；雪/湿以链式 prevCB 叠在本钩子之后，
+      本钩子必须在 12f installSnow 之前挂上（本文件模块体求值即挂，满足）。
+   ⚠️ 逃生口 ?surface=0。片元成本：每像素 3~5 次值噪声（约 40 ALU），只落在墙/木/石上。 */
+const SURFACE_ON = !(typeof location !== 'undefined' && /[?&]surface=0(?:&|#|$)/.test(location.search || ''));
+export const SURFACE_GLSL_NOISE = `
+float sdH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float sdN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(sdH(i), sdH(i + vec3(1,0,0)), f.x), mix(sdH(i + vec3(0,1,0)), sdH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(sdH(i + vec3(0,0,1)), sdH(i + vec3(1,0,1)), f.x), mix(sdH(i + vec3(0,1,1)), sdH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+`;
+export const SURFACE_KINDS = Object.freeze({
+  plaster: `
+    float sdM = sdN(vSdW * 0.55) * 0.6 + sdN(vSdW * 2.3) * 0.4;
+    float sdDamp = (1.0 - smoothstep(0.05, 0.9, vSdW.y)) * (0.55 + 0.45 * sdN(vec3(vSdW.x * 2.6, vSdW.y * 0.7, vSdW.z * 2.6)));
+    float sdStreak = pow(sdN(vec3(vSdW.x * 6.0, vSdW.y * 0.22, vSdW.z * 6.0)), 3.0);
+    sdCol = (0.95 + 0.10 * sdM) * mix(vec3(1.0), vec3(0.80, 0.83, 0.78), sdDamp * 0.5) * (1.0 - 0.10 * sdStreak);
+    sdRough = 0.96 + 0.08 * sdM - 0.10 * sdDamp;`,
+  lacquer: `
+    float sdG = sdN(vec3(vSdW.x * 38.0, vSdW.y * 1.4, vSdW.z * 38.0)) * 0.7 + sdN(vSdW * 9.0) * 0.3;
+    float sdWear = smoothstep(0.58, 0.86, sdN(vSdW * 1.6));
+    sdCol = vec3(0.93 + 0.11 * sdG) * mix(vec3(1.0), vec3(1.10, 1.06, 1.02), sdWear);
+    sdRough = 0.88 + 0.16 * sdG + 0.28 * sdWear;`,
+  stone: `
+    float sdM = sdN(vSdW * 1.3) * 0.55 + sdN(vSdW * 6.0) * 0.3 + sdN(vSdW * 24.0) * 0.15;
+    float sdLich = smoothstep(0.62, 0.8, sdN(vSdW * 3.1 + 7.0)) * (1.0 - smoothstep(0.0, 1.2, vSdW.y));
+    sdCol = (0.80 + 0.30 * sdM) * mix(vec3(1.0, 0.985, 0.955), vec3(0.955, 0.98, 1.0), sdN(vSdW * 0.35))
+          * mix(vec3(1.0), vec3(0.78, 0.82, 0.72), sdLich * 0.6);   // 近地苔渍：低处石作才有
+    sdRough = 0.9 + 0.2 * sdM;`,
+});
+export function installSurfaceDetail(mat, kind){
+  if (!SURFACE_ON || !mat || mat.userData.surfaceDetail) return false;
+  const body = SURFACE_KINDS[kind];
+  if (!body) throw new Error('installSurfaceDetail: unknown kind ' + kind);
+  mat.userData.surfaceDetail = kind;
+  const prevCB = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, r){
+    if (prevCB) prevCB.call(this, sh, r);
+    sh.vertexShader = 'varying vec3 vSdW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 sdP = vec4(transformed, 1.0);
+      #ifdef USE_BATCHING
+        sdP = batchingMatrix * sdP;
+      #endif
+      #ifdef USE_INSTANCING
+        sdP = instanceMatrix * sdP;
+      #endif
+      vSdW = (modelMatrix * sdP).xyz;`);
+    sh.fragmentShader = 'varying vec3 vSdW;\n' + SURFACE_GLSL_NOISE + sh.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 sdCol = vec3(1.0); float sdRough = 1.0;
+        ${body}
+        diffuseColor.rgb *= sdCol;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * sdRough, 0.04, 1.0);`);
+  };
+  mat.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|sd-' + kind; };
+  mat.needsUpdate = true;
+  return true;
+}
+for (const m of [MAT.wall]) installSurfaceDetail(m, 'plaster');
+for (const m of [MAT.wood, MAT.woodDark, MAT.woodRed, MAT.gableBoard]) installSurfaceDetail(m, 'lacquer');
+for (const m of [MAT.stone, MAT.stoneDark, MAT.marble]) installSurfaceDetail(m, 'stone');
 
 /* ══ 花按距离放大（2026-10-08 · 解决"疏枝点花 vs 远处看得见"的硬冲突）═════════════════════
    冲突：本项目的花是**夸张尺寸**。要"像真实梅那样疏枝点花"，单朵必须小到 ~0.10m；

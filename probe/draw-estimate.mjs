@@ -54,9 +54,9 @@ function family(r){
   if (r.color === '#7fa84c' && r.geom === 'TorusGeometry') return 'bambooNode';
   if (r.color === '#3a4a20' && r.count === 9) return 'podCup';
   if (r.color === '#c6ca86' && r.count === 9) return 'podSeed';
-  if (r.color === '#4a2610' && r.geom === 'BoxGeometry' && r.first.endsWith('2.92,1.34')) return 'corridorDrop';
+  if (r.color === '#42210e' && r.geom === 'BoxGeometry' && r.first.endsWith('2.92,1.34')) return 'corridorDrop';
   if (r.color === '#3c444f' && r.geom === 'CylinderGeometry') return 'ridgeTile';
-  if (r.color === '#4a2610' && r.geom === 'BoxGeometry' && r.count <= 4) return 'lattice@' + r.count + '@' + r.first;
+  if (r.color === '#42210e' && r.geom === 'BoxGeometry' && r.count <= 4) return 'lattice@' + r.count + '@' + r.first;
   return null;
 }
 /* 阴影标记（出处见注释）。未列出的按 InstancedMesh 默认 cast=false/recv=false。 */
@@ -64,15 +64,15 @@ function shadowFlags(r, fam){
   if (fam === 'bambooCulm') return [true, false];         // 06j：inst.castShadow = true
   if (fam === 'corridorDrop') return [true, true];        // instancedBoxes
   if (fam && fam.startsWith('lattice')) return [true, false];   // 03：iv/ih.castShadow = true
-  if (r.color === '#7c3f1d') return [true, true];          // 04：colInst cast/recv
+  if (r.color === '#6e3519') return [true, true];          // 04：colInst cast/recv
   if (r.color === '#8e8d87' && r.geom === 'CylinderGeometry') return [false, true];  // 04：baseInst recv
-  if (r.color === '#8a3a16' && r.count === 16) return [false, true];   // 04：栌斗/皿板 不投影
-  if (r.color === '#8a3a16' || r.color === '#4a2610') return [true, true];   // instancedBoxes / instancedGeo / 圆椽
+  if (r.color === '#7a3014' && r.count === 16) return [false, true];   // 04：栌斗/皿板 不投影
+  if (r.color === '#7a3014' || r.color === '#42210e') return [true, true];   // instancedBoxes / instancedGeo / 圆椽
   return [false, false];
 }
 /* 普通网格那一路已有的桶（mesh() 默认 cast/recv = true；这些材质的普通构件遍布堂/廊/榭） */
 const EXISTING = new Set(['woodDark', 'woodRed', 'wood', 'stoneDark'].map(m => m + '|11'));
-const MATNAME = { '#4a2610': 'woodDark', '#8a3a16': 'woodRed', '#7c3f1d': 'wood', '#8e8d87': 'stoneDark',
+const MATNAME = { '#42210e': 'woodDark', '#7a3014': 'woodRed', '#6e3519': 'wood', '#8e8d87': 'stoneDark',
                   '#a8c46a': 'bambooA', '#7fa84c': 'bambooB', '#3a4a20': 'lotusPodDark', '#c6ca86': 'lotusSeed',
                   '#bdd270': 'lotusPod', '#3c444f': 'ridge', '#9a9a92': 'riverStone' };
 

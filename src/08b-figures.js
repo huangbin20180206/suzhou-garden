@@ -96,6 +96,23 @@ export const FIG_PALETTE = {
   russet:  { robe:0xA03A28, trim:0xE8DFC8, sash:0x4A2018 },   // 赭红 · 马夫（马厩）
 };
 const figMat = (color, rough) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0.0, envMapIntensity: 0.3 });
+/* 丝绸（2026-12-04 polish8 · 老黄："廉价感主要在人物服饰"）：旧袍是 roughness 0.92 的哑光
+   MeshStandard ⇒ 无论什么颜色都读作"毛毡/塑料"。真丝缎的观感来自**掠射角的柔光（sheen）**
+   —— 轮廓边、褶子背光处泛一层与本色同调、偏亮的光晕；正对光处反而不太亮。
+   ⇒ MeshPhysicalMaterial：sheen 承担"缎光"，roughness 降到 0.62（仍不出塑料高光点）。
+   腰带走"织金锦"：sheenColor 取淡金 —— 远看只是腰间一线暖光，近看才是金线，富而不显。
+   ⚠️ material.color 原样 = FIG_PALETTE（probe/figure-audit 按 color 判色，接线断言不受影响）。
+   逃生口 ?silk=0（退回旧哑光 Standard）。 */
+const SILK_ON = !(typeof location !== 'undefined' && /[?&]silk=0(?:&|#|$)/.test(location.search || ''));
+export function silkSheenColor(hex, gold = false){
+  if (gold) return new THREE.Color(0xE0C27A);
+  const c = new THREE.Color(hex);
+  return c.lerp(new THREE.Color(0xFFFFFF), 0.45);
+}
+const figSilk = (color, rough, { gold = false, sheen = 0.85 } = {}) => SILK_ON
+  ? new THREE.MeshPhysicalMaterial({ color, roughness: Math.min(rough, 0.62), metalness: 0.0, envMapIntensity: 0.45,
+      sheen, sheenRoughness: 0.38, sheenColor: silkSheenColor(color, gold) })
+  : figMat(color, rough);
 
 /* ── 袍摆随风（2026-12-04 polish7 · 自然条件下的人物响应）──────────────────────────
    以前狂风里柳条横飞、灯笼斜摆，人的袍子却纹丝不动 —— 读作"纸片人钉在地上"。
@@ -331,7 +348,7 @@ function figClothTexture(kind){
       x.beginPath(); x.moveTo(i, 0); x.lineTo(i + S, S); x.stroke();
     }
     /* 暗团花：两圈四瓣花交错（低对比 —— 远看是"缎面有货"，近看才见花） */
-    x.strokeStyle = 'rgba(0,0,0,0.045)'; x.lineWidth = 1.5;
+    x.strokeStyle = 'rgba(0,0,0,0.07)'; x.lineWidth = 1.5;   // polish8：团花暗纹 0.045→0.07（配合缎光，近看才读得出"有货"）
     for (const gy of [0, 128]) for (const gx of [0, 128]){
       for (const r of [22, 40]){
         for (let k = 0; k < 4; k++){
@@ -426,10 +443,10 @@ function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe', skin =
   g.scale.set(FIG_EW * (lady ? 0.90 : 1), 1, FIG_ED * (lady ? 0.90 : 1));
   root.add(g);
   const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
-  const ink      = figMat(P.robe, 0.92);      // 袍身主色（原为墨蓝近黑单色 0x1A2233）
-  const inkLight = figMat(P.trim, 0.85);      // 领边 / 袖口环 / 后中缝
+  const ink      = figSilk(P.robe, 0.92);      // 袍身主色（原为墨蓝近黑单色 0x1A2233）
+  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });      // 领边 / 袖口环 / 后中缝
   const hair     = figMat(FIG_HAIR, 0.90);    // 头与发髻：比袍身更暗，剪影才立得住
-  const sashMat  = figMat(P.sash, 0.88);      // 腰带
+  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });      // 腰带
   /* 半写实（2026-10-06）：织纹挂接（白底乘色，color 不动 ⇒ 配色门禁零影响）；
      头球另用脸贴图材质（下方 headG 处），发发髻/簪仍用原材质（发色/玉色与贴图发区同值）。 */
   ink.map = figClothTexture('robe');       ink.needsUpdate = true;
@@ -606,7 +623,7 @@ function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe', skin =
     /* ⚠️ 披帛要用**与交领/衣缘不同的色**：第一版也用 inkLight（与交领同为奶白），
        出图判读成"衣服的一部分"、认不出是一条帛带。改成一抹更亮的丝白 0xF2EDE4，
        压在丁香袍上就是一道清楚的斜带。 */
-    const stoleMat = figMat(0xF2EDE4, 0.72);
+    const stoleMat = figSilk(0xF2EDE4, 0.72, { sheen: 0.7 });
     const stole = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.213, 1.185, 0.056),
       new THREE.Vector3(-0.062, 1.238, 0.110),
@@ -1174,14 +1191,14 @@ function makeChildScholar({ x = 0, z = 0, y, yaw = 0, s = 1, skin = 'moss', arms
   g.scale.set(FIG_EW, 1, FIG_ED);
   root.add(g);
   const P = FIG_PALETTE[skin] || FIG_PALETTE.moss;
-  const ink  = figMat(P.robe, 0.92);          // 童袍主色
+  const ink  = figSilk(P.robe, 0.92);          // 童袍主色
   const hair = figMat(FIG_HAIR, 0.90);
   /* 半写实（2026-10-06）：同站姿 —— 袍/腰/缘挂织纹（白底乘色，color 不动）；头用孩童脸。
      原先 cSash/cHem/交领各自内联 figMat（同色重复建材质），顺手各收成一个共享实例再挂 map。 */
   ink.map = figClothTexture('robe');  ink.needsUpdate = true;
-  const cTrimMat = figMat(P.trim, 0.85);
+  const cTrimMat = figSilk(P.trim, 0.85, { sheen: 0.6 });
   cTrimMat.map = figClothTexture('trim');  cTrimMat.needsUpdate = true;
-  const cSashMat = figMat(P.sash, 0.88);
+  const cSashMat = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });
   cSashMat.map = figClothTexture('sash');  cSashMat.needsUpdate = true;
   // 童袍：矮圆，微 A 形
   const prof = [
@@ -1324,10 +1341,10 @@ export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go'
   gl.scale.set(FIG_EW, 1, 1);
   root.add(gl);
   const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
-  const ink      = figMat(P.robe, 0.92);
-  const inkLight = figMat(P.trim, 0.85);
+  const ink      = figSilk(P.robe, 0.92);
+  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });
   const hair     = figMat(FIG_HAIR, 0.90);
-  const sashMat  = figMat(P.sash, 0.88);
+  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });
   /* 半写实（2026-10-06）：同站姿 —— 织纹挂接（白底乘色，color 不动）；头用成人脸。 */
   ink.map = figClothTexture('robe');       ink.needsUpdate = true;
   inkLight.map = figClothTexture('trim');  inkLight.needsUpdate = true;

@@ -239,3 +239,46 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.ok(!/DROOP_NORMAL_GLSL/.test(depth));
   });
 }
+
+/* ── polish8（2026-12-04）：富庶质感批 —— 源码级断言（无 GPU） ── */
+{
+  const { readFileSync } = await import('node:fs');
+  const rd = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
+  const s01 = rd('01-materials.js'), s01b = rd('01b-textures.js'), s03 = rd('03-factory.js'), s04 = rd('04-buildings.js'), s08b = rd('08b-figures.js');
+  test('polish8 表面细节：链式挂钩、带逃生口、只挂墙/漆木/石作', () => {
+    const fn = s01.slice(s01.indexOf('export function installSurfaceDetail'));
+    assert.match(fn, /prevCB\.call\(this, sh, r\)/, '必须链式调用已有 onBeforeCompile');
+    assert.match(fn, /prevKey \? prevKey\.call\(this\)/, '缓存键须拼接旧键');
+    assert.match(s01, /\[\?&\]surface=0/);
+    assert.match(s01, /installSurfaceDetail\(m, 'plaster'\)/);
+    assert.match(s01, /installSurfaceDetail\(m, 'lacquer'\)/);
+    assert.match(s01, /installSurfaceDetail\(m, 'stone'\)/);
+    /* 装雪在 12f（装配收尾）才挂，本钩子须在模块体求值时先挂：位置必须早于 SNOW_COVER_MATS 定义 */
+    assert.ok(s01.indexOf("installSurfaceDetail(m, 'plaster')") < s01.indexOf('export const SNOW_COVER_MATS'));
+  });
+  test('polish8 匾额：不吃全局 rnd()、无发光阴影、带 ORM', () => {
+    const blk = s01b.slice(s01b.indexOf('export function makePlaqueTex'), s01b.indexOf('export function makePlaqueMaterial'));
+    assert.ok(!/\brnd\(\)/.test(blk) && !/[^l]rr\(/.test(blk), '匾额贴图只能用局部随机流（全局流多吃一个数会让全园布局漂移）');
+    assert.ok(!/shadowBlur/.test(blk), '不再用发光阴影（霓虹字）');
+    assert.match(blk, /t\.userData\.orm = orm/);
+    assert.equal((s04.match(/makePlaqueMaterial\(/g) || []).length, 3, '主匾 + 对联 + 亭匾三处');
+  });
+  test('polish8 地面贴图：只改颜色，不改 rnd() 调用次数', () => {
+    const a = s01b.indexOf('export function makeGroundTex'), blk = s01b.slice(a, s01b.indexOf('\n}\n', a));
+    assert.equal((blk.match(/rnd\(\)/g) || []).length, 7);
+    assert.equal((blk.match(/rr\(/g) || []).length, 8);
+  });
+  test('polish8 灯笼锦芯仔与瓦当/滴水：带逃生口、合并为单网格', () => {
+    assert.match(s03, /\[\?&\]lattice=qing/);
+    assert.match(s03, /latticeSegs_denglong\(iw, ih, 3, 7\)/);
+    assert.match(s03, /\[\?&\]eavetile=plain/);
+    assert.match(s03, /new THREE\.InstancedMesh\(dg, MAT\.ridge, drips\.length\)/);
+    const dl = s03.slice(s03.indexOf('export function latticeSegs_denglong'), s03.indexOf('/* 把线段集合变成'));
+    assert.ok(!/\brnd\(\)|jr\(\)/.test(dl), '芯仔纹样必须确定性（不吃随机流）');
+  });
+  test('polish8 丝绸：color 仍取 FIG_PALETTE（figure-audit 判色不变），带 ?silk=0', () => {
+    assert.match(s08b, /\[\?&\]silk=0/);
+    assert.match(s08b, /figSilk\(P\.robe, 0\.92\)/);
+    assert.match(s08b, /new THREE\.MeshPhysicalMaterial\(\{ color, roughness/);
+  });
+}

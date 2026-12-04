@@ -379,8 +379,13 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
         const t = (i + 0.5) / n;
         const x = p0.x + dx * t, z = p0.z + dz * t;
         list.push({ x, y: heightAt(x, z) - 0.035 + tileAmp * 0.75, z, ry });
+        if (i < n - 1){                              // 两枚瓦当之间的滴水（板瓦端头）
+          const t2 = (i + 1) / n, x2 = p0.x + dx * t2, z2 = p0.z + dz * t2;
+          drips.push({ x: x2 + nx * 0.02, y: heightAt(x2, z2) - 0.035 + tileAmp * 0.2, z: z2 + nz * 0.02, ry });
+        }
       }
     };
+    const drips = [];
     addRow({x:-W, z: D}, {x: W, z: D});
     addRow({x: W, z: D}, {x: W, z:-D});
     addRow({x: W, z:-D}, {x:-W, z:-D});
@@ -393,7 +398,21 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
        0.105 ⇒ 比例 1 : 3.4，落在真实区间内且不过分；同一排 206 个实例，
        三角面增量 = 206 × 10 段 × 2 面 ≈ 4k（全场景 3.0M 的 0.14%，可忽略）。
        配套把落点从"檐口线下 0.07"提到"线下 0.035"（见上），让圆头真的露在封边之外。 */
-    const tg = new THREE.CylinderGeometry(0.105, 0.105, 0.1, 10);
+    /* polish8：素圆柱 → **有纹的瓦当**（外沿凸棱 + 内圈凹地 + 中心乳钉），回转体一次成型。
+       旧版是一枚平头圆柱，近景读作"一排黑球"（截图诊断），是檐口"廉价感"的主因。
+       侧面 14 段（旧 10 段）；206 枚 × ~200 面 ≈ 4 万面，仍是一个 InstancedMesh。逃生口 ?eavetile=plain。 */
+    const PLAIN = typeof location !== 'undefined' && /[?&]eavetile=plain(?:&|#|$)/.test(location.search || '');
+    const tg = PLAIN ? new THREE.CylinderGeometry(0.105, 0.105, 0.1, 10) : new THREE.LatheGeometry([   // 自下而上（轴心底 → 外沿 → 正面纹样 → 乳钉），法线朝外
+      new THREE.Vector2(0.0, -0.05),
+      new THREE.Vector2(0.105, -0.05),
+      new THREE.Vector2(0.105, 0.050),
+      new THREE.Vector2(0.100, 0.060),
+      new THREE.Vector2(0.088, 0.060),
+      new THREE.Vector2(0.082, 0.050),
+      new THREE.Vector2(0.074, 0.044),
+      new THREE.Vector2(0.034, 0.048),
+      new THREE.Vector2(0.026, 0.064),
+      new THREE.Vector2(0.0, 0.066)], 14);
     const inst = new THREE.InstancedMesh(tg, MAT.ridge, list.length);
     inst.castShadow = false;
     const qA = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), Math.PI/2);
@@ -407,6 +426,26 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
     });
     inst.instanceMatrix.needsUpdate = true;
     group.add(inst);
+    /* 滴水（polish8）：板瓦端头下垂的如意形舌片，夹在两枚瓦当之间 —— 江南檐口"一圆一尖"
+       的节奏就是这两样交替出来的。一个 ExtrudeGeometry 实例化，薄 0.02m。 */
+    if (!PLAIN && drips.length){
+      const sh = new THREE.Shape();
+      sh.moveTo(-0.11, 0); sh.lineTo(0.11, 0);
+      sh.quadraticCurveTo(0.10, -0.06, 0.045, -0.085);
+      sh.quadraticCurveTo(0.012, -0.095, 0, -0.13);
+      sh.quadraticCurveTo(-0.012, -0.095, -0.045, -0.085);
+      sh.quadraticCurveTo(-0.10, -0.06, -0.11, 0);
+      const dg = new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false, curveSegments: 4 });
+      const dInst = new THREE.InstancedMesh(dg, MAT.ridge, drips.length);
+      dInst.castShadow = false; dInst.name = 'eaveDrip';
+      drips.forEach((it, i)=>{
+        p.set(it.x, it.y, it.z);
+        q.setFromAxisAngle(new THREE.Vector3(0,1,0), it.ry);
+        m.compose(p, q, s); dInst.setMatrixAt(i, m);
+      });
+      dInst.instanceMatrix.needsUpdate = true;
+      group.add(dInst);
+    }
   }
 
   // 把屋面高度场导出：檐椽/斗拱/挂落等檐下构件必须贴着它定位，
@@ -510,6 +549,37 @@ function latticeSegs_qingStyle(w, h, cols = 2, rows = 3){
       seg2(cx + A[0], cy + A[1], cx + B[0], cy + B[1], T * 0.85);
     }
     seg2(cx - q, cy, cx + q, cy, T * 0.8); seg2(cx, cy - q, cx, cy + q, T * 0.8);   // 内十字
+  }
+  return segs;
+}
+/* ── 灯笼锦芯仔（2026-12-04 polish8 · 老黄"造景细节廉价"）──
+   旧版宫式 3×5 + 每格一枚削角菱形，棂条 4.8cm 粗 ⇒ 近看是"粗木格 + 一排红嘴唇"（截图诊断）。
+   苏州厅堂长窗最常见、也最"贵气"的是**灯笼锦**：每格内收一圈"灯笼框"，四边各一根短卡子
+   连回格框，格角再压一枚小方卡子花 —— 棂条细（2.4~2.8cm）、层次密，远看是匀净的灰度纹理，
+   近看才见做工。仍全部合并成一个网格（buildLatticeMesh），一樘仍是 1 个 draw call。
+   逃生口 ?lattice=qing（退回旧宫式花心）。 */
+export const LATTICE_STYLE = (typeof location !== 'undefined' && /[?&]lattice=qing(?:&|#|$)/.test(location.search || '')) ? 'qing' : 'denglong';
+export function latticeSegs_denglong(w, h, cols = 3, rows = 6){
+  const segs = [], T = 0.026;
+  const seg2 = (x1, y1, x2, y2, th = T)=>{
+    segs.push({ x: (x1 + x2) / 2, y: (y1 + y2) / 2,
+                w: Math.hypot(x2 - x1, y2 - y1), h: th, r: Math.atan2(y2 - y1, x2 - x1) });
+  };
+  const cw = w / cols, ch = h / rows;
+  for (let j = 0; j <= rows; j++) seg2(0, j * ch, w, j * ch, T * 1.1);
+  for (let i = 0; i <= cols; i++) seg2(i * cw, 0, i * cw, h, T * 1.1);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++){
+    const x0 = i * cw, y0 = j * ch, ix = cw * 0.24, iy = ch * 0.26;
+    const L = x0 + ix, R = x0 + cw - ix, U = y0 + iy, D = y0 + ch - iy;
+    seg2(L, U, R, U); seg2(L, D, R, D); seg2(L, U, L, D); seg2(R, U, R, D);       // 灯笼框
+    const mx = x0 + cw / 2, my = y0 + ch / 2;
+    seg2(mx, y0, mx, U, T * 0.9); seg2(mx, D, mx, y0 + ch, T * 0.9);             // 上下卡子
+    seg2(x0, my, L, my, T * 0.9); seg2(R, my, x0 + cw, my, T * 0.9);             // 左右卡子
+  }
+  /* 格角卡子花：每个内部交点一枚小方块（实心短棂两根交叉，读作"花结"） */
+  for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++){
+    const cx = i * cw, cy = j * ch, k = Math.min(cw, ch) * 0.09;
+    seg2(cx - k, cy, cx + k, cy, k * 1.4);
   }
   return segs;
 }
@@ -654,6 +724,15 @@ export function makeChangChuang(w, h, cols = 5, rows = 4){
   paper.position.set(0, yCore, -0.03); g.add(paper);
   const panel = mesh(box(iw, hPanel - 0.05, depth * 0.55), ww, { name:'ccPanel' });
   panel.position.set(0, yBot + hPanel / 2, 0.01); g.add(panel);          // 下段裙板
+  /* 裙板起线（polish8）：板面上压一圈细木线框（"绦环线"），平板 → 有做工的裙板。
+     四根细条合并为一个网格（1 draw call / 樘）。 */
+  {
+    const bw = iw * 0.78, bh = (hPanel - 0.05) * 0.70, bt = 0.022, bz = depth * 0.30;
+    const parts = [[0,  bh / 2, bw, bt], [0, -bh / 2, bw, bt], [-bw / 2, 0, bt, bh], [bw / 2, 0, bt, bh]].map(([x, y, a, b]) => {
+      const gg = box(a, b, 0.02); gg.applyMatrix4(new THREE.Matrix4().makeTranslation(x, y, 0)); return gg; });
+    let mg = null; try { mg = mergeGeometries(parts, false); } catch (e){ mg = null; }
+    if (mg){ const bead = mesh(mg, ww, { name:'ccPanelBead' }); bead.position.set(0, yBot + hPanel / 2, 0.01 + bz); g.add(bead); }
+  }
   const mid = mesh(box(iw, hMid, depth * 0.6), ww, { name:'ccMid' });
   mid.position.set(0, yBot + hPanel + hMid / 2, 0.01); g.add(mid);       // 中段夹堂板
   /* 上段芯仔：方格 + 每格中央一枚如意/海棠花心（清代江南隔扇做法，见 latticeSegs_qingStyle）
@@ -666,7 +745,7 @@ export function makeChangChuang(w, h, cols = 5, rows = 4){
         ② 再密会让花心小于棂条粗细，"密"变成糊；③ 保持"通长横棂 + 通长竖棂"的
         宫式骨架，不改成步步锦的短棂拼接（那会让骨架读不出来）。
         代价：格心 0.29m 见方，贴脸看仍是方格——但那正是"宫式槅扇"该有的读法。 */
-  const segs = latticeSegs_qingStyle(iw, ih, 3, 5);
+  const segs = LATTICE_STYLE === 'qing' ? latticeSegs_qingStyle(iw, ih, 3, 5) : latticeSegs_denglong(iw, ih, 3, 7);
   const lat = buildLatticeMesh(segs, iw, ih, depth * 0.55, ww);
   if (lat){ lat.position.set(0, yCore, 0.02); g.add(lat); }
   const top = mesh(box(w, fr, depth), ww); top.position.y = h/2 - fr/2; g.add(top);

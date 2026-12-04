@@ -100,14 +100,14 @@ export function makeGroundTex(){                        // 草地：多尺度变
   const c = document.createElement('canvas'); c.width = c.height = 1024;
   const g = c.getContext('2d');
   const P = 1024;
-  g.fillStyle = '#6E9C42'; g.fillRect(0,0,P,P);
+  g.fillStyle = '#62824A'; g.fillRect(0,0,P,P);   // polish8：去荧光绿 —— 江南苔草偏灰绿（饱和度约 −30%、明度 −8%），色相不动
 
   // ① 大尺度色块：打破平铺重复感（受旱泛黄 / 湿润深绿 / 中绿 / 草尖高光）
   const blobs = [
-    ['rgba(126,150,70,0.30)', 22, 46, 92],
-    ['rgba(72,110,52,0.34)',  18, 40, 78],
-    ['rgba(96,132,58,0.26)',  24, 34, 70],
-    ['rgba(140,160,96,0.18)', 10, 26, 58],
+    ['rgba(122,134,80,0.30)', 22, 46, 92],
+    ['rgba(64,90,56,0.34)',  18, 40, 78],
+    ['rgba(90,114,64,0.26)',  24, 34, 70],
+    ['rgba(140,146,106,0.18)', 10, 26, 58],
   ];
   for (const [col, n, rMin, rMax] of blobs){
     g.fillStyle = col;
@@ -121,7 +121,7 @@ export function makeGroundTex(){                        // 草地：多尺度变
   // ② 中尺度草簇
   for (let i = 0; i < 900; i++){
     const v = rr(-24, 26);
-    g.fillStyle = `rgba(${96+v|0},${138+v|0},${54+v|0},0.5)`;
+    g.fillStyle = `rgba(${92+v|0},${120+v|0},${64+v|0},0.5)`;
     g.beginPath();
     g.arc(rnd()*P, rnd()*P, rr(2, 7), 0, Math.PI*2);
     g.fill();
@@ -130,7 +130,7 @@ export function makeGroundTex(){                        // 草地：多尺度变
   // ③ 细叶（保留原有竖向笔触）
   for (let i = 0; i < 14000; i++){
     const v = rr(-30, 26);
-    g.fillStyle = `rgba(${100+v|0},${146+v|0},${56+v|0},.5)`;
+    g.fillStyle = `rgba(${96+v|0},${126+v|0},${68+v|0},.5)`;
     g.fillRect(rnd()*P, rnd()*P, rr(1,2.4), rr(2,6));
   }
   const t = new THREE.CanvasTexture(c);
@@ -212,29 +212,86 @@ export function makePondBedTex(){                       // 池底：淤泥 + 藻
   return t;
 }
 
-export function makePlaqueTex(text, vertical = false){  // 匾额 / 对联
-  const W = vertical ? 160 : 640, H = vertical ? 640 : 190;
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = '#14110D'; g.fillRect(0,0,W,H);
-  g.strokeStyle = '#B8912F'; g.lineWidth = 7; g.strokeRect(11,11,W-22,H-22);
-  g.strokeStyle = 'rgba(184,145,47,.35)'; g.lineWidth = 2; g.strokeRect(21,21,W-42,H-42);
-  g.fillStyle = '#E7C868';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = 'rgba(231,200,104,.55)'; g.shadowBlur = 16;
-  if (vertical){
-    const chars = [...text];
-    const step = (H - 70) / chars.length;
-    g.font = 'bold 88px "KaiTi","STKaiti","SimSun",serif';
-    chars.forEach((ch,i)=> g.fillText(ch, W/2, 46 + step*(i+0.5)));
-  } else {
-    g.font = 'bold 104px "KaiTi","STKaiti","SimSun",serif';
-    const chars = [...text].join(' ');
-    g.fillText(chars, W/2, H/2 + 6);
+/* 匾额 / 对联（2026-12-04 polish8 · 去"霓虹字"）：
+   旧版是黑底 + 亮黄字 + 16px 发光阴影 ⇒ 远看像灯箱招牌，是"廉价感"的头号来源之一。
+   现在按实物做法画：**黑退光漆地**（极淡的木纹与刷痕，不是纯黑）+ **贴金字**（字口一道暗沉
+   的"压金"阴刻边 → 赤金渐变 → 上沿一线淡金高光）+ 双线金边框（内线细、外线带一点磨损）。
+   同时产出一张 ORM（G=粗糙度，B=金属度）挂在 t.userData.orm 上：漆地 rough≈0.34、金字
+   metal≈0.95/rough≈0.32 —— 字是**金属反光**而不是自发光，背光时会沉下去，迎光时才亮，
+   这才是"低调的富"。调用方见 04-buildings（匾/联/亭匾三处同一做法）。 */
+export function makePlaqueTex(text, vertical = false){
+  const W = vertical ? 192 : 768, H = vertical ? 768 : 228;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  const c = mk(), g = c.getContext('2d');
+  const o = mk(), q = o.getContext('2d');
+  /* ⚠️ 用**局部**随机流：全局 lr() 是全园共用的一条流，多吃一个数就会让后面所有树石位置漂移（重播基线全红）。 */
+  const lr = mulberry32(0x9A1E0 + text.length * 7 + (vertical ? 1 : 0)), lrr = (a, b) => a + lr() * (b - a);
+  /* ① 漆地：深褐黑 + 极淡顺纹刷痕（横匾横向、对联竖向） */
+  const lac = g.createLinearGradient(0, 0, vertical ? W : 0, vertical ? 0 : H);
+  lac.addColorStop(0, '#1A1410'); lac.addColorStop(0.5, '#120E0B'); lac.addColorStop(1, '#181210');
+  g.fillStyle = lac; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 260; i++){
+    g.strokeStyle = 'rgba(' + (lr() < 0.5 ? '60,40,26,' : '0,0,0,') + (0.05 + lr() * 0.08) + ')';
+    g.lineWidth = lrr(0.6, 1.8);
+    g.beginPath();
+    if (vertical){ const x = lr() * W; g.moveTo(x, 0); g.bezierCurveTo(x + lrr(-3, 3), H * 0.3, x + lrr(-3, 3), H * 0.7, x + lrr(-2, 2), H); }
+    else { const y = lr() * H; g.moveTo(0, y); g.bezierCurveTo(W * 0.3, y + lrr(-3, 3), W * 0.7, y + lrr(-3, 3), W, y + lrr(-2, 2)); }
+    g.stroke();
+  }
+  q.fillStyle = 'rgb(0,88,0)'; q.fillRect(0, 0, W, H);           // 漆地：rough 0.34 / metal 0
+  /* ② 金：同一套描法给"颜色"和"ORM"各画一遍 */
+  const gold = (ctx, x0, y0, x1, y1) => {
+    const gr = ctx.createLinearGradient(x0, y0, x1, y1);
+    gr.addColorStop(0, '#E9CF86'); gr.addColorStop(0.35, '#C9A24A'); gr.addColorStop(0.7, '#A9822F'); gr.addColorStop(1, '#C8A150');
+    return gr;
+  };
+  const frame = (ctx, metal) => {
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = metal ? 'rgb(0,80,240)' : gold(ctx, 0, 0, W, H); ctx.lineWidth = vertical ? 7 : 9;
+    ctx.strokeRect(10, 10, W - 20, H - 20);
+    ctx.strokeStyle = metal ? 'rgb(0,90,200)' : 'rgba(201,162,74,.55)'; ctx.lineWidth = 2;
+    ctx.strokeRect(22, 22, W - 44, H - 44);
+  };
+  frame(g, false); frame(q, true);
+  /* 外框磨损：几处金边掉金露漆（颜色图压暗、ORM 回到漆地） */
+  for (let i = 0; i < 14; i++){
+    const along = lr(), side = (lr() * 4) | 0;
+    const px = side < 2 ? along * W : (side === 2 ? 10 : W - 10), py = side >= 2 ? along * H : (side === 0 ? 10 : H - 10);
+    const r = lrr(2, 5);
+    g.fillStyle = 'rgba(26,20,16,.75)'; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill();
+    q.fillStyle = 'rgb(0,110,0)'; q.beginPath(); q.arc(px, py, r, 0, TAU); q.fill();
+  }
+  const fontPx = vertical ? 104 : 124;
+  const font = '600 ' + fontPx + 'px "STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif';
+  const chars = [...text];
+  const spots = vertical
+    ? chars.map((ch, i) => [ch, W / 2, 54 + ((H - 86) / chars.length) * (i + 0.5)])
+    : chars.map((ch, i) => [ch, W / 2 + (i - (chars.length - 1) / 2) * fontPx * 1.32, H / 2 + 6]);
+  for (const ctx of [g, q]){ ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; }
+  for (const [ch, x, y] of spots){
+    /* 字口阴刻：右下一道深影（字微微凸起于漆面），左上一线漆面反光 */
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillText(ch, x + 2.6, y + 3.0);
+    g.fillStyle = 'rgba(120,96,60,.25)'; g.fillText(ch, x - 1.2, y - 1.2);
+    g.fillStyle = gold(g, x - fontPx * 0.4, y - fontPx * 0.5, x + fontPx * 0.3, y + fontPx * 0.5);
+    g.fillText(ch, x, y);
+    /* 上沿受光：同一字形向下偏 1.5px 用漆色"切"掉大半，只留上缘一线亮金 */
+    g.save(); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(255,240,200,.22)'; g.fillRect(x - fontPx, y - fontPx * 0.62, fontPx * 2, fontPx * 0.18);
+    g.restore();
+    q.fillStyle = 'rgb(0,82,242)'; q.fillText(ch, x, y);         // 金字：rough 0.32 / metal 0.95
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const orm = new THREE.CanvasTexture(o);                          // 线性数据：不设 sRGB
+  orm.anisotropy = 8;
+  t.userData.orm = orm;
   return t;
+}
+/* 匾额材质：漆地 + 贴金（metalness/roughness 均由 ORM 图驱动，系数给 1） */
+export function makePlaqueMaterial(tex){
+  return new THREE.MeshStandardMaterial({ map: tex, roughnessMap: tex.userData.orm || null,
+    metalnessMap: tex.userData.orm || null, roughness: tex.userData.orm ? 1.0 : 0.55,
+    metalness: tex.userData.orm ? 1.0 : 0.1, envMapIntensity: 0.9 });
 }
 
 /* 碑刻：竖排石绿刻字 + 朱文小印。走"刻"而不是"写"的光影 ——

@@ -2,7 +2,7 @@
 import { THREE } from '../vendor.js';
 import { makeWisteria } from './06j-herbs.js';
 import { mesh, box, makeQueTu, makeGuaLuo, makeLatticePanel, makeChangChuang, makeJiangnanWindow, makeChineseRoof, makeCeiling, instancedBoxes, instancedRoundRafters, DOUGONG_H, instancedGeo, makeDougongGeo, makeColumn, makeCorrugatedSlab } from './03-factory.js';
-import { MAT, makeInkWashTex, makePlaqueTex } from './01-materials.js';
+import { MAT, makeInkWashTex, makePlaqueTex, makePlaqueMaterial } from './01-materials.js';
 import { bootMark } from './00-config.js';
 /* 匾额文字取自景点名常量（主堂/凉亭以后改名只改 03a-names 一处） */
 import { SITE_LABELS, HALL_COUPLET } from './03a-names.js';
@@ -441,14 +441,14 @@ export function makeYuanxiangHall(){
   const plaqueW = 4.6, plaqueH = 1.35;
   const plaqueTex = makePlaqueTex(SITE_LABELS.hallPlaque);       // 主堂匾额（名字见 03a-names）
   const plaque = mesh(new THREE.PlaneGeometry(plaqueW, plaqueH),
-    new THREE.MeshStandardMaterial({ map:plaqueTex, roughness:0.55, metalness:0.1, envMapIntensity:0.6 }),
+    makePlaqueMaterial(plaqueTex),
     { name:'plaque' });
   plaque.position.set(0, beamY - 0.05, zFront + 0.19);
   g.add(plaque);
   // 自拟对联：面对堂门时右上联、左下联；两侧分别写，不复用同一串字。
   [[1, HALL_COUPLET.upper], [-1, HALL_COUPLET.lower]].forEach(([sgn, text])=>{
     const coupletTex = makePlaqueTex(text, true);
-    const coupletMat = new THREE.MeshStandardMaterial({ map:coupletTex, roughness:0.55, metalness:0.1 });
+    const coupletMat = makePlaqueMaterial(coupletTex);
     const c = mesh(new THREE.PlaneGeometry(0.72, 2.9), coupletMat, { name:'couplet' });
     c.position.set(sgn*(W/bays)*0.5, 1.24 + colH*0.52, zFront + 0.17);
     g.add(c);
@@ -566,7 +566,7 @@ export function makeWaterPavilion(){
   /* 匾额「荷风四面」（面水一侧，-Z 敞开面） */
   const tex = makePlaqueTex(SITE_LABELS.pavilionPlaque);           // 凉亭匾额（名字见 03a-names）
   const pl = mesh(new THREE.PlaneGeometry(3.2, 0.95),
-    new THREE.MeshStandardMaterial({ map:tex, roughness:0.55, metalness:0.1 }), { name:'pavilionPlaque' });
+    makePlaqueMaterial(tex), { name:'pavilionPlaque' });
   pl.position.set(0, 0.55 + colH - 0.3, -(D/2 - 0.26));
   pl.rotation.y = Math.PI;
   g.add(pl);
