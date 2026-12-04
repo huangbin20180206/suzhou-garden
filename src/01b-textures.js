@@ -779,3 +779,86 @@ export function makePlumBarkTex(){
   return tex;
 }
 
+
+/* ══ polish8b 厅堂陈设贴图（2026-12-04）══════════════════════════════════════
+   两张都用**局部随机流**（mulberry32 固定种子）：全局 rnd() 是全园共用的一条流，
+   多吃一个数就会让后面所有树石位置漂移（layout-fingerprint 会红）。 */
+
+/* 青花：白釉地 + 钴蓝缠枝莲（颈部回纹带、肩部如意云头、腹部缠枝、近足莲瓣）。
+   贴在 LatheGeometry 的 UV 上：u 绕一圈、v 自下而上。钴料"晕散"用同色低透明多描一遍。 */
+export function makeBlueWhiteTex(){
+  const W = 512, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const lr = mulberry32(0xB1E5), lrr = (a, b) => a + lr() * (b - a);
+  g.fillStyle = '#F4F2EA'; g.fillRect(0, 0, W, H);
+  const COB = 'rgba(28,52,128,', band = (y, h) => { g.fillStyle = COB + '0.85)'; g.fillRect(0, y, W, h); };
+  /* canvas y 向下 ⇒ v 自下而上：顶部 = 瓶口 */
+  band(18, 3); band(56, 2);                                  // 颈部回纹带上下线
+  g.strokeStyle = COB + '0.8)'; g.lineWidth = 2;
+  for (let x = 0; x < W; x += 16){                           // 回纹
+    g.beginPath(); g.moveTo(x, 50); g.lineTo(x, 26); g.lineTo(x + 12, 26); g.lineTo(x + 12, 44); g.lineTo(x + 5, 44); g.lineTo(x + 5, 34); g.stroke();
+  }
+  for (let x = 0; x < W; x += 64){                           // 肩部如意云头
+    g.fillStyle = COB + '0.75)';
+    g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + 32, 128, x + 64, 64); g.quadraticCurveTo(x + 32, 92, x, 64); g.fill();
+  }
+  band(150, 2);
+  /* 腹部缠枝莲：一条起伏主藤 + 每个波谷一朵莲 + 卷须叶 */
+  for (const pass of [[6, 0.18], [2.2, 0.85]]){
+    g.strokeStyle = COB + pass[1] + ')'; g.lineWidth = pass[0];
+    g.beginPath();
+    for (let x = 0; x <= W; x += 4){ const y = 290 + Math.sin(x / W * Math.PI * 8) * 46; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+  for (let k = 0; k < 8; k++){
+    const x = (k + 0.25) / 8 * W, y = 290 + Math.sin((k + 0.25) / 8 * Math.PI * 8) * 46;
+    g.fillStyle = COB + '0.2)'; g.beginPath(); g.arc(x, y, 30, 0, TAU); g.fill();   // 晕散
+    g.fillStyle = COB + '0.8)';
+    for (let p = 0; p < 7; p++){                              // 莲瓣
+      const a = -Math.PI / 2 + (p - 3) * 0.42;
+      g.beginPath(); g.ellipse(x + Math.cos(a) * 13, y + Math.sin(a) * 13, 12, 5, a, 0, TAU); g.fill();
+    }
+    g.fillStyle = '#F4F2EA'; g.beginPath(); g.arc(x, y + 2, 5, 0, TAU); g.fill();
+    for (let l = 0; l < 3; l++){                              // 卷须叶
+      const lx = x + lrr(-40, 40), ly = y + lrr(-50, 50);
+      g.fillStyle = COB + '0.65)'; g.beginPath(); g.ellipse(lx, ly, lrr(8, 13), lrr(3, 5), lr() * Math.PI, 0, TAU); g.fill();
+    }
+  }
+  band(420, 2);
+  for (let x = 0; x < W; x += 32){                            // 近足莲瓣
+    g.strokeStyle = COB + '0.8)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x + 2, 494); g.quadraticCurveTo(x + 16, 420, x + 30, 494); g.stroke();
+    g.fillStyle = COB + '0.35)'; g.beginPath(); g.moveTo(x + 8, 494); g.quadraticCurveTo(x + 16, 446, x + 24, 494); g.fill();
+  }
+  band(498, 3);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/* 宫灯绢面：米黄绢底 + 淡墨折枝花鸟（每面一致），上下各一道朱红绢边。
+   同一张图也作 emissiveMap：夜里点亮时墨线自然压暗，读得出"绢上有画"。 */
+export function makePalaceSilkTex(){
+  const W = 256, H = 384;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const lr = mulberry32(0x5E1C), lrr = (a, b) => a + lr() * (b - a);
+  g.fillStyle = '#F1E4C6'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 1600; i++){ g.fillStyle = 'rgba(150,120,70,' + lrr(0.02, 0.06) + ')'; g.fillRect(lr() * W, lr() * H, 1, lrr(1, 3)); }
+  g.fillStyle = '#9E2A1E'; g.fillRect(0, 0, W, 22); g.fillRect(0, H - 22, W, 22);
+  g.strokeStyle = 'rgba(40,30,22,.55)'; g.lineCap = 'round';
+  g.lineWidth = 4; g.beginPath(); g.moveTo(30, 300); g.bezierCurveTo(90, 250, 120, 190, 200, 120); g.stroke();
+  g.lineWidth = 2; g.beginPath(); g.moveTo(120, 205); g.quadraticCurveTo(150, 215, 175, 250); g.stroke();
+  for (const [x, y] of [[200, 120], [176, 250], [150, 170], [92, 262]]){
+    g.fillStyle = 'rgba(176,58,64,.55)';
+    for (let p = 0; p < 5; p++){ const a = p * TAU / 5; g.beginPath(); g.arc(x + Math.cos(a) * 6, y + Math.sin(a) * 6, 5, 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(210,170,60,.8)'; g.beginPath(); g.arc(x, y, 2.5, 0, TAU); g.fill();
+  }
+  g.fillStyle = 'rgba(40,30,22,.6)';                          // 枝头小鸟（墨点写意）
+  g.beginPath(); g.ellipse(160, 150, 14, 8, -0.5, 0, TAU); g.fill();
+  g.beginPath(); g.arc(171, 141, 5, 0, TAU); g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}

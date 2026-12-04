@@ -441,6 +441,7 @@ export function applyEnv(p){
   /* 2026-11-23：再乘"太阳够低"（12a fxGates ⑤）—— 真实太阳模式下午按正午度混"暮"预设，lamp 从
      14:50（春，仰角 44°）就 >0.05，16:45 仰角 20° 已到 0.1375，大太阳下窗纸在发光。暮锚点（7°）值不变。 */
   MAT.latticeBack.emissiveIntensity = fx.hallWarm;
+  MAT.palaceSilk.emissiveIntensity = fx.hallWarm * 1.5;   // polish8b 堂内宫灯：与窗纸透暖同通道（夜 0.83 / 暮 0.21 / 昼 0）
   /* ⚠️ 自发光 3.4 → 1.15（2026-09-21 方案 n2 二轮·特写实测）：3.4 在 ACES+bloom
      下把灯身整体打成纯白，"宫灯"退化成光球，腰鼓轮廓/纸纹/顶珠全部淹没。
      1.15 仍在 bloom 阈值 0.90 之上 → 光晕照旧挂得住，但灯面保留纸纹明暗，

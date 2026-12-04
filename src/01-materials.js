@@ -4,7 +4,7 @@ import { CFG, mulberry32, registry, BOOT, bootMark } from './00-config.js';
 /* ══════════════════════════════════════════════════════════════
    1 · 材质库（命名角色，全局复用）
    ══════════════════════════════════════════════════════════════ */
-import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
+import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeBlueWhiteTex, makePalaceSilkTex, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
 export { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex };   // 先 import 再 export：别写成 export { X } from …（探针 import-audit 会误报"用到 X 但没 import"）
 export const WATER_REFLECT_SHADER = {
   uniforms: {
@@ -638,6 +638,16 @@ export const MAT = {
      复用灯笼已有的'夜亮昼熄'通道，零新 uniform。共用本材质的构件（主堂门扇/堂侧墙
      /马厩透气窗）一起透光，语义统一（灯会档 lamp 同样点亮）。
      ⚠️ 强度压在 bloom 阈值 0.90 之下：0.55×暖色峰值≈0.42 ⇒ 窗纸是'透暖'不是'打光晕'。 */
+  /* polish8b 厅堂陈设：青花（釉面清漆层 = clearcoat，瓷器"玉质"的高光来自釉层而非胎体）；
+     宫灯绢（emissive 由 12-env 随 fx.hallWarm 点亮，与窗纸透暖同一通道）；铜活（灯钩/瓶座包边）。 */
+  /* ⚠️ 首版 clearcoat 1.0 + envMapIntensity 0.9：堂内看去整只瓶被天光反射刷成一片淡青，青花全淹（沙箱实拍）。
+     釉光要"一道高光"，不是"一层镜面" ⇒ clearcoat 0.45、环境反射减半。 */
+  qinghua: new THREE.MeshPhysicalMaterial({ map: makeBlueWhiteTex(), color:0xFFFFFF, roughness:0.42, metalness:0.0,
+    clearcoat:0.45, clearcoatRoughness:0.10, envMapIntensity:0.42 }),
+  palaceSilk: (() => { const t = makePalaceSilkTex(); return new THREE.MeshStandardMaterial({ map:t, emissiveMap:t, emissive:0xFFB45A,
+    emissiveIntensity:0, color:0xFFFFFF, roughness:0.85, metalness:0.0, envMapIntensity:0.3, side:THREE.DoubleSide }); })(),
+  brass: new THREE.MeshStandardMaterial({ color:0xB08D4A, roughness:0.38, metalness:0.9, envMapIntensity:0.9 }),
+  tassel: new THREE.MeshStandardMaterial({ color:0x8E1C18, roughness:0.8, metalness:0.0, envMapIntensity:0.3 }),
   latticeBack: new THREE.MeshStandardMaterial({ color:0xE6DFCC, roughness:0.92, metalness:0.0, envMapIntensity:0.25,
                                                 emissive:0xFFC98A, emissiveIntensity:0.0 }),
   bark:     new THREE.MeshStandardMaterial({ color:0x4A3628, roughness:0.95, metalness:0.0, envMapIntensity:0.25, flatShading:true }),
