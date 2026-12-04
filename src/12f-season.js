@@ -72,7 +72,7 @@ const SEASON_PRESENCE = [
   ['lotusShow',[MAT.lotus]], ['lilyShow',[MAT.lily]], ['wisteriaBloom',[MAT.wisteria]],
   /* 芭蕉假茎**不进** presence 表（第八轮用户常识反馈）：芭蕉是多年生草本，
      冬季地上部枯萎但假茎宿存 —— 假茎的颜色由 tinBanana（冬=枯黄）表达，
-     消失的只是冠层（GLB 叶+果，随 bananaShow 缩放/隐藏）。
+     冬季冠层枯叶宿存、转褐下垂（06m uBananaDry，2026-12-04 起不再按 bananaShow 缩放）；bananaShow 只管蕉果。
      旧表把 MAT.banana 也挂在 bananaShow 上，冬天整株消失 = 把多年生当一年生。 */
   ['reedShow',[MAT.reed]],
   /* ⚠️ 莲蓬（莲实）必须跟着荷花一起消失。
@@ -201,7 +201,12 @@ export function applyPresence(p){
    实测 14 个（实例数 508/697/702/…/4055）。
    ⚠️ 这里曾经只 find 了第一个并缓存成单个引用，结果冬季只清掉一丛，
    另外 13 丛照常开花 —— 画面看起来"紫藤冬天还在开花"。必须整组处理。 */
-const seasonGLB = { LotusPlant: [], BananaPlant: [], Turtle: [] };
+/* 2026-12-04 polish6：移除 BananaPlant。
+   ① 它是 Group holder，上面按 `o.isMesh && o.name===name` 永远收不到 ⇒ 名单恒空，
+      下方"每张名单都非空才 settled"永远不成立 ⇒ 每次 applyEnv（过渡期每帧）都 world.traverse 四遍。
+   ② 就算收到了，下一步是按 bananaShow 把冠层缩没 —— 与"枯叶宿存过冬"（06m uBananaDry）相冲。
+   芭蕉冬态只走 06m 的 injectBananaDry；bananaShow 仍管蕉果材质与"雨打芭蕉"声景。 */
+const seasonGLB = { LotusPlant: [], Turtle: [] };
 /* ⚠️ 不能"一旦非空就不再搜"。莲花 12 株是同一批挂上的没问题，但**乌龟有两批**：
    岸上晒背的 placeAssets 4 只 + 池中缓游的 loadAssetOnce 2 只 —— 先到的那批把数组填满后，
    后到的那批永远进不来，冬季 turtleShow=0 就只藏了一半。改为按对象去重地追加。 */
@@ -266,7 +271,7 @@ export function applyGLBSeason(p){
        密度键（春 0.05 / 秋 0.42 / 冬 0），拿去缩放池边这 12 株三态 GLB 会让春季
        整株缩成 5%（等于消失）。三态由下面的状态机逐子节点控制显隐与大小。 */
     if (name === 'LotusPlant') continue;
-    const key = name === 'BananaPlant' ? 'bananaShow' : 'turtleShow';
+    const key = 'turtleShow';      // 2026-12-04：BananaPlant 已移出 seasonGLB
     const v = Math.max(0.001, p[key]);
     for (const o of seasonGLB[name]){
       o.visible = p[key] > 0.02;

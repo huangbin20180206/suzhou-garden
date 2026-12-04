@@ -142,42 +142,92 @@ export function makeBananaLeafGeo(len = 2.1, wid = 0.82, seg = 8, droop = 0.55){
      · 假茎宿存、受冻处转枯黄，次年春从假茎中心抽新叶。
    ⇒ 冬季正确表现 = 叶还在、变褐、垂下来，**不是消失**。
    ⇒ 这里给冠层材质注入 uBananaDry（0 绿 → 1 枯）+ 叶尖下垂，由 applyEnv 按季节写浓度。
-   ⚠️ 实测背景（2026-12-03，别当成这里已经解决了）：seasonGLB 的收集只认 `o.isMesh`，
-      而芭蕉 holder 是 Group ⇒ `seasonGLB.BananaPlant` 一直是空数组，applyGLBSeason 从来
-      没碰过任何一株（这就是过去冬天满树绿叶的直接原因）。本批**刻意不动那段收集逻辑**
-      —— 因为它的下一步是"按 bananaShow 缩放"，而按自然规律芭蕉冬天就不该消失；
-      走 uBananaDry 这条路反而绕开了那个坑。若将来有人要修收集逻辑，先读这段。
+   ⚠️ 历史（2026-12-03 实测）：12f 的 seasonGLB 收集只认 `o.isMesh`，芭蕉 holder 是 Group ⇒
+      `seasonGLB.BananaPlant` 一直为空、bananaShow 缩放从没生效。2026-12-04 polish6 已把
+      BananaPlant **整条移出** seasonGLB（冬天本就不该缩没），顺带让 collectSeasonGLB 能进稳态，
+      不再每次 applyEnv 都 world.traverse 四遍。芭蕉冠层的季节表现只走 uBananaDry 这一条路。
    ⚠️ 数组必须共享同一对象（uBananaDry 是模块级单例），applyEnv 只写一个 .value。 */
 export const bananaDryUniform = { value: 0 };
 const BANANA_DRY_CSS = 0x8A7444;      // 枯叶黄褐（比 tinBanana 的 0x9C8A58 更深、更偏褐）
 export const bananaDryColor = new THREE.Color(BANANA_DRY_CSS);
 
+/* ── 下垂改在世界空间算（2026-12-04 polish6 · 复核 P1）──
+   第 7 批原写法 `transformed.y -= dry*0.55*length(position)` 在**网格本地空间**里压 y，两条路都不对：
+     · GLB：BananaPlant.glb 是 KHR_mesh_quantization（POSITION uint16、非归一化，min 0 / max 16383），
+       原点在**包围盒一角**而不是叶基；06e 的 dequantizeGeometry 只处理 normalized 属性，
+       position 进着色器时仍是 0~16383 原值 ⇒ 离那个角越远压得越多，冬天整丛向一侧塌约 3m（> 株高）。
+     · 替身：每片叶有 pitch/yaw 旋转，本地 +Y 是叶长方向 ⇒ 减本地 y = 叶片沿自身缩短到 45%，不是下垂。
+   新写法：顶点先变到世界空间，以**株心**（叶冠 holder 的世界坐标，uBananaBase）为锚，
+   按离株心的水平距离 h 往下压：drop = dry × K × h²（叶柄 h≈0 几乎不动，叶尖压得最多），
+   再按 h 封顶（drop ≤ CAP×h，叶片最多垂到约 58°，不会折进假茎）；同时把水平距离收成
+   h' = √(h² − drop²) —— 近似绕株心转下去而不是竖向剪切，叶长基本不变（剪切会把叶尖拉长 26%）。
+   最后用 modelMatrix 的逆把世界位移变回本地。
+   与几何来源无关（量化 / 非量化 / 有无旋转都成立）。纯函数 bananaDroop() 与着色器逐项同式，供单测对拍。 */
+export const BANANA_DROOP = Object.freeze({ K: 0.42, CAP: 0.85 });
+export function bananaDroop(dry, h){
+  const d = Math.max(0, Math.min(1, dry)), hh = Math.max(0, h);
+  const drop = d * Math.min(BANANA_DROOP.K * hh * hh, BANANA_DROOP.CAP * hh);
+  return { drop, h2: Math.sqrt(Math.max(hh * hh - drop * drop, 0)) };
+}
+const DROOP_GLSL = `
+        {
+          vec4 bdW = modelMatrix * vec4(transformed, 1.0);
+          vec2 bdD = bdW.xz - uBananaBase.xz;
+          float bdH = length(bdD);
+          float bdDrop = clamp(uBananaDry, 0.0, 1.0) * min(${BANANA_DROOP.K.toFixed(4)} * bdH * bdH, ${BANANA_DROOP.CAP.toFixed(4)} * bdH);
+          float bdH2 = sqrt(max(bdH * bdH - bdDrop * bdDrop, 0.0));
+          vec2 bdShift = bdH > 1e-4 ? bdD * (bdH2 / bdH - 1.0) : vec2(0.0);
+          transformed += inverse(mat3(modelMatrix)) * vec3(bdShift.x, -bdDrop, bdShift.y);
+        }`;
+function droopVertex(vs){
+  return vs
+    .replace('#include <common>', '#include <common>\nuniform float uBananaDry;\nuniform vec3 uBananaBase;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>' + DROOP_GLSL);
+}
+
+/** 给一个叶网格接上"株心"锚点：每株材质本来就各克隆一份，所以 uBananaBase 挂在材质 userData 上；
+ *  值在 onBeforeRender 里从 holder.matrixWorld 读（零分配；渲染器此时已更新过世界矩阵）。
+ *  阴影深度材质同用这一份 uniform，影子随叶一起垂（复核 P2）。 */
+export function bindBananaBase(mesh, holder){
+  const mat = mesh.material;
+  if (!mat || !mat.userData.bananaBase) return;
+  const u = mat.userData.bananaBase;
+  const prev = mesh.onBeforeRender;
+  mesh.onBeforeRender = function (r, s, c, g, m, gr){
+    u.value.setFromMatrixPosition(holder.matrixWorld);
+    if (prev && prev !== THREE.Object3D.prototype.onBeforeRender) prev.call(this, r, s, c, g, m, gr);
+  };
+  u.value.setFromMatrixPosition(holder.matrixWorld);
+  if (mesh.castShadow) mesh.customDepthMaterial = bananaDepthMat(u);
+}
+function bananaDepthMat(baseU){
+  const m = new THREE.MeshDepthMaterial();   // 与 sStemDepthMat 同：不指定 packing，随渲染器阴影管线默认
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uBananaDry = bananaDryUniform;
+    shader.uniforms.uBananaBase = baseU;
+    shader.vertexShader = droopVertex(shader.vertexShader);
+  };
+  m.customProgramCacheKey = () => 'banana-dry-depth';
+  return m;
+}
+
 /** 给芭蕉冠层材质注入"枯黄 + 下垂"（GLB 叶与程序化替身共用）。
- *  干态浓度走 uBananaDry（0 绿 → 1 枯）：叶片转黄褐、叶尖压低。
- *  ⚠️ 挂链式 onBeforeCompile：叶材质可能已有风场注入，直接覆盖会把风弄坏。 */
+ *  干态浓度走 uBananaDry（0 绿 → 1 枯）：叶片转黄褐、叶尖向下垂。
+ *  ⚠️ 挂链式 onBeforeCompile：叶材质已有风场注入，直接覆盖会把风弄坏。
+ *  ⚠️ 下垂块插在 begin_vertex 之后、风场块之前（风场 replace 先跑、把自己接在同一个 token 后，
+ *     本 replace 再接 ⇒ 位置在它前面）：先垂、再让垂下来的叶子随风摆。 */
 export function injectBananaDry(mat){
   if (!mat || mat.userData.bananaDryDone) return mat;
   mat.userData.bananaDryDone = true;
+  mat.userData.bananaBase = { value: new THREE.Vector3() };
+  const baseU = mat.userData.bananaBase;
   const prevCB = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (shader, renderer){
     if (prevCB) prevCB.call(this, shader, renderer);
     shader.uniforms.uBananaDry = bananaDryUniform;
+    shader.uniforms.uBananaBase = baseU;
     shader.uniforms.uBananaDryColor = { value: bananaDryColor };
-    /* 下垂量（干态）：沿叶片"离根距离"往下压。
-       ⚠️ 坐标系（2026-12-03 核过）：程序化叶几何 makeBananaLeafGeo 是 **+Y = 叶长方向**
-       （叶基 y=0、叶尖 y≈len，弯曲已烘进 y），GLB 叶挂在 holder 里、方向由资产自身定。
-       两条路都不能假设"叶沿 +Z 伸"，所以这里不取 xz 投影，而是用**离叶基的距离**
-       `length(position)` 归一化（几何以叶基为原点建）—— 对两种来源都成立，
-       叶尖压得最多、叶柄几乎不动，正是失水垂头的形状。 */
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uBananaDry;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          /* 0.55 是"失水垂头"的量级：叶尖约下降叶长的一半，读作沉重下坠，
-             不是卷成筒 —— 芭蕉枯叶是垂不是卷。 */
-          float bd = length(position);
-          transformed.y -= uBananaDry * 0.55 * bd;
-        }`);
+    shader.vertexShader = droopVertex(shader.vertexShader);
     /* 枯黄：保明度换色（与 seasonTint 同一套写法），只在干态混入 ——
        湿叶时完全不动，避免把夏景压暗。 */
     shader.fragmentShader = shader.fragmentShader
@@ -190,12 +240,10 @@ export function injectBananaDry(mat){
         }`);
   };
   /* ⚠️ 键必须以 'wind|' **开头**：wind-audit 与 _coverage-audit 都用
-     `customProgramCacheKey().indexOf('wind|') === 0` 判"材质是否在风场里"。
-     本材质的 onBeforeCompile 先由 addWind 设过 'wind|v2'，再被这里链式叠加，
-     所以取 prevKey() 的结果再追加后缀 —— 直接写 'bananaDry' 会让它被判成"未进风场"。 */
+     `customProgramCacheKey().indexOf('wind|') === 0` 判"材质是否在风场里"。 */
   mat.customProgramCacheKey = function (){
     const k = prevKey ? String(prevKey.call(this) || '') : '';
-    return (k || 'wind|v2') + '|bananaDry';
+    return (k || 'wind|v2') + '|bananaDry2';
   };
   return mat;
 }
@@ -291,6 +339,9 @@ export function makeBananaPlant(x, z, trunkH = 2.8, leafScale = 1.0, withFruit =
     holder.position.y = trunkH - 0.25;
     holder.add(obj);
     crown.add(holder);
+    /* polish6：叶网格接株心锚点（世界空间下垂 + 阴影随垂），见 bindBananaBase */
+    holder.updateWorldMatrix(true, true);
+    obj.traverse(o => { if (o.isMesh) bindBananaBase(o, holder); });
     HOOKS.onAssetAttached?.();
   };
   let bananaLeafOk = false;

@@ -139,3 +139,49 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   close(both.hemiMul, 4.6);    // 烟花半球光更强
   close(both.expMul, 1.25);    // 闪电曝光增益更强
 });
+
+/* ── polish6（2026-12-04）复核 P1~P3 ─────────────────────────────────────────
+   06m 依赖 THREE / 场景模块，node 里不直接 import；纯函数按源码抽出求值，着色器按文本断言。 */
+{
+  const { readFileSync } = await import('node:fs');
+  const src06m = readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
+  const src12f = readFileSync(new URL('../src/12f-season.js', import.meta.url), 'utf8');
+  const src15f = readFileSync(new URL('../src/15f-flower-garden.js', import.meta.url), 'utf8');
+  const K = Number(/BANANA_DROOP = Object\.freeze\(\{ K: ([\d.]+), CAP: ([\d.]+) \}\)/.exec(src06m)[1]);
+  const CAP = Number(/BANANA_DROOP = Object\.freeze\(\{ K: ([\d.]+), CAP: ([\d.]+) \}\)/.exec(src06m)[2]);
+  const body = /export function bananaDroop\(dry, h\)\{([\s\S]*?)\n\}/.exec(src06m)[1];
+  const bananaDroop = new Function('BANANA_DROOP', 'dry', 'h', body).bind(null, { K, CAP });
+
+  test('polish6 P1：芭蕉下垂按株心水平距离、叶长守恒、有上限', () => {
+    for (const h of [0, 0.2, 0.8, 1.5, 1.9, 3.0]){
+      assert.equal(bananaDroop(0, h).drop, 0, 'dry=0 不垂');
+      const { drop, h2 } = bananaDroop(1, h);
+      assert.ok(drop <= CAP * h + 1e-12, `h=${h} drop=${drop} 超上限`);
+      assert.ok(Math.abs(Math.hypot(h2, drop) - h) < 1e-9, `h=${h} 叶长不守恒`);
+    }
+    assert.ok(bananaDroop(1, 0.1).drop < 0.01, '叶柄（近株心）几乎不动');
+    assert.ok(bananaDroop(1, 1.9).drop > 0.8, '叶尖（约 1.9m）明显下垂');
+    assert.ok(bananaDroop(0.35, 1.9).drop < bananaDroop(1, 1.9).drop, '秋 0.35 < 冬 1.0');
+  });
+
+  test('polish6 P1：着色器在世界空间算下垂，不再用本地 length(position)', () => {
+    const glsl = /const DROOP_GLSL = `([\s\S]*?)`;/.exec(src06m)[1];
+    assert.ok(!/length\(position\)/.test(glsl), '不应再用 length(position)（量化 GLB 原点在包围盒角）');
+    assert.match(glsl, /modelMatrix \* vec4\(transformed, 1\.0\)/);
+    assert.match(glsl, /inverse\(mat3\(modelMatrix\)\)/);
+    assert.match(src06m, /uniform vec3 uBananaBase/);
+    assert.match(src06m, /bindBananaBase\(o, holder\)/, 'attachLeaf 要给叶网格接株心锚点');
+  });
+
+  test('polish6 P2：芭蕉叶与花圃投影灌木的阴影深度材质跟随形变', () => {
+    assert.match(src06m, /customDepthMaterial = bananaDepthMat\(/);
+    assert.match(src15f, /leaves\.customDepthMaterial = growDepthMat\(leafMat\.userData\.uGrow\)/);
+  });
+
+  test('polish6 P3：BananaPlant 移出 seasonGLB（不再按 bananaShow 缩冠，收集可进稳态）', () => {
+    const decl = /const seasonGLB = (\{[^}]*\});/.exec(src12f)[1];
+    assert.ok(!/BananaPlant/.test(decl), decl);
+    assert.ok(/LotusPlant/.test(decl) && /Turtle/.test(decl));
+    assert.ok(!/'BananaPlant' \? 'bananaShow'/.test(src12f));
+  });
+}
