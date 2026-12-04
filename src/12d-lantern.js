@@ -270,9 +270,11 @@ export function makeLanterns(){
         if (d > 1.0) discard;
         float g  = exp(-d * d * 3.2);                      // 径向高斯光晕
         float nz = (hash12(vC * 21.0 - uTime * 3.0) - 0.5) * 0.18;   // 边缘微颗粒抖动
-        float a  = uLamp * 0.50 * g * (0.9 + nz) * (1.0 + uRain * 0.5);
+        /* polish8c：0.50 → 0.36、色 ×0.78 —— 近看游廊灯下的墙面/地面光斑在 bloom 里过曝成白块（沙箱夜景近景）。
+           烛光落在地上是一团"暖"，不是一块"亮"。 */
+        float a  = uLamp * 0.36 * g * (0.9 + nz) * (1.0 + uRain * 0.5);
         if (a < 0.004) discard;
-        gl_FragColor = vec4(uTint * (0.55 + 0.45 * g), a);
+        gl_FragColor = vec4(uTint * (0.43 + 0.35 * g), a);
       }`,
   });
   groundSplashMat.userData.uLamp = groundSplashMat.uniforms.uLamp;

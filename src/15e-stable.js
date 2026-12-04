@@ -829,7 +829,7 @@ export function makeStable(cx, cz, opts = {}){
   const wallH = colH + 0.40;
   const backWall = mesh(box(BX * 2, wallH, 0.24), MAT.wall, { name: 'stableBackWall', cast: true });
   backWall.position.set(0, P0 + wallH / 2, BZ1); g.add(backWall);
-  const vent = makeLatticePanel(3.4, 0.72, 5, 2);
+  const vent = makeLatticePanel(3.4, 0.72, 5, 2, MAT.woodDark, MAT.latticeBackOut);
   vent.position.set(0, P0 + colH - 0.85, BZ1 - 0.14); g.add(vent);
   /* ⚠️⚠️ 通风窗**必须自己投影**（2026-10-10 修，老黄："这个马厩的地板会有光线在闪烁"）。
      `makeLatticePanel` 的衬板（"关着的门扇：纸/木板，**不透**"）默认是 `cast:false` ——

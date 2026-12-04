@@ -862,3 +862,20 @@ export function makePalaceSilkTex(){
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
+
+/* polish8c 灯下纸面：自发光遮罩（中心亮、四周暗，竖向略带烛火的不匀）。
+   旧版纸面自发光是"均匀一整块"，夜里在 bloom 下读成一块白板（沙箱夜景实拍：水榭格窗像几块灯箱）。
+   真窗纸是被室内一两盏灯从里面照着 —— 亮在中间、边角退暗。灰度图，只作 emissiveMap。 */
+export function makeLampGlowTex(){
+  const S = 128;
+  const c = document.createElement('canvas'); c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  const lr = mulberry32(0x6A0E);
+  const gr = g.createRadialGradient(S * 0.5, S * 0.58, S * 0.06, S * 0.5, S * 0.55, S * 0.72);
+  gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.45, '#C8C8C8'); gr.addColorStop(1, '#4A4A4A');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 40; i++){ g.fillStyle = 'rgba(0,0,0,' + (0.02 + lr() * 0.05) + ')'; g.fillRect(lr() * S, 0, 1 + lr() * 3, S); }   // 纸筋
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

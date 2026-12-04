@@ -6,7 +6,7 @@ import { THREE } from '../vendor.js';
    跑 `animate()` / `window.__garden` → 启动期 TDZ（实测 "Cannot access 'windClock
    before initialization"，渲染循环每帧重复）。这两处都只在**事件回调**里调用，
    回调触发时所有模块早已就绪 → 走 00-config 的 HOOKS 延迟绑定（见该文件注释）。 */
-import { MAT, waterSurface, DISTANT_MATS, SNOW_COVER_MATS, SNOW_HOOK } from './01-materials.js';
+import { MAT, HALL_GLOW, waterSurface, DISTANT_MATS, SNOW_COVER_MATS, SNOW_HOOK } from './01-materials.js';
 import { dragonflies, setPerchShowOK, swimTurtles, tourUserTakeover, TOUR, tourStop, tourStart,
          gotoViewpoint, showCaption, showSeasonCaption, hideCaption, VIEWPOINTS,
          cancelCamFly, CAM_FLY, introActive, introCancel, geese, GOOSE } from './08-assemble.js';
@@ -442,6 +442,10 @@ export function applyEnv(p){
      14:50（春，仰角 44°）就 >0.05，16:45 仰角 20° 已到 0.1375，大太阳下窗纸在发光。暮锚点（7°）值不变。 */
   MAT.latticeBack.emissiveIntensity = fx.hallWarm;
   MAT.palaceSilk.emissiveIntensity = fx.hallWarm * 1.5;   // polish8b 堂内宫灯：与窗纸透暖同通道（夜 0.83 / 暮 0.21 / 昼 0）
+  /* polish8c 夜里灯火：窗纸 / 外屋衬板 / 堂内点光源同吃 fx.hallWarm（夜 0.55、暮 ≈0.14、昼 0）。 */
+  MAT.winPaper.emissiveIntensity = fx.hallWarm * 0.95;
+  MAT.latticeBackOut.emissiveIntensity = fx.hallWarm * 0.30;
+  if (HALL_GLOW.light) HALL_GLOW.light.intensity = HALL_GLOW.base * (fx.hallWarm / 0.55);
   /* ⚠️ 自发光 3.4 → 1.15（2026-09-21 方案 n2 二轮·特写实测）：3.4 在 ACES+bloom
      下把灯身整体打成纯白，"宫灯"退化成光球，腰鼓轮廓/纸纹/顶珠全部淹没。
      1.15 仍在 bloom 阈值 0.90 之上 → 光晕照旧挂得住，但灯面保留纸纹明暗，

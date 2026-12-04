@@ -4,7 +4,7 @@ import { CFG, mulberry32, registry, BOOT, bootMark } from './00-config.js';
 /* ══════════════════════════════════════════════════════════════
    1 · 材质库（命名角色，全局复用）
    ══════════════════════════════════════════════════════════════ */
-import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeBlueWhiteTex, makePalaceSilkTex, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
+import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeBlueWhiteTex, makePalaceSilkTex, makeLampGlowTex, makeSteleTex, makeLotusPetalTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex, makePlumBarkTex } from './01b-textures.js';
 export { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex };   // 先 import 再 export：别写成 export { X } from …（探针 import-audit 会误报"用到 X 但没 import"）
 export const WATER_REFLECT_SHADER = {
   uniforms: {
@@ -421,6 +421,9 @@ export function makeDistantMat(hex, opacity, haze, relief, freqPerM, opts = {}){
    （含延迟批的柳/竹/立峰/桃）都会整体前移 ⇒ 全园布局漂且不报错（layout-fingerprint 报警）。 */
 const _inkTex = makeInkWashTex(mulberry32(20261006));
 
+const LAMP_GLOW_TEX = makeLampGlowTex();
+/* polish8c 堂内暖光：04 建堂时把室内点光源登记到这里，12-env 按 fx.hallWarm 驱动（避免 12-env 反向 import 04）。 */
+export const HALL_GLOW = { light: null, base: 9.0 };
 export const MAT = {
   // —— 建筑 ——
   wall:     new THREE.MeshStandardMaterial({ color:0xE2DCCF, roughness:0.95, metalness:0.0,  envMapIntensity:0.35 }),   // 纸筋石灰（polish8：略回暖，冷灰白读作"新刷乳胶漆"）
@@ -477,7 +480,10 @@ export const MAT = {
                                               color:0x9EA098, roughness:0.88, metalness:0.05,
                                               envMapIntensity:0.6, flatShading:false, vertexColors:true }),
   winCore:  new THREE.MeshStandardMaterial({ color:0x3A3A38, roughness:0.9, metalness:0.0, envMapIntensity:0.2 }),
-  winPaper: new THREE.MeshStandardMaterial({ color:0xD9D3C4, roughness:0.96, metalness:0.0, envMapIntensity:0.08, side: THREE.DoubleSide }),
+  /* polish8c：窗纸（只用在远香堂的长窗 / 山墙窗）夜里随 fx.hallWarm 从里面透出暖光 ——
+     旧版只有门扇衬板会亮，入夜远香堂整面长窗是黑的，只剩门缝一道亮（沙箱夜景实拍）。 */
+  winPaper: new THREE.MeshStandardMaterial({ color:0xD9D3C4, roughness:0.96, metalness:0.0, envMapIntensity:0.08, side: THREE.DoubleSide,
+    emissive:0xFFC27A, emissiveMap: LAMP_GLOW_TEX, emissiveIntensity:0.0 }),
   lotusPod: new THREE.MeshStandardMaterial({ color:0xBDD270, roughness:0.82, metalness:0.0, envMapIntensity:0.4 }),  // 新蓬黄绿、比叶亮一档（验收：旧色比叶暗，明暗逻辑反了）
   lotusPodAged: new THREE.MeshStandardMaterial({ color:0xB49A58, roughness:0.85, metalness:0.0, envMapIntensity:0.35 }), // 老蓬：黄褐（三成概率）
   lotusPodDark: new THREE.MeshStandardMaterial({ color:0x3A4A20, roughness:0.9, metalness:0.0, envMapIntensity:0.2 }), // 籽孔凹窝：压得更深（孔感靠明暗对比）
@@ -649,7 +655,11 @@ export const MAT = {
   brass: new THREE.MeshStandardMaterial({ color:0xB08D4A, roughness:0.38, metalness:0.9, envMapIntensity:0.9 }),
   tassel: new THREE.MeshStandardMaterial({ color:0x8E1C18, roughness:0.8, metalness:0.0, envMapIntensity:0.3 }),
   latticeBack: new THREE.MeshStandardMaterial({ color:0xE6DFCC, roughness:0.92, metalness:0.0, envMapIntensity:0.25,
-                                                emissive:0xFFC98A, emissiveIntensity:0.0 }),
+                                                emissive:0xFFC98A, emissiveMap: LAMP_GLOW_TEX, emissiveIntensity:0.0 }),
+  /* polish8c：水榭 / 马厩的格窗衬板另用一份 —— 它们里面没有点灯，旧版与远香堂同强度发光，
+     夜里成了几块过曝的白灯箱。只留三成"邻屋余光"。 */
+  latticeBackOut: new THREE.MeshStandardMaterial({ color:0xE6DFCC, roughness:0.92, metalness:0.0, envMapIntensity:0.25,
+                                                emissive:0xFFC98A, emissiveMap: LAMP_GLOW_TEX, emissiveIntensity:0.0 }),
   bark:     new THREE.MeshStandardMaterial({ color:0x4A3628, roughness:0.95, metalness:0.0, envMapIntensity:0.25, flatShading:true }),
   gold:     new THREE.MeshStandardMaterial({ color:0xC9A227, roughness:0.34, metalness:0.86, emissive:0x2A1E00, envMapIntensity:1.2 }),
   // 远山：四层递远递淡。fog:true 让它们按距离融进雾色（=天光色），

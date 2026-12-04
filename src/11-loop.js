@@ -2039,7 +2039,7 @@ warmBoot().then(startAfterWarm, (err) => {
 // 供外部检查使用（smoke 测试与采集脚本都从这里驱动）
 /* ⚠️ 名字带 __GARDEN_FULL：本块只是**构造**，最终挂到 window 上的是文件末尾那段
    GARDEN_DEBUG 分流（生产环境只挂只读快照）。不要在这里直接 window.__garden = ... */
-const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV, setEnv, applyEnv,
+const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV, setEnv, settleEnv, applyEnv,
                   MAT,   // 材质表：门禁要按材质身份断言（如冬季紫藤花穗 count=0），别让探针靠启发式猜
                   WIND, PRECIP, AMBIENT, weatherAllowed, effectiveWeather, weatherMutexReason, resetCamera,
                   /* T0：装配完成信号（2026-09-23）。⚠️ bootDone 是 08-assemble 的 `let` 活绑定，

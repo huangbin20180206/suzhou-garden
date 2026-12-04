@@ -2,7 +2,7 @@
 import { THREE } from '../vendor.js';
 import { makeWisteria } from './06j-herbs.js';
 import { mesh, box, makeQueTu, makeGuaLuo, makeLatticePanel, makeChangChuang, makeJiangnanWindow, makeChineseRoof, makeCeiling, instancedBoxes, instancedRoundRafters, DOUGONG_H, instancedGeo, makeDougongGeo, makeColumn, makeCorrugatedSlab } from './03-factory.js';
-import { MAT, makeInkWashTex, makePlaqueTex, makePlaqueMaterial } from './01-materials.js';
+import { MAT, HALL_GLOW, makeInkWashTex, makePlaqueTex, makePlaqueMaterial } from './01-materials.js';
 import { bootMark } from './00-config.js';
 /* 匾额文字取自景点名常量（主堂/凉亭以后改名只改 03a-names 一处） */
 import { SITE_LABELS, HALL_COUPLET } from './03a-names.js';
@@ -81,6 +81,15 @@ export function makeHallFurnishing(furnY, zBack, colH){
     disc.rotation.x = Math.PI / 2; disc.position.set(-0.86, TOP + 0.27, Z + 0.01); g.add(disc);
     const rim = mesh(new THREE.TorusGeometry(0.135, 0.012, 6, 32), MAT.woodRed, { name:'hallMirrorRim' });
     rim.position.set(-0.86, TOP + 0.27, Z + 0.01); g.add(rim);
+  }
+  /* ⑤ 堂内暖光（polish8c）：一盏无阴影点光源挂在两盏宫灯之间，替"宫灯照亮厅堂"。
+     旧版入夜堂内全黑（只有灯罩自己亮），陈设、匾额、坐着的主客全看不见。
+     强度由 12-env 按 fx.hallWarm 驱动（白天 0）；只这一盏，不投影（多一盏投影灯 = 多一张阴影图）。 */
+  if (!HALL_GLOW.light){
+    const L = new THREE.PointLight(0xFFB870, 0, 11, 2.0);
+    L.name = 'hallWarmLight'; L.castShadow = false;
+    L.position.set(0, furnY + colH - 0.9, Z + 1.6);
+    g.add(L); HALL_GLOW.light = L;
   }
   /* ④ 六角宫灯 ×2：天花底 = furnY + colH + 0.44 */
   const ceilY = furnY + colH + 0.44;
@@ -631,7 +640,7 @@ export function makeWaterPavilion(){
   /* 三面格窗（含不透明衬板）+ 上部墙板，面水一侧敞开 */
   const panelH = colH - 0.62;
   // 后墙（+Z 侧）
-  const back = makeLatticePanel(W - 0.5, panelH, 4, 4);
+  const back = makeLatticePanel(W - 0.5, panelH, 4, 4, MAT.woodDark, MAT.latticeBackOut);
   back.position.set(0, 0.55 + 0.5 + panelH/2, D/2 - 0.35);
   g.add(back);
   // 左右侧
@@ -645,13 +654,13 @@ export function makeWaterPavilion(){
     if (sx === -1){
       const rest = (D - 0.5 - DOOR) / 2;
       for (const s of [1, -1]){
-        const p = makeLatticePanel(rest, panelH, 4, 4);
+        const p = makeLatticePanel(rest, panelH, 4, 4, MAT.woodDark, MAT.latticeBackOut);
         p.position.set(-(W/2 - 0.35), 0.55 + 0.5 + panelH/2, s * (DOOR/2 + rest/2));
         p.rotation.y = -Math.PI/2;
         g.add(p);
       }
     } else {
-      const s = makeLatticePanel(D - 0.5, panelH, 4, 4);
+      const s = makeLatticePanel(D - 0.5, panelH, 4, 4, MAT.woodDark, MAT.latticeBackOut);
       s.position.set(sx*(W/2 - 0.35), 0.55 + 0.5 + panelH/2, 0);
       s.rotation.y = sx * Math.PI/2;
       g.add(s);
