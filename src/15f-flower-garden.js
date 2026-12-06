@@ -425,27 +425,98 @@ export function makeFlowerGarden(){
     let lo = 1e9, hi = -1e9;
     for (let x = FG.x0; x <= FG.x1; x += 0.5){ const y = gy(x, FG.wallZ); lo = Math.min(lo, y); hi = Math.max(hi, y); }
     const H = FG.wallH + (hi - lo) + 0.15, base = lo - 0.15;
-    const holes = [-4.6, 0, 4.6].map((dx, i) => ({ x: dx, y: (hi - base) + 1.45, r: 0.48, n: i === 1 ? 8 : 6, rot: i === 1 ? Math.PI / 8 : 0 }));
+    /* 三扇漏窗式样各异（苏州园林"一墙之上漏窗不重样"，2026-12-06）：
+       西 六角窗·冰裂梅花；中 方窗·万字不断头；东 圆窗·海棠纹。 */
+    const wy = (hi - base) + 1.45;
+    const holes = [
+      { x: -4.6, y: wy, r: 0.50, n: 6, rot: 0, pat: 'iceplum' },
+      { x: 0,    y: wy, r: 0.56, n: 4, rot: Math.PI / 4, pat: 'wan' },
+      { type: 'circle', x: 4.6, cy: wy, r: 0.48, pat: 'haitang' },
+    ];
     const north = makeWallRun({ len, h: H, t: 0.32, holes });
     north.position.set(FG.cx, base, FG.wallZ); north.name = 'fgWall';
     g.add(north);
-    /* 漏窗花格：两向斜棂（菱花格），棂长按窗内切圆截 —— 光洞看着像施工没完 */
-    const bars = [], inner = 0.48 * Math.cos(Math.PI / 6) - 0.03;
+    const bars = [];
+    const BW = 0.032, BD = 0.07;
+    const seg = (cx, cy, x1, y1, x2, y2) => {
+      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+      if (L < 0.02) return;
+      const b = new THREE.BoxGeometry(L + BW * 0.6, BW, BD);
+      b.rotateZ(Math.atan2(dy, dx)); b.translate(cx + (x1 + x2) / 2, cy + (y1 + y2) / 2, 0);
+      bars.push(b);
+    };
+    const arc = (cx, cy, ox, oy, r, a0, span) => {
+      const t = new THREE.TorusGeometry(r, BW * 0.55, 4, Math.max(6, Math.round(span * 7)), span);
+      t.rotateZ(a0); t.translate(cx + ox, cy + oy, 0);
+      bars.push(t);
+    };
+    /* 线段按圆 R 截断（从 p 指向 q，q 在圆外时截到圆上） */
+    const toRim = (px, py, qx, qy, R) => {
+      const dx = qx - px, dy = qy - py;
+      const A = dx * dx + dy * dy, B = 2 * (px * dx + py * dy), C = px * px + py * py - R * R;
+      const t = (-B + Math.sqrt(Math.max(0, B * B - 4 * A * C))) / (2 * A);
+      return [px + dx * Math.min(1, t), py + dy * Math.min(1, t)];
+    };
+    const polyRim = (hd, inset) => {                 // 多边形窗内框（窗套）
+      const r = hd.r - inset;
+      for (let i = 0; i < hd.n; i++){
+        const a0 = hd.rot + i / hd.n * Math.PI * 2, a1 = hd.rot + (i + 1) / hd.n * Math.PI * 2;
+        seg(hd.x, hd.y, Math.cos(a0) * r, Math.sin(a0) * r, Math.cos(a1) * r, Math.sin(a1) * r);
+      }
+    };
+    const blossoms = [];
     for (const hd of holes){
-      for (const ang of [Math.PI / 4, -Math.PI / 4]){
-        for (let k = -2; k <= 2; k++){
-          const o = k * 0.17, len2 = 2 * Math.sqrt(Math.max(0, inner * inner - o * o));
-          if (len2 < 0.08) continue;
-          const b = new THREE.BoxGeometry(len2, 0.035, 0.07);
-          b.translate(0, o, 0); b.rotateZ(ang); b.translate(hd.x, hd.y, 0);
-          bars.push(b);
+      if (hd.pat === 'iceplum'){
+        /* 冰裂：五个结点连成不规则多边形网，再各自向外裂到窗框；三朵梅落在结点上 */
+        const R = hd.r * Math.cos(Math.PI / 6) - 0.035;
+        const N = { A: [-0.15, 0.09], B: [0.11, 0.19], C: [0.06, -0.14], D: [-0.21, -0.19], E: [0.27, -0.04] };
+        for (const [u, v] of [['A','B'],['B','E'],['E','C'],['C','A'],['C','D'],['A','D']]) seg(hd.x, hd.y, ...N[u], ...N[v]);
+        for (const [k, dx, dy] of [['A',-1,0.45],['A',-0.25,1],['B',0.35,1],['B',1,0.55],['E',1,-0.35],['C',0.25,-1],['D',-0.6,-1],['D',-1,0.05]]){
+          const [px, py] = N[k]; const [qx, qy] = toRim(px, py, px + dx, py + dy, R);
+          seg(hd.x, hd.y, px, py, qx, qy);
         }
+        for (const k of ['A', 'E', 'D']) blossoms.push([hd.x + N[k][0], hd.y + N[k][1]]);
+        polyRim(hd, 0.035);
+      } else if (hd.pat === 'wan'){
+        /* 万字不断头：中心一个卍，四个钩头各自续到窗框，再套一圈方框 */
+        const H = hd.r * Math.SQRT1_2 - 0.04, a = 0.19;
+        seg(hd.x, hd.y, 0, -a, 0, a); seg(hd.x, hd.y, -a, 0, a, 0);
+        seg(hd.x, hd.y, 0, a, a, a);   seg(hd.x, hd.y, a, a, a, H);
+        seg(hd.x, hd.y, a, 0, a, -a);  seg(hd.x, hd.y, a, -a, H, -a);
+        seg(hd.x, hd.y, 0, -a, -a, -a); seg(hd.x, hd.y, -a, -a, -a, -H);
+        seg(hd.x, hd.y, -a, 0, -a, a); seg(hd.x, hd.y, -a, a, -H, a);
+        polyRim(hd, 0.04);
+      } else if (hd.pat === 'haitang'){
+        /* 海棠纹：中心四瓣海棠（四段外凸弧），四瓣尖各引一棂到圆框；外加一道 r≈0.30 的圈 */
+        const R = hd.r - 0.035, lr = 0.085;
+        for (let i = 0; i < 4; i++){
+          const ang = i * Math.PI / 2;
+          arc(hd.x, hd.cy, Math.cos(ang) * lr, Math.sin(ang) * lr, lr, ang - Math.PI / 2, Math.PI);
+          const tipA = ang + Math.PI / 4, tr = lr * Math.SQRT2;
+          seg(hd.x, hd.cy, Math.cos(tipA) * tr, Math.sin(tipA) * tr, Math.cos(tipA) * R, Math.sin(tipA) * R);
+        }
+        arc(hd.x, hd.cy, 0, 0, 0.30, 0, Math.PI * 2);
+        arc(hd.x, hd.cy, 0, 0, R, 0, Math.PI * 2);
       }
     }
     const latMat = new THREE.MeshStandardMaterial({ color: 0x8F8B83, roughness: 0.9 });
     const lattice = new THREE.Mesh(mergeGeometries(bars), latMat);
     lattice.position.set(FG.cx, base, FG.wallZ); lattice.name = 'fgLattice'; lattice.castShadow = true;
     g.add(lattice);
+    /* 冰裂窗上的梅花：五瓣小圆片 + 花心，塑在棂结点上（与棂同灰，砖细做法不另上色） */
+    const pet = [];
+    for (const [bx, by] of blossoms){
+      for (let i = 0; i <= 5; i++){
+        const c = new THREE.CylinderGeometry(i ? 0.03 : 0.022, i ? 0.03 : 0.022, BD + 0.01, 10);
+        c.rotateX(Math.PI / 2);
+        const a = i / 5 * Math.PI * 2 + 0.3;
+        c.translate(bx + (i ? Math.cos(a) * 0.04 : 0), by + (i ? Math.sin(a) * 0.04 : 0), i ? 0 : 0.006);
+        pet.push(c);
+      }
+    }
+    const plum = new THREE.Mesh(mergeGeometries(pet), latMat);
+    plum.position.copy(lattice.position); plum.name = 'fgLatticePlum';
+    g.add(plum);
     const cap = makeWallCap(len + 0.3, 0.32, H); cap.position.set(FG.cx, base, FG.wallZ); g.add(cap);
     for (const sx of [FG.x0, FG.x1]){
       const rl = FG.returnLen, zc = FG.wallZ + rl / 2;
