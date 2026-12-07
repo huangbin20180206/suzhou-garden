@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### 2026-12-07 · 雨打芭蕉延伸到花圃粉墙芭蕉（叶鼓有了声源方位）
+- 查明：叶鼓（`src/11d-sound.js` drum，雨点砸芭蕉的低频扑通）原本**没有声源位置**——直连 master、全园同响，既不读坐标表也不遍历芭蕉实例。
+- 现在每一记从**离听者最近的那丛芭蕉**发出：声源表 = 台基两侧 8 株（`08c-aquatic.js` 新导出 `TERRACE_BANANAS`，`buildAquatic` 改为按同一张表建株，顺序与数值未改）+ 花圃东北角粉墙芭蕉（`15f` `GARDEN_BANANA`），在 `11-loop` 里由两处常量拼成 `LEAF_DRUM_SPOTS` 注入 `createSoundscape({ leafDrumSpots })`，不抄数字。
+- 方位走 `spatialPan`（与风铃同口径：离散事件、触发时算定、每记自建 StereoPanner）；**不加距离衰减**，各株同一电平。新增纯函数 `00c-spatial.nearestSpot`。
+- 季节：沿用 `plan().drum × smoothstep(bananaShow)`，冬季冠层收起时所有芭蕉（含花圃这株）都不敲；调度与 `drum()` 内 `Math.random` 调用次数不变，选源为纯算术，不碰随机流。
+- 门禁口：`__garden.sndDrumSources / sndDrumSourceAt(x,z) / sndDrumNow / sndDrumSpot / sndDrumPan / sndDrums`；unit 补 `nearestSpot` 与"声源表含 gardenBanana、花圃里选中它、选源零随机"。
 ### 2026-12-07 · 二十四节气与七十二候；「跟随真实节令」开关
 - 新纯模块 `src/12j-solarterm.js`：太阳视黄经（Meeus 低精度式）每 15° 一个节气，按北京日期定交节日；每节三候（各 5°）；七十二候全表取《月令七十二候集解》通行本。2026 年 24 个交节日与紫金山天文台公认日期逐日一致（`probe/env-solarterm-unit.mjs`，并入 `unit:core` / verify-all / quick）。
 - 季节行新增「节令」复选框（默认关，默认画面 / 门禁 / 基线不变）：开 = 按今天的 doy 落景，季节按四立为界（立夏起夏、立冬起冬），花历细项随日期连续取值；左上副题下出一行「大雪 · 一候 鹖鴠不鸣」（窄屏副题收起时仍保留，10px）。`?season=real` 打开 / `?season=off` 关，选择存 localStorage `garden.realSeason.v1`；`?jieqiDate=YYYY-MM-DD` 钉日期（截图复现用）。手动换季（面板 / 键盘 / 偶得 / 四季演示 / 分享链接）= 接管，本次会话自动取消勾选。

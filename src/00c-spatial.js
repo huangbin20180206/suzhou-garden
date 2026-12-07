@@ -57,6 +57,20 @@ export function nearestOnEllipse(x, z, cx, cz, a, b){
   return { x: px, z: pz, dx, dz, dist: Math.hypot(dx, dz) };
 }
 
+/**
+ * 离听者最近的点声源（水平面）：返回 spots 下标，空表返回 -1。
+ * 用于"一类声源有多处、每次事件只从最近那处发声"（叶鼓：雨打芭蕉，2026-12-07）。
+ * 平手取先出现的那个（稳定，门禁可复现）；零分配，可每帧调。
+ */
+export function nearestSpot(x, z, spots){
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < (spots ? spots.length : 0); i++){
+    const d = (spots[i].x - x) ** 2 + (spots[i].z - z) ** 2;
+    if (d < bd){ bd = d; best = i; }
+  }
+  return best;
+}
+
 /** 一次算出某声源的 pan 与 gain，供音景与门禁共用同一口径。 */
 export function spatialMix(listener, source, opts = {}){
   const dx = source.x - listener.x, dz = source.z - listener.z;

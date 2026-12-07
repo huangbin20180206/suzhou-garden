@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/00-config.js';
-import { spatialPan, spatialGain, nearestOnEllipse, spatialMix, pondEar, POND_EAR } from '../src/00c-spatial.js';
+import { spatialPan, spatialGain, nearestOnEllipse, spatialMix, pondEar, POND_EAR, nearestSpot } from '../src/00c-spatial.js';
 import { pickTier, isMobileUA, isDebugSurface } from '../src/00a-quality.js';
 import {
   mixInto, paramsAtHour, nearestTimeKey, fmtHour, weatherMutexReason,
@@ -464,4 +464,13 @@ test('泳龟 / 鸭降频接线（静态）：泳龟留尾迹那帧强制轮到�
   assert.equal((turtle.match(/TURTLE_WAKE\.on/g) || []).length, 1, '涟漪判据只算一次');
   assert.match(duck, /animLodAccum\(d, dt, animLodCheck\(/);
   assert.ok(s.indexOf('animLodBegin();') < a, 'animLodBegin 在本帧降频判定之前');
+});
+
+test('nearestSpot：最近点下标、平手取先、空表 -1（叶鼓声源选择，2026-12-07）', () => {
+  const S = [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 0 }];
+  assert.equal(nearestSpot(1, 1, S), 0);
+  assert.equal(nearestSpot(9, 0, S), 1);
+  assert.equal(nearestSpot(5, 0, S), 0, '等距取先');
+  assert.equal(nearestSpot(0, 0, []), -1);
+  assert.equal(nearestSpot(0, 0, null), -1);
 });

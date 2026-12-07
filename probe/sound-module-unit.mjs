@@ -1,4 +1,4 @@
-// @guards: src/11d-sound.js, src/11-loop.js
+// @guards: src/11d-sound.js, src/11-loop.js, src/08c-aquatic.js, src/15f-flower-garden.js
 // 音景模块（2026-11-28 从 11-loop 移出）的搬家不变量：
 //   ① 工厂调用不消耗 Math.random（11-loop 在原位建实例 ⇒ 随机流顺序与搬家前一致）
 //   ② 工厂调用时把点水声回调登记给 06f-ripple（bindRippleSound 恰好一次，副作用不丢）
@@ -68,4 +68,55 @@ test('⑤ 11-loop 原位建实例、不再内联闭包', () => {
   assert.ok(loop.indexOf('const lensWeather = makeLensWeather(camera);') < i, '仍在氛围粒子段之后');
   assert.ok(i < loop.indexOf('export function toggleSound()'), '仍在 toggleSound 之前');
   assert.ok(loop.includes('getViewYaw: () => viewYaw'));
+});
+
+/* ⑥ 叶鼓声源（2026-12-07 · 花圃粉墙芭蕉纳入）：
+   声源表由 11-loop 从 08c TERRACE_BANANAS + 15f GARDEN_BANANA 拼成（导入，不抄数字）；
+   站在花圃里选中的是粉墙芭蕉；选源不消耗 Math.random。15f/08c 在 node 里 import 即炸（document），
+   故坐标从源码文本读出后喂给 stub —— 读的就是运行时那两份常量。 */
+function readConst(file, re){
+  const src = fs.readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+  const m = src.match(re); assert.ok(m, file + ' 常量未找到');
+  return m[1];
+}
+const GB = (() => {
+  const body = readConst('15f-flower-garden.js', /export const GARDEN_BANANA = Object\.freeze\(\{([^}]*)\}\)/);
+  const g = (k) => +body.match(new RegExp(k + ':\\s*(-?[\\d.]+)'))[1];
+  return { x: g('x'), z: g('z') };
+})();
+const TB = (() => {
+  const body = readConst('08c-aquatic.js', /export const TERRACE_BANANAS = Object\.freeze\(\[([\s\S]*?)\]\.map/);
+  return [...body.matchAll(/x:\s*(-?[\d.]+),\s*z:\s*(-?[\d.]+)/g)].map(m => ({ x: +m[1], z: +m[2] }));
+})();
+
+test('⑥a 11-loop 叶鼓声源表 = 台基芭蕉 + 花圃 GARDEN_BANANA（导入而非抄数字）', () => {
+  const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  assert.match(loop, /import \{[^}]*\bGARDEN_BANANA\b[^}]*\} from '\.\/15f-flower-garden\.js'/);
+  assert.match(loop, /import \{[^}]*\bTERRACE_BANANAS\b[^}]*\} from '\.\/08c-aquatic\.js'/);
+  assert.ok(loop.includes('x: GARDEN_BANANA.x, z: GARDEN_BANANA.z'), '花圃芭蕉坐标取自常量');
+  assert.ok(!loop.includes('46.55'), '11-loop 里不得抄 GARDEN_BANANA 的数字');
+  assert.ok(loop.includes('leafDrumSpots: LEAF_DRUM_SPOTS'));
+  const aq = fs.readFileSync(new URL('../src/08c-aquatic.js', import.meta.url), 'utf8');
+  assert.ok(aq.includes('TERRACE_BANANAS.forEach(b => world.add(makeBananaPlant('), '建株仍按同一张表');
+  assert.equal(TB.length, 8);
+});
+
+test('⑥b 声源表含花圃芭蕉；花圃里选中它，台基边选台基；选源零随机', () => {
+  const spots = [...TB.map((b, i) => ({ ...b, name: 'terraceBanana' + i })), { ...GB, name: 'gardenBanana' }];
+  const S = createSoundscape(stubDeps({ leafDrumSpots: spots }).deps);
+  const list = S.drumSources();
+  assert.equal(list.length, 9);
+  assert.ok(list.some(s => s.name === 'gardenBanana' && s.x === GB.x && s.z === GB.z), '新声源存在');
+  const orig = Math.random; let n = 0;
+  Math.random = () => { n++; return orig(); };
+  try {
+    assert.equal(S.drumSourceAt(GB.x - 3, GB.z + 3).name, 'gardenBanana', '花圃里（距 4m）');
+    assert.equal(S.drumSourceAt(40, -12).name, 'gardenBanana', '花圃西南入口一带');
+    assert.equal(S.drumSourceAt(17.6, -6.6).name, 'terraceBanana3', '台基东侧仍是台基芭蕉');
+  } finally { Math.random = orig; }
+  assert.equal(n, 0);
+  assert.equal(S.drums(), 0, '未开音景不敲');
+  assert.equal(S.drumNow(), 0, '未开音景 drumNow 空转');
+  /* 缺省（不注入）= 空表，不定位、不炸 */
+  assert.equal(createSoundscape(stubDeps().deps).drumSourceAt(0, 0), null);
 });

@@ -18,7 +18,7 @@ import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.j
 import { worldLights } from './12d-lantern.js';
 import { windClock, advanceWindClock, updateWind, WIND_DIR, WIND_FORCE, FORCE_TIERS, DIR_N, DIR_STEP, forceBand, windGain, updateWindDir, updateWindForce } from './2b-wind.js';
 import { MIST, MIST_WHITE } from './06j-herbs.js';
-import { tickFlowerGarden } from './15f-flower-garden.js';
+import { tickFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
 import { perchingAnchors } from './06d-corridor.js';
 import { assetFailures } from './06e-assets.js';
 import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound } from './06f-ripple.js';
@@ -43,6 +43,8 @@ import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, acto
 /* 马夫"递草料"的摆臂（2026-10-11 · 老黄："人喂马"）：肩枢轴组住在 08-assemble（人物几何是
    那边建的），本模块每帧只推一个角度。 */
 import { tickGroomFeed } from './08-assemble.js';
+/* 叶鼓声源表（2026-12-07）：台基芭蕉坐标表。08c 早已经 08-assemble 求值完毕 ⇒ 这里多一条 import 不改 ESM 求值顺序。 */
+import { TERRACE_BANANAS } from './08c-aquatic.js';
 /* 人物动作层（2026-10-21 · 人物 P0）：作揖 / 抚琴 / 对弈 / 品茗 / 孩童小跳。
    直接从 08b 取（08-assemble 没有转出它，而本次只允许动 08b 与 11）；
    08b 不 import 11-loop ⇒ 不成环。逐帧只在下面 figures 循环里调一次，
@@ -293,7 +295,14 @@ renderer.domElement.addEventListener('pointerup', (e)=>{
    2026-11-28（polish3）整段移入 src/11d-sound.js（createSoundscape）：六层合成、纯函数 plan()、
    脚步/水声/风铃/雷声调度全在那边。这里仍在**原求值位置**建实例，依赖以参数注入；
    viewYaw 是本模块的可变 let ⇒ 传取值函数。 */
+/* 叶鼓（雨打芭蕉）声源 = 园里每一丛芭蕉：台基两侧 8 株（08c）+ 花圃东北角粉墙芭蕉（15f，2026-12-07）。
+   坐标从两处常量直接取，新增/挪动芭蕉只改源表、这里自动跟上。 */
+const LEAF_DRUM_SPOTS = [
+  ...TERRACE_BANANAS.map((b, i) => ({ x: b.x, z: b.z, name: 'terraceBanana' + i })),
+  { x: GARDEN_BANANA.x, z: GARDEN_BANANA.z, name: 'gardenBanana' },
+];
 const Snd = createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, assetUrl, withCdnFallback, ASSET_CDN,
+  leafDrumSpots: LEAF_DRUM_SPOTS,
   getViewYaw: () => viewYaw });
 export function toggleSound(){ return Snd.toggle(); }
 /* 音量滑杆（P2-3）。⚠️ 这是面板上唯一一个"人工可调项"，且是媒体类通用控件 ——
@@ -2160,6 +2169,10 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   sndChimes: () => Snd.chimes(),
                   sndChimeNow: () => Snd.chimeNow(),   // 批次 #26：门禁立刻敲一声
                   sndChimePan: () => Snd.chimePan(),   // 批次 #26：最近一声风铃的左右
+                  /* 叶鼓声源（2026-12-07 · 花圃粉墙芭蕉纳入）：表 / 某处会选哪丛 / 立刻敲一记 / 最近一记的源与左右 / 计数 */
+                  sndDrumSources: () => Snd.drumSources(), sndDrumSourceAt: (x, z) => Snd.drumSourceAt(x, z),
+                  sndDrumNow: (k) => Snd.drumNow(k), sndDrumSpot: () => Snd.drumSpot(),
+                  sndDrumPan: () => Snd.drumPan(), sndDrums: () => Snd.drums(),
                   sndPlops: () => Snd.plops(), sndPlopsByKind: () => Snd.plopsByKind(),
                   sndPlopPan: () => Snd.plopPan(),   // 批次 #25：最近一记点水声的左右
                   sndFrogPan: () => Snd.frogPan(),   // 批次 #27：蛙声当前左右（贴池岸）

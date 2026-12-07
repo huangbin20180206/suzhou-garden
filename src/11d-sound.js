@@ -6,7 +6,7 @@
      的 import 表里早已求值 ⇒ 新增本模块不改变 ESM 求值顺序。
    · createSoundscape() 仍在 11-loop 原位置（音景段）调用；工厂体内只建闭包变量 + 调一次
      bindRippleSound，没有 Math.random 消耗（随机只发生在 ensure()/调度器里，与搬家前一致）⇒ 随机流顺序不变。 */
-import { pondEar, spatialPan } from './00c-spatial.js';
+import { pondEar, spatialPan, nearestSpot } from './00c-spatial.js';
 import { soundPlan, footstepVoice } from './12a-presets.js';
 
 /* ══ 音景（程序化合成，零音频资产）══
@@ -30,9 +30,10 @@ export const BIRD_SPECIES = [
   { name:'画眉',   f0:[1750, 2100], n:[3, 4], slope:0.82, dur:0.20, gap:0.22, vol:0.055, w:{ spring:1.8, summer:1.4, autumn:0.6, winter:0 } },
   { name:'白头鹎', f0:[2000, 2450], n:[2, 4], slope:1.10, dur:0.11, gap:0.13, vol:0.045, w:{ spring:1.5, summer:1.2, autumn:1.0, winter:0.3 } },
 ];
-/** 建音景。deps：{ ENV, WIND, surfaceState, bindRippleSound, assetUrl, withCdnFallback, ASSET_CDN, getViewYaw }
-    getViewYaw 必须是取值函数（11-loop 每帧 refreshViewYaw 改写那个 let）。 */
-export function createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, assetUrl, withCdnFallback, ASSET_CDN, getViewYaw }){
+/** 建音景。deps：{ ENV, WIND, surfaceState, bindRippleSound, assetUrl, withCdnFallback, ASSET_CDN, getViewYaw, leafDrumSpots }
+    getViewYaw 必须是取值函数（11-loop 每帧 refreshViewYaw 改写那个 let）。
+    leafDrumSpots：叶鼓声源表 [{ x, z, name }]（11-loop 由 08c TERRACE_BANANAS + 15f GARDEN_BANANA 拼成），缺省空表 = 不定位。 */
+export function createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, assetUrl, withCdnFallback, ASSET_CDN, getViewYaw, leafDrumSpots = [] }){
   let ctx = null, master = null, rainG = null, windG = null, lapG = null, lapPan = null;
   let _stepNoiseBuf = null;          // 脚步声专用噪声（批次 #17，ensure() 里建）
   let footstepCount = 0;             // 门禁可读：实际触发过多少次
@@ -184,9 +185,27 @@ export function createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, ass
   }
   /* 叶鼓：雨点砸芭蕉大叶的低频扑通（批次 #13）。
      短正弦 150~230Hz + 0.15s 指数衰减 —— 大叶是鼓面不是镲片，不要高频。
-     音量 0.05 封顶（雨声的 1/3）：它是雨里的点缀不是第二层雨。 */
+     音量 0.05 封顶（雨声的 1/3）：它是雨里的点缀不是第二层雨。
+     声源方位（2026-12-07 · 花圃粉墙芭蕉）：此前叶鼓**没有声源位置**（直连 master、全园同响），
+     园里的芭蕉只是概念上的"雨打芭蕉"。现在每一记都从**离听者最近的那丛芭蕉**发出：
+       · 声源表 = leafDrumSpots（台基两侧 8 株 + 花圃东北角 1 株，坐标从两处常量导入，不抄数字）
+       · 方位 = spatialPan（与风铃 #26 同口径：离散事件、触发时算定、不平滑），每记自建 StereoPanner
+       · 音量**不做距离衰减**：各株一律同一电平（与改动前的全园同响一致），只回答"从哪边来"；
+         站进花圃时最近的自然是粉墙那丛（台基最近一株也在 27m 外），pan 就指向东北角。
+       · 季节：不另加判据 —— plan().drum 已乘 smoothstep(bananaShow)，冬季冠层收起时**所有**芭蕉
+         （含花圃这株，它同受 applyGLBSeason 收冠）一并不敲。
+       · 随机流：选源与 pan 是纯算术，不碰 Math.random；drum() 内 Math.random 次数不变（仍是 1 次）。 */
+  const _drumSpots = Object.freeze((leafDrumSpots || []).map((s, i) => Object.freeze({ x: +s.x, z: +s.z, name: s.name || ('banana' + i) })));
+  let drumCount = 0, _lastDrumPan = 0, _lastDrumSpot = -1;
   function drum(intensity){
     const t0 = ctx.currentTime + 0.02;
+    _lastDrumSpot = nearestSpot(_lisX, _lisZ, _drumSpots);
+    let out = master;
+    if (_lastDrumSpot >= 0){
+      const sp = _drumSpots[_lastDrumSpot];
+      _lastDrumPan = spatialPan(sp.x - _lisX, sp.z - _lisZ, getViewYaw());
+      try { const pp = ctx.createStereoPanner(); pp.pan.value = _lastDrumPan; pp.connect(master); out = pp; } catch { out = master; }
+    }
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'sine';
     o.frequency.setValueAtTime(150 + Math.random() * 80, t0);
@@ -194,9 +213,12 @@ export function createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, ass
     g.gain.setValueAtTime(0, t0);
     g.gain.linearRampToValueAtTime(0.015 + intensity * 0.035, t0 + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.18);
-    o.connect(g); g.connect(master);
+    o.connect(g); g.connect(out);
     o.start(t0); o.stop(t0 + 0.2);
+    drumCount++;
   }
+  /* 门禁/控制台查询：给定听者位置会选哪丛芭蕉（与 drum() 同一函数，不出声、不碰随机） */
+  function drumSourceAt(x, z){ const i = nearestSpot(x, z, _drumSpots); return i < 0 ? null : { ..._drumSpots[i], index: i }; }
   /* 涟漪声（2026-11-23 · 批次 #22）：点水有涟漪却没声音 —— 主动交互零反馈，最直观的感官缺口。
      合成：短噪声爆过低通 = "噗通"，叠一记 180→90Hz 下滑正弦 = 入水的"咚"。
      三种力度（06f 已按既有参数分好类，这里只管音色与计数）：
@@ -517,6 +539,12 @@ export function createSoundscape({ ENV, WIND, surfaceState, bindRippleSound, ass
     plopPan: () => lastPlopPan(),   // 门禁读：最近一记点水声的左右，批次 #25
     frogPan: () => +_frogPan.toFixed(3),   // 门禁读：蛙声当前左右（贴池岸，与 pondPan 同源），批次 #27
     thunderPan: () => lastThunderPan(),   // 门禁读：最近一声雷的左右，批次 #27
+    drums: () => drumCount,   // 门禁读：叶鼓实际触发次数（2026-12-07）
+    drumNow: (intensity = 0.6) => { if (on && ctx && ctx.state === 'running') drum(intensity); return drumCount; },   // 门禁 trigger：立刻敲一记（不等雨调度器）
+    drumPan: () => +_lastDrumPan.toFixed(3),   // 门禁读：最近一记叶鼓的左右
+    drumSpot: () => (_lastDrumSpot < 0 ? null : { ..._drumSpots[_lastDrumSpot], index: _lastDrumSpot }),   // 最近一记从哪丛芭蕉发出
+    drumSources: () => _drumSpots.map(s => ({ ...s })),   // 叶鼓声源表（台基 8 + 花圃 1）
+    drumSourceAt,   // (x, z) ⇒ 该位置会选中的芭蕉
     thunderNow,   // 门禁 trigger：按给定落点立刻打一声（自然雷落点随机，门禁要确定性方位走这里）
     pondProximity,
     pondPan,   // 门禁读：水声当前左右（-1 全左 / +1 全右），批次 #24

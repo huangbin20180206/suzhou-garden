@@ -366,6 +366,20 @@ const DUCK_DRAW = DUCK_KIND.map(() => ({
    （距离表见 outputs/_diag/ducks-read.mjs 的"轨道体检"段；改轨道不动随机流，铁律 1 安全。） */
 const DUCK_ORBITS = [0, 6, 2, 3];
 
+/* 台基两侧的八株芭蕉（buildAquatic 里按此表逐株建）。上提为导出常量（2026-12-07）：
+   11-loop 拿它连同 15f GARDEN_BANANA 拼成叶鼓（雨打芭蕉）的声源表，坐标只此一份、不抄数字。
+   纯数据、冻结；表的顺序 = 建株顺序 = 全局随机流消耗顺序，增删改都会动 layout-fingerprint。 */
+export const TERRACE_BANANAS = Object.freeze([
+  { x: -15.6, z: -5.6, h: 3.6, s: 1.15, fruit: true, ry: 0.5 },
+  { x: -15.0, z: -8.2, h: 2.6, s: 0.92, ry: 2.1 },
+  { x: -17.2, z: -9.6, h: 2.1, s: 0.8,  ry: 4.0 },
+  { x:  17.6, z: -5.6, h: 3.2, s: 1.05, ry: 3.0 },
+  { x:  18.6, z: -8.2, h: 2.5, s: 0.9,  ry: 4.4 },
+  { x:  17.0, z: -9.6, h: 2.0, s: 0.78, ry: 1.2 },
+  { x: -18.6, z: -3.2, h: 2.8, s: 0.95, ry: 5.2 },
+  { x:  19.0, z: -4.6, h: 2.8, s: 0.95, ry: 2.6 },
+].map(b => Object.freeze(b)));
+
 /* ══ 求值期构建（由 08-assemble 在原 266 行位置调用）══════════════════════════════
    ⚠️ 本函数体内语句的顺序 = 全局随机流的消耗顺序 —— 不得调整、合并、拆分或提前。
    ⚠️ 顶层那两个 let 在本函数内赋值，理由见文件头。
@@ -987,16 +1001,9 @@ loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {
 });
 
 // 芭蕉（台基两侧，成丛）—— 高假茎 + 顶部叶片
-[
-  { x: -15.6, z: -5.6, h: 3.6, s: 1.15, fruit: true, ry: 0.5 },
-  { x: -15.0, z: -8.2, h: 2.6, s: 0.92, ry: 2.1 },
-  { x: -17.2, z: -9.6, h: 2.1, s: 0.8,  ry: 4.0 },
-  { x:  17.6, z: -5.6, h: 3.2, s: 1.05, ry: 3.0 },
-  { x:  18.6, z: -8.2, h: 2.5, s: 0.9,  ry: 4.4 },
-  { x:  17.0, z: -9.6, h: 2.0, s: 0.78, ry: 1.2 },
-  { x: -18.6, z: -3.2, h: 2.8, s: 0.95, ry: 5.2 },
-  { x:  19.0, z: -4.6, h: 2.8, s: 0.95, ry: 2.6 },
-].forEach(b => world.add(makeBananaPlant(b.x, b.z, b.h, b.s, b.fruit, b.ry)));
+/* 表已上提为模块常量 TERRACE_BANANAS（2026-12-07 · 叶鼓声源表要读同一份坐标）；
+   逐项顺序与数值未改 ⇒ makeBananaPlant 调用序列、全局随机流消耗与原内联数组逐次相同。 */
+TERRACE_BANANAS.forEach(b => world.add(makeBananaPlant(b.x, b.z, b.h, b.s, b.fruit, b.ry)));
 
 // 乌龟：石上晒背（假山卧石、驳岸石顶）
 placeAssets('assets/Turtle.glb', 0.5, [
