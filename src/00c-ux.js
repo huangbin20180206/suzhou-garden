@@ -501,3 +501,60 @@ export const CURATED_SCENES = Object.freeze([
 export function findCuratedScene(id){
   return CURATED_SCENES.find(s => s.id === id) || null;
 }
+
+/* ══ 14. 明信片闲章印文（2026-12-07）══════════════════════════════════════════
+   明信片压角章原先固定钤「云根」（池南立峰之名）。现在印文可由用户自定：
+     ① URL `?seal=黄氏`（可再带 `&sealstyle=zhu|bai`，朱文 / 白文），只作用于本次打开，不落盘；
+     ② 「?」速查浮层底部的「明信片闲章」小输入框，存 localStorage 'garden.seal.v1'。
+   优先级：URL > 存档 > 默认「云根」。印文只在 canvas fillText 里画、输入框只用 .value 回填，
+   本来就不过 innerHTML；清洗仍按白名单做（只留汉字与拉丁字母），双保险，且避免奇怪字符把印面撑坏。
+   白文 = 朱砂底 + 阴刻白字（原样式，默认）；朱文 = 红字白底 + 红边。 */
+export const SEAL_KEY = 'garden.seal.v1';
+export const SEAL_DEFAULT = '云根';
+export const SEAL_MAX = 4;
+export const SEAL_STYLES = Object.freeze(['bai', 'zhu']);
+/* 清洗：先截 64 个码点防超长串，再按白名单逐字保留（汉字 \p{Script=Han} / A-Z a-z），
+   空白、标点、尖括号、引号、控制字符、表情一律丢弃；最后截到 SEAL_MAX 个字。
+   清洗后为空 ⇒ 返回 ''（调用方回落默认）。 */
+export function sanitizeSealText(raw){
+  if (raw == null) return '';
+  let s = String(raw);
+  try { s = s.normalize('NFKC'); } catch { /* 极老引擎没有 normalize：原样 */ }
+  const out = [];
+  for (const ch of Array.from(s).slice(0, 64)){
+    if (/^[\p{Script=Han}A-Za-z]$/u.test(ch)) out.push(ch);
+    if (out.length >= SEAL_MAX) break;
+  }
+  return out.join('');
+}
+export function normalizeSealStyle(v){
+  const s = String(v ?? '').trim().toLowerCase();
+  if (s === 'zhu' || s === '朱' || s === '朱文') return 'zhu';
+  if (s === 'bai' || s === '白' || s === '白文') return 'bai';
+  return null;
+}
+/* 存档：'{"t":"黄氏","s":"bai"}'。坏 JSON / 坏字段 ⇒ 当没存（t:'' / s:'bai'）。 */
+export function parseSealPrefs(str){
+  try {
+    const o = JSON.parse(str);
+    if (o && typeof o === 'object') return { text: sanitizeSealText(o.t), style: normalizeSealStyle(o.s) || 'bai' };
+  } catch { /* 坏值 */ }
+  return { text: '', style: 'bai' };
+}
+export function serializeSealPrefs(p){
+  return JSON.stringify({ t: sanitizeSealText(p && p.text), s: normalizeSealStyle(p && p.style) || 'bai' });
+}
+/* URL：?seal=…&sealstyle=…；没有或清洗后为空 ⇒ 该项为 null（不覆盖存档）。 */
+export function parseSealParam(search){
+  let q;
+  try { q = new URLSearchParams(String(search || '')); } catch { return { text: null, style: null }; }
+  const t = q.has('seal') ? sanitizeSealText(q.get('seal')) : '';
+  return { text: t || null, style: q.has('sealstyle') ? normalizeSealStyle(q.get('sealstyle')) : null };
+}
+export function resolveSeal(param, stored){
+  const p = param || {}, s = stored || {};
+  return {
+    text: p.text || sanitizeSealText(s.text) || SEAL_DEFAULT,
+    style: p.style || normalizeSealStyle(s.style) || 'bai',
+  };
+}

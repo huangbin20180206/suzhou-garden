@@ -6,6 +6,7 @@
 //   ③ 分享当前景色：留影行「链接」按钮复制带 hash 的链接；开园 / hashchange 时按 hash 恢复
 //      —— 季节 / 时辰 / 天气只走 applyState（环境状态的唯一入口），机位只写 camera + controls.target
 //   ④ 首访入口小红点：时辰滑杆 / 天气 / 步行 / 明信片 / 音景 + 方印，用过一次就灭、记 localStorage
+//   ⑥ 明信片闲章（2026-12-07）：currentSeal() 供 11e 钤印时取印文；「?」速查浮层底部一格输入 + 朱/白切换
 //   ⑤ 轻提示 toast：上面 ②③ 共用的一行字，pointer-events:none，不挡任何输入
 //
 // 依赖方向：11-loop → 本模块 → 12-env / 08d-tour / 02-scene / 00c-ux（这几个都不反向 import 本模块 ⇒ 不成环）。
@@ -21,10 +22,19 @@ import {
   SOUND_PREF_KEY, parseSoundPrefs, serializeSoundPrefs, batteryShouldDowngrade,
   SEEN_KEY, parseSeen, serializeSeen, encodeView, decodeView,
   MOTION, isHelpToggleKey, isZenToggleKey, CURATED_SCENES, findCuratedScene,
+  SEAL_KEY, SEAL_DEFAULT, SEAL_MAX, sanitizeSealText, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
 } from './00c-ux.js';
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };   // 隐私模式：读不到当没有
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式：写不进静默 */ } };
+
+/* ── 明信片闲章（2026-12-07）── 每次钤印时现读（URL > 存档 > 「云根」），不缓存：
+   用户在浮层里改完印文，下一张明信片立刻生效；判定与清洗全在 00c-ux §14。 */
+export function currentSeal(){
+  let search = '';
+  try { search = location.search; } catch { search = ''; }
+  return resolveSeal(parseSealParam(search), parseSealPrefs(lsGet(SEAL_KEY)));
+}
 
 /* ── ⑤ 轻提示 ── 顶部居中一行字。position:fixed + 运行期创建 ⇒ 不进任何既有面板、不改布局门的量。 */
 let _toastEl = null, _toastTimer = 0;
@@ -253,6 +263,59 @@ const SHORTCUT_ITEMS = [
   ['0 / Home', '重置视角'],
   ['Esc', '收起浮层 / 退出漫游或纯净'],
 ];
+/* ── ⑥′ 明信片闲章设置（2026-12-07）：挂在「?」速查浮层底部 ──
+   为什么放这里而不是 #env 留影行：留影行在 1440 宽屏下已贴着"不换行"的边（mobile-panel-guard 宽屏对照），
+   而且 #env 的按钮 / 滑杆有命中区、图标、aria-pressed 一串门禁；速查浮层是运行期建的对话框，
+   右上「佳境」条的「?」与 ? 键都能打开（手机也够得着），加一格不碰任何既有面板尺寸。
+   占位符是当前生效印文；留空 = 回落「云根」。输入框 maxlength 只是挡手，真清洗在 sanitizeSealText。
+   ⚠️ 键盘：12-env / 11a-walk / isHelpToggleKey 都已对 INPUT 焦点放行，在框里打字不会切天气、不触发快捷键。 */
+const SEAL_ROW_HTML =
+  '<div data-ux-seal style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(138,122,95,.28)">' +
+  '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+  '<label for="ux-seal-text" style="color:#262119;letter-spacing:.08em;white-space:nowrap">明信片闲章</label>' +
+  '<span style="display:flex;align-items:center;gap:6px">' +
+  '<input id="ux-seal-text" type="text" maxlength="' + (SEAL_MAX * 2) + '" autocomplete="off" spellcheck="false" ' +
+  'aria-describedby="ux-seal-tip" style="width:6.2em;padding:3px 7px;border-radius:4px;border:1px solid rgba(96,72,48,.32);' +
+  'background:rgba(255,253,247,.9);color:#302c25;font:14px/1.4 \'Songti SC\',\'SimSun\',\'Noto Serif SC\',serif;letter-spacing:.12em">' +
+  '<button type="button" data-seal-style aria-pressed="false" title="朱文 / 白文切换" style="padding:3px 8px;border-radius:4px;' +
+  'border:1px solid rgba(178,58,46,.45);background:#B23A2E;color:#f5f2ea;font-size:12px;line-height:1.4;font-family:inherit;cursor:pointer;white-space:nowrap">白文</button>' +
+  '</span></div>' +
+  '<div id="ux-seal-tip" style="margin-top:3px;font-size:11.5px;color:#7a6d59">1~' + SEAL_MAX +
+  ' 个汉字（或字母），留空用「' + SEAL_DEFAULT + '」；网址加 ?seal=印文 亦可</div></div>';
+function bindSealRow(root){
+  const input = root.querySelector('#ux-seal-text');
+  const btn = root.querySelector('[data-seal-style]');
+  if (!input || !btn) return;
+  const stored = parseSealPrefs(lsGet(SEAL_KEY));
+  let style = stored.style;
+  input.value = stored.text;
+  const paint = () => {
+    const zhu = style === 'zhu';
+    btn.textContent = zhu ? '朱文' : '白文';
+    btn.setAttribute('aria-pressed', zhu ? 'true' : 'false');
+    btn.style.background = zhu ? '#f7f2e7' : '#B23A2E';
+    btn.style.color = zhu ? '#B23A2E' : '#f5f2ea';
+    input.placeholder = currentSeal().text;      // 占位 = 此刻真正会钤上的字（含 URL 覆盖）
+  };
+  const save = () => {
+    const t = sanitizeSealText(input.value);
+    lsSet(SEAL_KEY, serializeSealPrefs({ text: t, style }));
+    paint();
+    return t;
+  };
+  /* 输入法组合中不清洗（否则拼音字母会被当成拉丁字母留下、候选还没上屏就被截断）；
+     失焦 / 回车时把框里的值规整成清洗后的样子，用户看得见实际会刻上的字。 */
+  input.addEventListener('input', (e) => { if (!e.isComposing) save(); });
+  input.addEventListener('compositionend', save);
+  const commit = () => {
+    const t = save();
+    if (input.value !== t) input.value = t;
+  };
+  input.addEventListener('change', commit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); commit(); input.blur(); } });
+  btn.addEventListener('click', () => { style = style === 'zhu' ? 'bai' : 'zhu'; save(); });
+  paint();
+}
 function initShortcutsOverlay(){
   if (PROBE_DRIVEN) return () => {};
   let el = null;
@@ -288,9 +351,10 @@ function initShortcutsOverlay(){
       '<b style="font-size:15px;letter-spacing:.14em;color:#262119">游园快捷键</b>' +
       '<button type="button" aria-label="关闭快捷键说明" style="width:28px;height:28px;border:none;background:transparent;' +
       'color:#8a7a5f;font-size:16px;line-height:1;cursor:pointer">✕</button></div>' +
-      rows +
+      rows + SEAL_ROW_HTML +
       '<div style="margin-top:8px;font-size:11.5px;color:#7a6d59;text-align:right">按 ? 切换显示</div>';
     el.querySelector('button').addEventListener('click', close);
+    bindSealRow(el);
     document.body.appendChild(el);
     return el;
   };

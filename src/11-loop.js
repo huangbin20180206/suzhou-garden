@@ -2,7 +2,7 @@
 import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
-import { initUx, copyShareLink, shareUrl, applySharedView } from './11c-ux.js';
+import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
 import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
@@ -391,7 +391,8 @@ HOOKS.randomScene = ()=>{
    windClock / waterSurface 是 export let 活绑定 ⇒ 传取值函数。 */
 const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
   composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
-  setEnv, settleEnv, timeLabelNow, weatherTag, applyState });
+  setEnv, settleEnv, timeLabelNow, weatherTag, applyState,
+  getSeal: currentSeal });     // 闲章印文（2026-12-07）：URL ?seal= > localStorage > 「云根」，钤印时才读
 function postcardData(){ return PC.postcardData(); }
 export function longExposureData(){ return PC.longExposureData(); }
 export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }

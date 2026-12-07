@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### 2026-12-07 · 明信片闲章可自定
+- 明信片（普通 / 长曝光 / 四季四联）的压角闲章不再固定「云根」：URL `?seal=黄氏`（本次打开有效，不落盘），或在「?」速查浮层底部「明信片闲章」输入框里设置（存 localStorage `garden.seal.v1`）；优先级 URL > 存档 > 默认「云根」，留空即回落。
+- 印文清洗：只留汉字与拉丁字母（NFKC 归一后白名单，去空白 / 标点 / 尖括号），截 1~4 字；印文只经 canvas `fillText` 绘制。
+- 按字数排版（篆刻右起竖读）：1 字居中大字、2 字竖排（与原「云根」逐像素一致）、3 字右一（拉长）左二、4 字田字（右上→右下→左上→左下）。纯函数 `sealLayout`（`src/11e-postcard.js`）。
+- 可选朱文（红字白底粗边）/ 白文（朱底白字，原样式，默认）：浮层里的切换钮或 `&sealstyle=zhu|bai`。
+- 单测：`probe/ux-pure-unit.mjs`（清洗 / 存档 / URL / 优先级）、`probe/postcard-module-unit.mjs`（排版 + 注入取值）。
+- 逃生口：不带 `?seal=`、浮层留空 ⇒ 与改版前完全一致。
 ### 2026-12-07 · 雨打芭蕉延伸到花圃粉墙芭蕉（叶鼓有了声源方位）
 - 查明：叶鼓（`src/11d-sound.js` drum，雨点砸芭蕉的低频扑通）原本**没有声源位置**——直连 master、全园同响，既不读坐标表也不遍历芭蕉实例。
 - 现在每一记从**离听者最近的那丛芭蕉**发出：声源表 = 台基两侧 8 株（`08c-aquatic.js` 新导出 `TERRACE_BANANAS`，`buildAquatic` 改为按同一张表建株，顺序与数值未改）+ 花圃东北角粉墙芭蕉（`15f` `GARDEN_BANANA`），在 `11-loop` 里由两处常量拼成 `LEAF_DRUM_SPOTS` 注入 `createSoundscape({ leafDrumSpots })`，不抄数字。

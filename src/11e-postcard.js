@@ -6,6 +6,7 @@
      本模块零 import ⇒ 不进 ESM 求值图的中段，求值顺序不变。
    · createPostcards() 在 11-loop 原明信片段位置调用；工厂体只建 LXP 常量与 _seasonsLayout 空槽，
      不消耗 Math.random（印章斑驳 / 胶片颗粒的随机只在用户拍照时发生，与搬家前一致）。
+   · 2026-12-07 闲章可自定：印文 / 朱白由注入的 getSeal() 在钤印时取；排版是本文件导出的纯函数 sealLayout。
    · 11-loop 保留同名导出包装（queuePostcard / longExposureData / seasonsLayout …），HOOKS 与门禁入口不变。 */
 
 /* ══ 明信片 ══
@@ -13,30 +14,88 @@
    ⚠️ 画布没有 preserveDrawingBuffer：缓冲在合成后随时可能失底。
    所以 postcardData **先亲自渲一帧**再取像素 —— 任何时刻调用都保证新鲜，
    代价只是用户点按钮时多渲一帧（按需开销，可忽略）。 */
-export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState }){
-  /* 朱文印：朱砂底 + 阴刻白字 + 斑驳做旧。
+/* ══ 闲章排版（2026-12-07 · 纯函数，node 单测见 probe/postcard-module-unit.mjs）══
+   坐标以印面边长为 1、印心为原点；x 向右、y 向下（与 canvas 同向）。fs = 字号 / 印边长，
+   sy = 纵向拉伸（篆刻三字印右列一字要独占一整列，读成"长字"）。
+   篆刻读序：自右而左、自上而下 ——
+     1 字：居中大字；
+     2 字：竖排一列（尺寸与改版前固定「云根」逐字一致：字号 0.42、行距 0.46 ⇒ 默认印面像素不变）；
+     3 字：右一（拉长占满一列）左二；
+     4 字：田字，右上 → 右下 → 左上 → 左下。
+   入参应已清洗（00c-ux sanitizeSealText）；这里再兜一道：截 4 字，空串 ⇒ 空数组。 */
+export function sealLayout(text){
+  const chs = Array.from(String(text || '')).slice(0, 4);
+  const n = chs.length;
+  if (n === 1) return [{ ch: chs[0], x: 0, y: 0, fs: 0.58, sy: 1 }];
+  if (n === 2) return chs.map((ch, i) => ({ ch, x: 0, y: (i - 0.5) * 0.46, fs: 0.42, sy: 1 }));
+  if (n === 3) return [
+    { ch: chs[0], x: 0.165, y: 0, fs: 0.33, sy: 1.8 },
+    { ch: chs[1], x: -0.165, y: -0.165, fs: 0.33, sy: 1 },
+    { ch: chs[2], x: -0.165, y: 0.165, fs: 0.33, sy: 1 },
+  ];
+  if (n === 4) return [
+    { ch: chs[0], x: 0.165, y: -0.165, fs: 0.33, sy: 1 },
+    { ch: chs[1], x: 0.165, y: 0.165, fs: 0.33, sy: 1 },
+    { ch: chs[2], x: -0.165, y: -0.165, fs: 0.33, sy: 1 },
+    { ch: chs[3], x: -0.165, y: 0.165, fs: 0.33, sy: 1 },
+  ];
+  return [];
+}
+
+export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState, getSeal }){
+  /* 闲章：白文（朱砂底 + 阴刻白字，默认，即改版前的样子）/ 朱文（白底 + 红字 + 红边），斑驳做旧。
      印章是明信片"作品感"的关键一笔 —— 没有它，一张截图就只是截图；
-     钤上印才像一幅被收藏过的画。 */
-  function drawSeal(g, cx, cy, size, text){
+     钤上印才像一幅被收藏过的画。
+     印文 / 样式由 getSeal() 在**钤印那一刻**取（URL ?seal= > localStorage > 「云根」，见 00c-ux §14），
+     本模块仍零 import：取值函数由 11-loop 注入；没注入（单测替身）就回落「云根」白文。 */
+  const sealNow = () => {
+    let s = null;
+    try { s = typeof getSeal === 'function' ? getSeal() : null; } catch { s = null; }
+    return { text: (s && s.text) || '云根', style: s && s.style === 'zhu' ? 'zhu' : 'bai' };
+  };
+  function drawSeal(g, cx, cy, size, { text, style } = sealNow()){
+    const cells = sealLayout(text);
     g.save();
     g.translate(cx, cy);
     g.rotate(-0.04);                                  // 手钤不可能绝对水平
     const r = size / 2;
-    g.fillStyle = '#B23A2E';
-    g.fillRect(-r, -r, size, size);
-    g.fillStyle = 'rgba(245,242,234,.28)';            // 斑驳：印泥不匀
-    for (let i = 0; i < 90; i++){
-      g.fillRect(-r + Math.random() * size, -r + Math.random() * size, size * 0.05, size * 0.05);
+    const zhu = style === 'zhu';
+    if (zhu){
+      g.fillStyle = 'rgba(247,242,231,.94)';           // 朱文：印面空处是纸色（压在画上要读得出，故不透明）
+      g.fillRect(-r, -r, size, size);
+      g.shadowColor = 'transparent';                   // 投影只给印面外轮廓；红字红边再带黑影就糊
+      g.strokeStyle = '#B23A2E';                       // 朱文粗边
+      g.lineWidth = size * 0.09;
+      g.strokeRect(-r * 0.88, -r * 0.88, size * 0.88, size * 0.88);
+    } else {
+      g.fillStyle = '#B23A2E';
+      g.fillRect(-r, -r, size, size);
+      g.fillStyle = 'rgba(245,242,234,.28)';            // 斑驳：印泥不匀
+      for (let i = 0; i < 90; i++){
+        g.fillRect(-r + Math.random() * size, -r + Math.random() * size, size * 0.05, size * 0.05);
+      }
+      g.strokeStyle = 'rgba(245,242,234,.72)';          // 印面留边
+      g.lineWidth = size * 0.055;
+      g.strokeRect(-r * 0.74, -r * 0.74, size * 0.74, size * 0.74);
     }
-    g.strokeStyle = 'rgba(245,242,234,.72)';          // 印面留边
-    g.lineWidth = size * 0.055;
-    g.strokeRect(-r * 0.74, -r * 0.74, size * 0.74, size * 0.74);
-    g.fillStyle = '#f5f2ea';
-    g.font = `600 ${size * 0.42}px "Songti SC","SimSun","Noto Serif SC",serif`;
+    g.fillStyle = zhu ? '#B23A2E' : '#f5f2ea';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const step = size * 0.46;
-    let y = -(text.length - 1) * step / 2;
-    for (const ch of text){ g.fillText(ch, 0, y); y += step; }
+    /* 朱文粗边占到印面 ±0.40 以内，字整体收 0.88 留一线空，免得红字与红边粘成一团；白文 k=1 保持原像素 */
+    const k = zhu ? 0.88 : 1;
+    for (const c of cells){
+      g.save();
+      g.translate(c.x * k * size, c.y * k * size);
+      if (c.sy !== 1) g.scale(1, c.sy);
+      g.font = `600 ${size * c.fs * k}px "Songti SC","SimSun","Noto Serif SC",serif`;
+      g.fillText(c.ch, 0, 0);
+      g.restore();
+    }
+    if (zhu){                                          // 朱文的斑驳：纸色细点压在红字红边上（印泥没吃透）
+      g.fillStyle = 'rgba(247,242,231,.55)';
+      for (let i = 0; i < 90; i++){
+        g.fillRect(-r + Math.random() * size, -r + Math.random() * size, size * 0.035, size * 0.035);
+      }
+    }
     g.restore();
   }
   /* 画面落到画布后，统一做题跋 / 装裱 / 题款 / 钤印。普通与长曝光两种明信片共用，
@@ -100,7 +159,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     }
     /* 钤印于题款之下（压角章）—— 印章是"作品感"的落点 */
     g2.shadowBlur = px * 0.4;
-    drawSeal(g2, tx - px * 0.85, ty + px * 0.9, px * 1.7, '云根');
+    drawSeal(g2, tx - px * 0.85, ty + px * 0.9, px * 1.7);
 
     g2.textAlign = 'left'; g2.textBaseline = 'alphabetic';
     return g2;
@@ -285,7 +344,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     g.font = `${px * 0.8}px "Songti SC","SimSun",serif`;
     g.fillText('春 · 夏 · 秋 · 冬　同一机位连拍，四季并置一纸', pad, c.height - pad * 0.62);
     g.restore();
-    drawSeal(g, c.width - pad - px * 1.15, c.height - pad * 0.62 - px * 1.15, px * 2.3, '云根');
+    drawSeal(g, c.width - pad - px * 1.15, c.height - pad * 0.62 - px * 1.15, px * 2.3);
 
     return c.toDataURL('image/png');
   }

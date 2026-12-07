@@ -11,6 +11,7 @@ import {
   stickResponse, combineMove, STICK_RADIUS, STICK_DEAD,
   encodeView, decodeView, isHelpToggleKey,
   isZenToggleKey, parseMotesParam, sunMoteOpacity, CURATED_SCENES, findCuratedScene,
+  SEAL_DEFAULT, sanitizeSealText, normalizeSealStyle, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
 } from '../src/00c-ux.js';
 
 const OPTS = { seasons:['spring','summer','autumn','winter'],
@@ -313,4 +314,37 @@ test('佳境六景：id 唯一、冻结、三轴全部合法（天气 × 季节�
   }
   assert.equal(findCuratedScene('autumnGold').hour, 17.15);
   assert.equal(findCuratedScene('nope'), null);
+});
+
+test('明信片闲章：印文清洗（白名单、截 4 字、防注入）', () => {
+  assert.equal(sanitizeSealText('黄氏'), '黄氏');
+  assert.equal(sanitizeSealText('  黄 氏\t\n'), '黄氏', '去空白');
+  assert.equal(sanitizeSealText('<b>闲</b>'), 'b闲b', '尖括号 / 斜杠丢弃，只剩字母与汉字');
+  assert.equal(sanitizeSealText('<img src=x onerror=alert(1)>'), 'imgs', '注入串清洗后无任何标记字符且截到 4 字');
+  assert.equal(sanitizeSealText('一二三四五六'), '一二三四', '截 4 字');
+  assert.equal(sanitizeSealText('Ｋｙｌｅ'), 'Kyle', '全角字母 NFKC 归一');
+  assert.equal(sanitizeSealText('云根🌸！'), '云根', '表情 / 标点丢弃');
+  assert.equal(sanitizeSealText('𠀀'), '𠀀', '扩展区汉字（代理对）按一个字算');
+  assert.equal(sanitizeSealText(''), '');
+  assert.equal(sanitizeSealText(null), '');
+  assert.equal(sanitizeSealText('123 !?'), '', '清洗后为空 ⇒ 空串（调用方回落默认）');
+  assert.equal(sanitizeSealText('x'.repeat(10000)), 'xxxx');
+});
+
+test('明信片闲章：朱白、存档、URL 与优先级', () => {
+  assert.equal(normalizeSealStyle('ZHU'), 'zhu');
+  assert.equal(normalizeSealStyle('朱文'), 'zhu');
+  assert.equal(normalizeSealStyle('白'), 'bai');
+  assert.equal(normalizeSealStyle('red'), null);
+  assert.deepEqual(parseSealPrefs(serializeSealPrefs({ text: ' 黄氏 ', style: 'zhu' })), { text: '黄氏', style: 'zhu' });
+  assert.deepEqual(parseSealPrefs('{坏'), { text: '', style: 'bai' });
+  assert.deepEqual(parseSealPrefs(null), { text: '', style: 'bai' });
+  assert.deepEqual(parseSealPrefs('{"t":"<script>","s":"x"}'), { text: 'scri', style: 'bai' });
+  assert.deepEqual(parseSealParam('?seal=%E9%BB%84%E6%B0%8F&sealstyle=zhu'), { text: '黄氏', style: 'zhu' });
+  assert.deepEqual(parseSealParam('?seal=+++'), { text: null, style: null }, '清洗后为空 ⇒ 不覆盖');
+  assert.deepEqual(parseSealParam(''), { text: null, style: null });
+  assert.deepEqual(resolveSeal(parseSealParam(''), parseSealPrefs(null)), { text: SEAL_DEFAULT, style: 'bai' }, '全空 ⇒ 云根白文');
+  assert.deepEqual(resolveSeal(parseSealParam(''), { text: '听雨', style: 'zhu' }), { text: '听雨', style: 'zhu' });
+  assert.deepEqual(resolveSeal(parseSealParam('?seal=黄氏'), { text: '听雨', style: 'zhu' }), { text: '黄氏', style: 'zhu' }, 'URL 印文覆盖存档，样式沿用存档');
+  assert.deepEqual(resolveSeal(parseSealParam('?sealstyle=bai'), { text: '听雨', style: 'zhu' }), { text: '听雨', style: 'bai' });
 });
