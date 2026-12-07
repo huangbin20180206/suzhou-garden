@@ -54,6 +54,8 @@ export { mixInto, TIME_ANCHORS, ENV_SEASON, weatherTag, effectiveWeather, weathe
 /* 2026-10-30：太阳 / 月相（12h）与花历 / 节令（12g）两个纯模块。 */
 import { SOLAR, wrapDoy, timeAnchorsFor, mainLightDir } from './12h-solar.js';
 import { SEASON_DOY, PLUM_VIEW_DOY, festivalFor, resolveSeasonDoy } from './12g-phenology.js';
+/* 2026-12-07：二十四节气与七十二候（12j，纯模块）——「跟随真实节令」开关与开场 HUD 的节气小字。 */
+import { solarTermOf, solarTermLabel, termSeasonOfDoy, parseRealSeasonParam } from './12j-solarterm.js';
 /* 2026-10-05 拆分：植被季节表现 + 存在性 + 积雪/湿地已搬进 12f-season.js（那边不能 import 本模块，故注入 ENV）。 */
 import { bindSeasonEnv, SEASON_TINT_MATS, seasonMixUniform, seasonMeshCache, applyPresence,
          collectSeasonCaches, onAssetAttached, applyGLBSeason, collectSeasonGLB, willowLeafInsts,
@@ -736,7 +738,16 @@ bindSeasonEnv(ENV);
    控制台要看余韵：__garden.aftermath(true) 打开 api 路径（ENV.lingerApi），或直接点面板按钮。 */
 const LINGER_VIA = { ui: true, key: true, slider: true, scene: true, festival: true, api: true };
 const SCENE_POLICY = { ui: 'all', key: 'all', slider: 'all', random: 'all',
-                       api: 'festival', demo: 'festival', scene: 'none', festival: 'none' };
+                       api: 'festival', demo: 'festival', scene: 'none', festival: 'none', real: 'festival' };
+/* ══ 跟随真实节令（2026-12-07）══════════════════════════════════════════════
+   默认**关**（门禁 / 基线 / 默认画面一位不变）。开 = 按今天（北京日期）的 doy 定场景日子，
+   季节按节气四立为界（12j termSeasonOfDoy），花历细项随 doy 连续取值（12g 本来就是按旬的曲线）；
+   同时左上 HUD 副题下出一行「大雪 · 一候 鹖鴠不鸣」。
+   入口：季节行的「节令」复选框（存 localStorage 'garden.realSeason.v1'）/ URL ?season=real（?season=off 关）。
+   ?jieqiDate=YYYY-MM-DD 把"今天"钉到某天（截图 / 复现用，不入存储）。
+   via 'real' 是它自己发起的落景；REAL_TAKEOVER_VIA 里的发起方换季 = 用户接管 ⇒ 退出（见 applyState ②'）。 */
+export const REAL_SEASON = { on: false, date: null, st: null, key: 'garden.realSeason.v1', timer: 0 };
+const REAL_TAKEOVER_VIA = { ui: true, key: true, demo: true, random: true };
 export function applyState(next = {}, opts = {}){
   const via = opts.via || 'api';
   /* ① 校验 —— 必须用 Object.hasOwn：继承来的键（constructor / __proto__ …）都是真值，
@@ -770,6 +781,12 @@ export function applyState(next = {}, opts = {}){
       if (!ENV.festival) ENV.festivalName = '';
     }
   }
+  /* ②' 跟随真实节令（2026-12-07）：用户在面板 / 键盘 / 偶得 / 四季演示 / 分享链接里**自己换季**
+     = 接管 ⇒ 本次会话退出节令模式（复选框取消勾选；不写 localStorage —— 下次开园仍按存的偏好）。
+     'api'（控制台 / 门禁 / 看梅机位 / 明信片四季格）不算接管：节令关着时它们与旧行为完全一致。 */
+  if (REAL_SEASON.on && via !== 'real' && REAL_TAKEOVER_VIA[via] && (('season' in want) || ('doy' in want))){
+    setRealSeason(false, { persist: false, apply: false });
+  }
   /* ③ 写状态 */
   const before = { time: ENV.time, hour: ENV.hour, season: ENV.season, doy: ENV.doy, weather: ENV.weather,
                    festival: ENV.festival, moonPhase: ENV.moonPhase };
@@ -778,7 +795,9 @@ export function applyState(next = {}, opts = {}){
   const hasDoy = 'doy' in want;
   if (hasSeason || hasDoy){
     // P2：显式 doy 是权威；season+doy 冲突时以 doy 对应季节为准，避免场景被错误季节参数污染。
-    const norm = resolveSeasonDoy(hasSeason ? want.season : ENV.season, hasDoy ? want.doy : undefined);
+    /* 「跟随真实节令」开着时 doy → 季节按四立（12j），关着照旧按气象季 —— 默认行为一位不变。 */
+    const norm = resolveSeasonDoy(hasSeason ? want.season : ENV.season, hasDoy ? want.doy : undefined,
+                                  REAL_SEASON.on ? termSeasonOfDoy : undefined);
     ENV.season = norm.season;
     ENV.doy = norm.doy;
   }
@@ -1214,6 +1233,68 @@ hourSlider.addEventListener('change', ()=>{ ENV.dur = ENV_TRANS_DUR; });
       try { localStorage.setItem('garden.showKeys', sk.checked ? '1' : '0'); } catch (e) { /* 同上 */ }
     });
   }
+}
+
+/* 跟随真实节令（说明见 REAL_SEASON 定义处）：开关、落景、HUD 小字、跨日刷新。 */
+function realSeasonNow(){ return REAL_SEASON.date || new Date(); }
+function syncRealSeasonUI(){
+  const cb = document.getElementById('realSeason');
+  if (cb) cb.checked = REAL_SEASON.on;
+  document.body.classList.toggle('real-season', REAL_SEASON.on);
+  const el = document.getElementById('hud-jieqi');
+  if (el) el.textContent = REAL_SEASON.on && REAL_SEASON.st ? solarTermLabel(REAL_SEASON.st) : '';
+}
+/* 按"今天"落景：season 由 applyState 在节令模式下按四立从 doy 反推（REAL_SEASON.on 必须先置 true）。 */
+function applyRealSeason(opts = {}){
+  if (!REAL_SEASON.on) return false;
+  REAL_SEASON.st = solarTermOf(realSeasonNow());
+  const changed = applyState({ doy: REAL_SEASON.st.doy }, { via: 'real', dur: opts.dur });
+  if (opts.settle) settleEnv();
+  syncRealSeasonUI();
+  return changed;
+}
+export function setRealSeason(on, opts = {}){
+  REAL_SEASON.on = !!on;
+  if (opts.persist !== false){ try { localStorage.setItem(REAL_SEASON.key, on ? '1' : '0'); } catch { /* 隐私模式 */ } }
+  clearInterval(REAL_SEASON.timer); REAL_SEASON.timer = 0;
+  if (REAL_SEASON.on){
+    if (opts.apply !== false) applyRealSeason(opts);
+    /* 跨日（页面开过夜）：十分钟看一次日期，换日了才落景（同一天 applyState 同值早退，零开销）。 */
+    if (!REAL_SEASON.date) REAL_SEASON.timer = setInterval(() => {
+      const st = solarTermOf(new Date());
+      if (!REAL_SEASON.st || st.doy !== REAL_SEASON.st.doy) applyRealSeason();
+    }, 600000);
+  } else if (opts.apply !== false){
+    /* 关 = 回到当前季节的代表日（与按一下该季按钮同一画面），不留一个"非代表日"的半状态。 */
+    applyState({ season: ENV.season }, { via: 'api' });
+  }
+  syncRealSeasonUI();
+  return REAL_SEASON.on;
+}
+export const realSeasonState = () => ({ on: REAL_SEASON.on, pinned: !!REAL_SEASON.date,
+  term: REAL_SEASON.st && REAL_SEASON.st.name, hou: REAL_SEASON.st && REAL_SEASON.st.hou,
+  label: REAL_SEASON.st ? solarTermLabel(REAL_SEASON.st) : '', season: ENV.season, doy: ENV.doy });
+/* 开园时调用（11-loop 收层后、分享链接落景之前）：URL 优先，其次 localStorage。分享链接若带季节会随后接管。 */
+export function realSeasonBoot(){
+  let p = { on: null, date: null };
+  try { p = parseRealSeasonParam(location.search); } catch { /* 无 location */ }
+  REAL_SEASON.date = p.date;
+  let on = p.on;
+  if (on === null){ try { on = localStorage.getItem(REAL_SEASON.key) === '1'; } catch { on = false; } }
+  if (on) setRealSeason(true, { persist: p.on !== null, settle: true, dur: 0.05 });
+  else {
+    if (p.on === false){ try { localStorage.setItem(REAL_SEASON.key, '0'); } catch { /* 隐私模式 */ } }   // ?season=off 也记住
+    syncRealSeasonUI();
+  }
+  return REAL_SEASON.on;
+}
+{
+  const cb = document.getElementById('realSeason');
+  if (cb) cb.addEventListener('change', () => {
+    seasonDemoUserTakeover();
+    setRealSeason(cb.checked);
+    syncEnvSoon();
+  });
 }
 
 /* ══ 按钮图标（2026-10-06 老黄："所有按钮都学灯会一样，文字+中式小图标来呈现，形成统一的格式

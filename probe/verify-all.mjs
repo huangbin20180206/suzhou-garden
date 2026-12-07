@@ -134,6 +134,7 @@ const SUITES = [
      （冬夏至日落与正午高度、中秋望 / 除夕朔）。node:test，零浏览器，<0.2s。 */
   ['花历单测 env-phenology-unit', 'probe/env-phenology-unit.mjs'],
   ['日轨月相单测 env-solar-unit', 'probe/env-solar-unit.mjs'],
+  ['节气七十二候单测 env-solarterm-unit', 'probe/env-solarterm-unit.mjs'],   // 2026-12-07：交节日 / 候切分 / 四立季节
   /* 环境叠加单测（2026-11-23 · 视觉打磨批次 1）：时段×天气×季节全组合扫 12a 合成参数与 fxGates /
      waterSunGates 特效门控 —— 连续性、曝光/bloom 上限、银河/云影/焦散/窗暖/余辉互斥。node:test，<1s。 */
   ['环境叠加单测 env-blend-unit', 'probe/env-blend-unit.mjs'],
@@ -760,7 +761,7 @@ const QUICK = new Set([
   'probe/selftest-unit.mjs', 'probe/perf-budget-unit.mjs',   // 纯 node <0.5s（2026-11-29 真机自测 / 帧时间预算）
   'probe/corridor-support-unit.mjs', 'probe/env-state-unit.mjs', 'probe/gate-coverage-unit.mjs', 'probe/geese-transition-unit.mjs',   // 纯 node <0.3s（2026-12-01 P2-P3 补强）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
-  'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs',   // 纯 node 单测 <0.2s
+  'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
   'probe/env-nature-unit.mjs',         // 纯 node 单测 <1s（2026-11-24 自然真实）
   'probe/fixed-step-unit.mjs',         // 纯 node 单测 <0.1s

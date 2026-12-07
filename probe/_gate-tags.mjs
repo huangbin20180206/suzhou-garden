@@ -21,7 +21,7 @@ const N = () => L(false);
 export const GATE_TAGS = {
   // ── 纯 node（全部 logic）──
   'probe/check.mjs': N(), 'probe/codeonly-unit.mjs': N(), 'probe/unit-pure.mjs': N(),
-  'probe/env-phenology-unit.mjs': N(), 'probe/env-solar-unit.mjs': N(), 'probe/env-blend-unit.mjs': N(),
+  'probe/env-phenology-unit.mjs': N(), 'probe/env-solar-unit.mjs': N(), 'probe/env-solarterm-unit.mjs': N(), 'probe/env-blend-unit.mjs': N(),
   'probe/env-nature-unit.mjs': N(), 'probe/fixed-step-unit.mjs': N(), 'probe/actor-replay-unit.mjs': N(),
   'probe/visit-edge-unit.mjs': N(), 'probe/ux-pure-unit.mjs': N(), 'probe/static-server-unit.mjs': N(),
   'probe/runtime-edge-unit.mjs': N(), 'probe/env-cache-unit.mjs': N(), 'probe/walk-input-unit.mjs': N(),

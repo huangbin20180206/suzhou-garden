@@ -203,6 +203,7 @@ const MODULES = [
   './src/12g-phenology.js',
   './src/12h-solar.js',
   './src/12i-ambient.js',
+  './src/12j-solarterm.js',
   './src/13-preload.js',
   './src/14-props.js',
   './src/15-stable.js',

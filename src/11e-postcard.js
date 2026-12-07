@@ -13,7 +13,7 @@
    ⚠️ 画布没有 preserveDrawingBuffer：缓冲在合成后随时可能失底。
    所以 postcardData **先亲自渲一帧**再取像素 —— 任何时刻调用都保证新鲜，
    代价只是用户点按钮时多渲一帧（按需开销，可忽略）。 */
-export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag }){
+export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState }){
   /* 朱文印：朱砂底 + 阴刻白字 + 斑驳做旧。
      印章是明信片"作品感"的关键一笔 —— 没有它，一张截图就只是截图；
      钤上印才像一幅被收藏过的画。 */
@@ -228,7 +228,9 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     })();
     const meta = `${stamp} · ${timeLabelNow()} · ${weatherTag()}`;
 
-    const keep = ENV.season;
+    /* 还原时连 doy 一起还（2026-12-07）：只还季节会落回代表日 ——「跟随真实节令」/ 看梅机位的日子会丢。
+       doy 一给，季节由 applyState 从 doy 反推（与拍之前同一套规则），所以二者一并复原。 */
+    const keep = ENV.season, keepDoy = ENV.doy;
     try {
       for (let i = 0; i < 4; i++){
         setEnv('season', SEASON_QUAD[i]);
@@ -238,7 +240,10 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
                     pad + head + Math.floor(i / 2) * (sh + gap), sw, sh);
       }
     } finally {
-      if (ENV.season !== keep){ setEnv('season', keep); settleEnv(); composer.render(); }
+      if (ENV.season !== keep || ENV.doy !== keepDoy){
+        if (applyState) applyState({ doy: keepDoy }, { via: 'api' }); else setEnv('season', keep);   // 单测注入可不给 applyState
+        settleEnv(); composer.render();
+      }
     }
 
     _seasonsLayout = {

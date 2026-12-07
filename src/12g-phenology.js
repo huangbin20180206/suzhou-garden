@@ -43,7 +43,9 @@ export const PHENO = {
   autumnFoliage:[[29.5, 0], [30.4, 0.5], [31.0, 1], [32.6, 1], [33.4, 0.3], [34.0, 0]],     // 银杏 / 枫秋色 11中下（同上，暂无消费端）
   /* ── 马厩后花圃（2026-12-02）：一畦一季一种的"换季摆花"，曲线即"摆上 → 盛花 → 撤换"。 ── */
   gardenOrycho:   [[5.5, 0], [6.5, 0.6], [7.3, 1], [10.8, 1], [11.6, 0.3], [12.2, 0]],      // 二月兰 3上~4中（4/12 仍盛）
-  gardenPeony:    [[9.0, 0], [9.6, 0.7], [9.95, 1], [12.4, 1], [13.0, 0.3], [13.4, 0]],      // 牡丹 4上~5上（苏州清明至谷雨）
+  /* 牡丹（2026-12-07 · 节令接入微调）：起点 9.0 → 9.4（= 4/5 清明）⇒ 清明交节日仍是花苞、谷雨（4/20）盛开，
+     合"谷雨三朝看牡丹"。⚠️ 只动了 x < 9.95 这一段：春季代表日 4/12（x≈10.1）仍取 1，默认四季画面不变。 */
+  gardenPeony:    [[9.4, 0], [9.75, 0.6], [9.95, 1], [12.4, 1], [13.0, 0.3], [13.4, 0]],     // 牡丹 4上~5上（苏州清明后至谷雨）
   gardenPeonyLeaf:[[6.5, 0], [8.0, 0.6], [9.0, 1], [30.0, 1], [31.5, 0.3], [32.2, 0]],       // 牡丹叶：3 月萌、11 月落
   gardenDaylily:  [[15.0, 0], [15.8, 0.6], [16.4, 1], [20.4, 1], [21.0, 0.3], [21.4, 0]],     // 萱草 6~7 月
   gardenHollyhock:[[13.8, 0], [14.6, 0.6], [15.2, 1], [20.0, 1], [20.8, 0.3], [21.2, 0]],     // 蜀葵 5下~7 月
@@ -160,11 +162,13 @@ export function festivalFor(kind, season){
      · 只给 season：落到该季代表日（SEASON_DOY）；
      · 都不给 / 非法：保守回 spring 代表日。
    这样"冬 + 7/10"会被归一成 summer/SEASON_DOY.summer，而不是留下互相矛盾的状态。 */
-export function resolveSeasonDoy(season, doy){
+/* seasonOf（2026-12-07 · 节令）：doy → 季节的规则，默认气象季；「跟随真实节令」时 12-env 传入
+   12j 的 termSeasonOfDoy（四立为界），于是 5/20 = 夏、11/20 = 冬，不与 HUD 上的节气打架。 */
+export function resolveSeasonDoy(season, doy, seasonOf = seasonOfDoy){
   const hasDoy = Number.isFinite(doy);
   if (hasDoy){
     const d = wrapDoy(doy);
-    return { season: seasonOfDoy(d), doy: d };
+    return { season: seasonOf(d), doy: d };
   }
   const s = (season && SEASON_DOY[season] != null) ? season : 'spring';
   return { season: s, doy: SEASON_DOY[s] };

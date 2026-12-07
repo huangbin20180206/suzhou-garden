@@ -12,7 +12,7 @@ import { camera, renderer, GPU_TIER, GPU_TIER_FORCED, ACTIVE_QUALITY, QUALITY_PR
 import { composer, gtaoPass, AO_ENABLED, collectAOSkip, bloom, setHFogEnabled, setGradeSoftenConfig, gradeSoftenState, gradePass } from './10-post.js';
 import { WIND, waterNormalTex, waterSurface, MAT, WET_MATS } from './01-materials.js';
 import { natureGates, koiBreachRate, windNature, KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
-import { ENV, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev } from './12-env.js';
+import { ENV, applyState, realSeasonBoot, setRealSeason, realSeasonState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev } from './12-env.js';
 import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.js';
 /* 路灯摇曳要读 worldLights（2026-10-18）。方向单纯：12d-lantern 不 import 本模块 ⇒ 不成环。 */
 import { worldLights } from './12d-lantern.js';
@@ -382,7 +382,7 @@ HOOKS.randomScene = ()=>{
    windClock / waterSurface 是 export let 活绑定 ⇒ 传取值函数。 */
 const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
   composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
-  setEnv, settleEnv, timeLabelNow, weatherTag });
+  setEnv, settleEnv, timeLabelNow, weatherTag, applyState });
 function postcardData(){ return PC.postcardData(); }
 export function longExposureData(){ return PC.longExposureData(); }
 export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }
@@ -1983,7 +1983,10 @@ function startAfterWarm(){
             /* 第 4 批：带分享 hash 打开 ⇒ 先按链接落景（环境走 applyState、机位直接就位），
                用上了就不再放开场运镜 —— 收链接的人要看的是"那一幅画"，不是开场飞行。 */
             // 自测先于收层启动；固定采样中的机位/环境不再被开场或分享落景覆盖。
-            if (!/[?&]selftest=1(?:&|#|$)/.test(location.search) && !applySharedView(location.hash)) introMaybeAuto();
+            /* 跟随真实节令（2026-12-07，默认关）：先按 URL / 存储落"今天"，分享链接若带季节随后接管（applyState ②'）。 */
+            const selftest = /[?&]selftest=1(?:&|#|$)/.test(location.search);
+            if (!selftest) realSeasonBoot();
+            if (!selftest && !applySharedView(location.hash)) introMaybeAuto();
             /* ?precompile=1：开园后等主线程空下来，把"初始隐藏"的对象（雨/雪/萤火/镜前雨/烟花…）并行预编掉，
                让第一次切到雨/雪/夜/灯会时不再现场编译着色器（见 parallelPrecompile 注释）。 */
             if (PERF.precompile){
@@ -2244,6 +2247,8 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   setBlindsRoll,
                   /* 四季自动演示：专项门禁用加速参数跑完整顺序，用户默认仍为 7s 飞行 + 3.5s 停留。 */
                   startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, seasonDemoState, seasonDemoCaption,
+                  /* 跟随真实节令（2026-12-07）：realSeason() 读节气 / 候 / 季节 / doy；setRealSeason(true|false) 开关（会写 localStorage）。 */
+                  realSeason: realSeasonState, setRealSeason,
                   /* 高度雾总闸（2026-09-26）：uEnabled 是 pass 自己的 uniform、**刻意没进**
                      HFOG 共享表（它是"要不要开这层"、不是雾的形状参数）。不显式暴露的话，
                      门禁与诊断只能伸手去抠 heightFogPass 内部 —— 而抠 pass 正是本项目反对的

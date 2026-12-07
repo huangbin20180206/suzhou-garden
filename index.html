@@ -44,6 +44,10 @@
     box-shadow:0 1px 4px rgba(140,30,20,.35);text-shadow:none;transform:translateY(-2px)}
   #hud p{margin-top:6px;font-size:12px;letter-spacing:.1em;opacity:.85;
     text-shadow:var(--ui-sh),0 1px 3px rgba(0,0,0,.35)}
+  /* 节气物候小字（2026-12-07）：与副题同一套字号 / 字距 / 描边，仅更淡一档、紧贴副题；
+     默认 display:none（节令开关关着 ⇒ 桌面像素一位不变），body.real-season 时出现。 */
+  #hud p.jieqi{display:none;margin-top:3px;opacity:.72}
+  body.real-season #hud p.jieqi{display:block}
   /* P2-2 导览字幕：底部居中黑底白字条，平时隐藏，巡游/导览时按景点出字幕。
      pointer-events:none —— 字幕只读不挡操作；z-index 压在 env 面板之上。 */
   #caption{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);
@@ -761,6 +765,9 @@
     #hud h1{font-size:16px;letter-spacing:.2em}
     #hud h1::after{width:15px;height:15px;font-size:9px;margin-left:5px}
     #hud p{display:none}
+    /* 窄屏 / 触屏：副题收起，但节气小字留着（一行 10px，落在标题下、字幕条 top:64px 之上；
+       左 / 上的刘海安全区由 #hud 自己的 safe-area 内收负责，见下方 viewport-fit 一段）。 */
+    body.real-season #hud p.jieqi{display:block;margin-top:2px;font-size:10px;letter-spacing:.06em}
     /* P2-2：窄屏字幕上浮，避开左下角弹出的面板 */
     #caption{bottom:auto;top:64px;font-size:11px;max-width:calc(100vw - 24px)}
 
@@ -808,6 +815,8 @@
 <div id="hud">
   <h1>远 香 堂</h1>
   <p>姑苏写意园林 · 碧水涵明月，清风送荷香</p>
+  <!-- 当下节气物候（2026-12-07）：只在「跟随真实节令」开着时显示（body.real-season），文字由 12-env 写入 -->
+  <p id="hud-jieqi" class="jieqi" aria-live="polite"></p>
 </div>
 <div id="stats"></div>
 <!-- 端午节文物 · 抽屉式控制面板 -->
@@ -859,6 +868,12 @@
            放在季节行比放在机位行更贴题。⚠️ 挪动原因见「导览」行注释：那一行已放满，再加两个
            机位按钮会在 1440 宽下把整行挤换行（mobile-panel-guard 有「行高 ≤56px」的断言）。 -->
       <button data-act="season-demo" aria-label="四季自动演示" title="四季自动演示：春→夏→秋→冬（Y）">四季▸</button>
+      <!-- 跟随真实节令（2026-12-07）：与「快捷键」同款的小复选框（label 不是 button ⇒ 各探针按 button 数行的口径不变）。
+           勾上 = 按今天（北京日期）定季节与花期，左上标题下出「大雪 · 一候 鹖鴠不鸣」；默认不勾。
+           也可 URL ?season=real 打开；选择存 localStorage。手动点春夏秋冬 = 接管，本次会话自动取消勾选。 -->
+      <label class="hint-toggle" title="跟随真实节令：按今天的节气定季节与花期（?season=real）">
+        <input type="checkbox" id="realSeason" aria-label="跟随真实节令"> 节令
+      </label>
       <span class="hint">Q W E R / Y 四季</span>
     </div>
     <div class="row">
