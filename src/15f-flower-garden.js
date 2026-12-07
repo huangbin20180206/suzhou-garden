@@ -233,6 +233,19 @@ function growMat(base, amp){
   return m;
 }
 
+/* 阴影随生长量缩放（2026-12-04 polish6 · 复核 P2）：投影的灌木叶（绣球 / 蜡梅 / 南天竹等）主材质吃 uGrow，
+   默认深度材质不吃 ⇒ 生长到一半（或秋冬端点停在中间值）时影子仍是满冠。与 06m S 弯茎同法：
+   深度材质注入同一个 uGrow uniform 对象，program 全园共用一个键。风摆不进深度（幅度 ≤6cm，影子看不出）。 */
+function growDepthMat(uGrow){
+  const m = new THREE.MeshDepthMaterial();   // 与 sStemDepthMat 同：不指定 packing，随渲染器阴影管线默认
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uGrow = uGrow;
+    sh.vertexShader = 'uniform float uGrow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed *= uGrow;');
+  };
+  m.customProgramCacheKey = () => 'fg-grow-depth';
+  return m;
+}
+
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const _Y = new THREE.Vector3(0, 1, 0);
 
@@ -251,6 +264,7 @@ function plantSpecies(key, roots, prng, colsFor){
     twigs.castShadow = true; twigs.receiveShadow = true;
   }
   leaves.castShadow = !!sp.shrub; leaves.receiveShadow = true;
+  if (leaves.castShadow) leaves.customDepthMaterial = growDepthMat(leafMat.userData.uGrow);
   heads.castShadow = false; heads.receiveShadow = false;
   let hi = 0;
   roots.forEach(([x, z, by], i) => {
@@ -1014,9 +1028,10 @@ export function makeFlowerGarden(){
 /* 书带草：只有叶，没有花（perHead 0），四季常绿 */
 SPECIES.ophio = { ch: 'always', leafCh: 'always', leaf: 0x3C5E32, head: 'small', hr: 0.01, h: [0.20, 0.28], lr: 0.21, blades: 11, bw: 0.24, bend: 0.75, cols: [0x6E5AA0], perHead: 0 };
 
-/* 东北角一丛芭蕉：苏州宅园"粉墙芭蕉"的定式，夏有阔叶、雨有蕉声；冬季冠层随 bananaShow 收、假茎宿存。
-   ⚠️ 必须挂在 world 直属（不能进花圃组 / deferRoot）：12f applyGLBSeason 从叶片往上找到 world 的直接子节点
-   当植株根，再取 root.userData.crown 缩放；挂进花圃组 ⇒ 根成了整个花圃组，冬天会把整座花圃缩没。 */
+/* 东北角一丛芭蕉：苏州宅园"粉墙芭蕉"的定式，夏有阔叶、雨有蕉声；冬季枯叶宿存下垂（06m uBananaDry）、假茎宿存。
+   ⚠️ 仍挂在 world 直属（不进花圃组 / deferRoot）。原因（第 6 批）：12f applyGLBSeason 曾按"world 直接子节点"
+   找植株根再缩放 crown，挂进花圃组会把整座花圃缩没。polish6 已把 BananaPlant 移出 seasonGLB，
+   这条风险不复存在，但保持与园内其余 8 株同一挂法（合批 / 探针都按此假设），不要顺手挪。 */
 export const GARDEN_BANANA = Object.freeze({ x: 46.55, z: -16.75, h: 2.3, s: 0.88, ry: 3.6 });
 export const FLOWER_GARDEN = { group: null };
 const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };

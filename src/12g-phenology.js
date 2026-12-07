@@ -178,10 +178,10 @@ export function resolveSeasonDoy(season, doy, seasonOf = seasonOfDoy){
    这些值是"预设端点"，由 12a-presets 的 env mixer（mixInto）在过渡时连续插值。
    只列审计点名的通道；未列通道保持既有行为。 */
 const SEASON_MATERIAL_TARGETS = {
-  spring: { willowLeafBrightness: 1.30, bambooLeafBrightness: 1.35, bambooDeepLeafBrightness: 1.25, bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
-  summer: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
-  autumn: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7 },
-  winter: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.05, bananaRoughness: 0.96 },
+  spring: { willowLeafBrightness: 1.30, bambooLeafBrightness: 1.35, bambooDeepLeafBrightness: 1.25, bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7, bananaDry: 0 },
+  summer: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7, bananaDry: 0 },
+  autumn: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.5, bananaRoughness: 0.7, bananaDry: 0.35 },
+  winter: { willowLeafBrightness: 1.0,  bambooLeafBrightness: 1.0,  bambooDeepLeafBrightness: 1.0,  bananaEnvMapIntensity: 0.05, bananaRoughness: 0.96, bananaDry: 1 },
 };
 export function seasonMaterialTargets(season){
   const src = SEASON_MATERIAL_TARGETS[season] || SEASON_MATERIAL_TARGETS.spring;

@@ -33,6 +33,7 @@ test('material transition targets preserve existing seasonal endpoints', () => {
     bambooDeepLeafBrightness: 1.25,
     bananaEnvMapIntensity: 0.5,
     bananaRoughness: 0.7,
+    bananaDry: 0,
   });
   assert.deepEqual(seasonMaterialTargets('summer'), {
     willowLeafBrightness: 1.0,
@@ -40,6 +41,7 @@ test('material transition targets preserve existing seasonal endpoints', () => {
     bambooDeepLeafBrightness: 1.0,
     bananaEnvMapIntensity: 0.5,
     bananaRoughness: 0.7,
+    bananaDry: 0,
   });
   assert.deepEqual(seasonMaterialTargets('winter'), {
     willowLeafBrightness: 1.0,
@@ -47,6 +49,7 @@ test('material transition targets preserve existing seasonal endpoints', () => {
     bambooDeepLeafBrightness: 1.0,
     bananaEnvMapIntensity: 0.05,
     bananaRoughness: 0.96,
+    bananaDry: 1,
   });
 });
 
@@ -69,4 +72,6 @@ test('winter banana material values interpolate instead of jumping at season ass
   mixInto(cur, from, to, 0.5);
   assert.equal(cur.bananaEnvMapIntensity, 0.275);
   assert.equal(cur.bananaRoughness, 0.83);
+  /* 芭蕉冬态浓度（2026-12-03）：秋 0.35 → 冬 1.0，中点 0.675 —— 枯黄是渐变不是闪现。 */
+  assert.equal(cur.bananaDry, 0.675);
 });

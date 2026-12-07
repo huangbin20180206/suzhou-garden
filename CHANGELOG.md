@@ -41,6 +41,29 @@
 ### 2026-12-06 · 花圃粉墙三扇漏窗各异
 - 原三扇漏窗同为菱花斜棂；按"一墙漏窗不重样"改为：西 六角窗·冰裂梅花（五结点冰裂网 + 三朵五瓣梅）、中 方窗·万字不断头、东 圆窗·海棠纹（四瓣海棠 + 内圈 + 四斜棂）。仍是一个合并网格 `fgLattice`，另加 `fgLatticePlum`（梅花片，与棂同材质）；不是 InstancedMesh，layout-fingerprint 不受影响；不耗全局随机数。
 
+### 2026-12-04 · polish6：第 7 批复核修复
+- **修（P1）芭蕉冬季下垂算错坐标系**：第 7 批在网格本地空间按 `length(position)` 压 y。`BananaPlant.glb` 是量化网格（uint16 非归一化，原点在包围盒一角），冬天整丛向一侧塌约 3m、穿进假茎与地面；程序替身叶带旋转，本地 y 是叶长方向，变成叶片缩短。改为世界空间：以株心（叶冠 holder）为锚，按水平距离 `drop = dry·min(0.42h², 0.85h)` 下垂，水平距离同步收为 `√(h²−drop²)`（近似绕株心转下、叶长守恒），再逆变换回本地。纯函数 `bananaDroop()` 与着色器同式。
+- **修（P2）阴影跟随形变**：芭蕉叶与花圃投影灌木（`uGrow`）各加 `customDepthMaterial`，影子随下垂 / 生长量变化（与 S 弯茎同法）。
+- **修（P3）`BananaPlant` 移出 `seasonGLB`**：它是 Group holder，名单恒空 ⇒ `collectSeasonGLB` 永远进不了稳态，过渡期每次 `applyEnv` 都 `world.traverse` 四遍；且一旦"修好"收集就会按 `bananaShow` 把冬季芭蕉缩没。现在芭蕉冬态只走 `uBananaDry`；`bananaShow` 仍管蕉果与"雨打芭蕉"声景。过时注释同步改正。
+- 单测：`audit-fix-unit` +4（下垂上限 / 叶长守恒 / 着色器不再用本地距离 / 深度材质 / seasonGLB 名单）。sw 缓存 v55。
+- 需人眼：冬季（含秋→冬过渡）看 8 株芭蕉 + 花圃东北角那丛：叶向四周均匀垂下、不偏塌、不穿地；影子同形。
+
+### 2026-12-04 · 芭蕉冬季枯叶（第 7 批）
+自然规律依据：芭蕉（Musa basjoo）是**多年生草本**，地上假茎由叶鞘包成；冬霜后叶片先边缘焦枯、
+整叶转黄褐，叶柄失水**下垂**；叶片大而重，**枯叶仍挂在假茎上不脱落**过冬，次年春从假茎中心抽新叶。
+⇒ 冬季正确表现是"叶还在、变褐、垂下来"，不是消失，也不是常绿。
+- `src/06m-banana.js` 新增 `injectBananaDry()`：给芭蕉冠层叶材质（GLB 叶 + 程序化替身）链式注入
+  `uBananaDry`（0 绿 → 1 枯）：保明度换色转黄褐（`0x8A7444`），并沿离叶基距离把叶尖压下去
+  （`length(position)` 归一化，GLB / 替身两种叶片来源都成立）。程序缓存键保留 `wind|` 前缀再追加
+  `|bananaDry`，风场审计照旧认得。
+- `src/12g-phenology.js` `SEASON_MATERIAL_TARGETS` 增加 `bananaDry` 端点：春 / 夏 0、秋 0.35、冬 1.0，
+  由 `mixInto` 连续插值 ⇒ 枯黄是渐变不是闪现。`src/12-env.js` 的 `applyEnv` 写入 `bananaDryUniform`。
+- 刻意**不改** `collectSeasonGLB` 的 `o.isMesh` 判据与其下游的 `bananaShow` 缩放：实测该判据漏收
+  Group 形式的 holder（`seasonGLB.BananaPlant` 一直为空、`applyGLBSeason` 从没碰过任何一株），
+  但修它的下一步是"按 bananaShow 缩放"，而按自然规律芭蕉冬天本来就不该消失 —— 走 `uBananaDry`
+  这条路绕开了那个坑。实测记在 06m 的注释里，将来要修收集逻辑先读那段。
+- 门禁：`env-state-unit` 增三条 `bananaDry` 端点 / 插值断言。变更链 110 道门全绿（见下）。
+
 ### 2026-12-03 · 花圃按苏式重做（第 6 批，基于 v1.3.0）
 - 第一版花圃（田字四畦 + 黑土 + 灰砖畦沿 + 十字砖路 + 竹篱）读起来像菜园 / 市政花坛，冬天只剩四块裸土。按"以墙为纸"重做 `src/15f-flower-garden.js`：
   - 北面粉墙黛瓦（2.5m，三扇六角 / 八角漏窗带菱花斜棂），两端各折回 2.2m；去掉竹篱与竹拱门。
