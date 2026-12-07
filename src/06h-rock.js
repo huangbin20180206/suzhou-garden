@@ -575,6 +575,104 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
   return g;
 }
 
+/* ── 卧石 / 点石（polish10，2026-12-07）──────────────────────────────
+   旧做法：IcosahedronGeometry(r, 0) 非索引 60 顶点逐点乘 rr(lo,hi) ——
+   同一个角点在 5 个三角里各抖各的 ⇒ 面与面之间裂开小缝，配 flatShading
+   读成"二十面体纸模"，与旁边的太湖峰（80×56 段、贴图 + 腔体 AO）完全两种语言。
+   新做法：
+   ① **随机流一颗不多一颗不少**：仍按旧顶点数（60）调用调用方给的 rr，
+      再把每个角点 5 次取值取平均，作为该角点的"体量系数" ⇒ 石形大势与旧版同源，
+      全局 rr 序列不漂（布局指纹只改几何键，不改实例位置）。
+   ② 细分到 1280 面的索引 icosphere（IcosahedronGeometry detail 7，642 顶点），先按 12 个角点系数做
+      球面平滑插值（权重 ~ (dot+1)^6），再叠私有 fbm3 溶蚀起伏 + 一道横向层理，
+      底部压平埋进土里 —— 不再有面缝，平滑法线。
+   ③ 腔体 AO 不走顶点色（MAT.taihu 不开 vertexColors，且顶点色不在合批保留属性里）；
+      明暗全靠几何本身 + taihu 贴图/法线贴图。
+   逃生口：?boulder=ico ⇒ 完全回到旧二十面体。 */
+export const BOULDER_LEGACY = typeof location !== 'undefined'
+  && /[?&]boulder=ico(?:&|#|$)/.test(location.search || '');
+const _ICO1 = new THREE.IcosahedronGeometry(1, 0);
+const _ICO_CORNERS = (()=>{
+  const p = _ICO1.attributes.position, out = [];
+  for (let i = 0; i < p.count; i++){
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let hit = -1;
+    for (let c = 0; c < out.length; c++){
+      const o = out[c];
+      if (Math.abs(o.x - x) + Math.abs(o.y - y) + Math.abs(o.z - z) < 1e-4){ hit = c; break; }
+    }
+    if (hit < 0){ hit = out.length; out.push({ x, y, z, sum: 0, n: 0, of: [] }); }
+    out[hit].of.push(i);
+  }
+  return out;          // 12 个角点，每个记下它在非索引 60 顶点里的出现位置
+})();
+export const BOULDER_RAND_COUNT = _ICO1.attributes.position.count;   // 60：旧版每块石头吃 rr 的次数
+let _sphereCache = null;
+function _icoSphere(){
+  if (_sphereCache) return _sphereCache;
+  const src = new THREE.IcosahedronGeometry(1, 7).attributes.position;   // three 的 detail 是每边 n+1 段：7 ⇒ 20×8² = 1280 面
+  const key = (x, y, z)=> Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4);
+  const map = new Map(), pos = [], idx = [];
+  for (let i = 0; i < src.count; i++){
+    const x = src.getX(i), y = src.getY(i), z = src.getZ(i), k = key(x, y, z);
+    let v = map.get(k);
+    if (v === undefined){ v = pos.length / 3; map.set(k, v); pos.push(x, y, z); }
+    idx.push(v);
+  }
+  _sphereCache = { pos: new Float32Array(pos), idx };
+  return _sphereCache;
+}
+/* r：半径；draw：调用方的 rr(lo,hi)（只调 BOULDER_RAND_COUNT 次）；lo/hi：旧版系数区间；
+   ySq：竖向压扁（旧版 0.7 / 0.6）；seed：私有噪声种子（不耗全局流） */
+export function makeBoulderGeo(r, draw, lo, hi, ySq, seed){
+  if (BOULDER_LEGACY){
+    const geo = new THREE.IcosahedronGeometry(r, 0);
+    const p = geo.attributes.position;
+    for (let k = 0; k < p.count; k++){
+      const n = draw(lo, hi);
+      p.setXYZ(k, p.getX(k) * n, p.getY(k) * n * ySq, p.getZ(k) * n);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const vals = new Float32Array(BOULDER_RAND_COUNT);
+  for (let k = 0; k < BOULDER_RAND_COUNT; k++) vals[k] = draw(lo, hi);
+  const cf = _ICO_CORNERS.map(c => c.of.reduce((a, i)=> a + vals[i], 0) / c.of.length);
+  const { pos: unit, idx } = _icoSphere();
+  const n = unit.length / 3, pos = new Float32Array(unit.length), uv = new Float32Array(n * 2);
+  const sd = (seed | 0) * 31 + 7;
+  for (let v = 0; v < n; v++){
+    const ux = unit[v * 3], uy = unit[v * 3 + 1], uz = unit[v * 3 + 2];
+    // ① 角点系数球面插值（大势）
+    let ws = 0, acc = 0;
+    for (let c = 0; c < 12; c++){
+      const C = _ICO_CORNERS[c], d = ux * C.x + uy * C.y + uz * C.z + 1;
+      const w = d * d * d * d * d * d;
+      ws += w; acc += w * cf[c];
+    }
+    let k = acc / ws;
+    // ② 溶蚀起伏（中频圆钝 + 高频细皴，tanh 削尖）+ 一道层理
+    const f1 = fbm3(ux * 1.6 + sd, uy * 1.6, uz * 1.6, sd, 3) - 0.5;
+    const f2 = fbm3(ux * 4.2, uy * 4.2 + sd, uz * 4.2, sd + 5, 2) - 0.5;
+    const bed = 0.035 * Math.sin(uy * 9.0 + f1 * 4.0 + sd);
+    k *= 1 + Math.tanh((f1 * 0.42 + f2 * 0.12 + bed) * 1.6) * 0.6;
+    let x = ux * k * r, y = uy * k * r * ySq, z = uz * k * r;
+    // ③ 底部压平（埋脚）：低于 -0.55r·ySq 的部分收成平底，不悬空不露尖
+    const floor = -0.55 * r * ySq;
+    if (y < floor) y = floor + (y - floor) * 0.25;
+    pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z;
+    // 贴图坐标：两组平面投影按法向混合的近似（石面贴图本身无方向性，接缝不可见）
+    uv[v * 2] = (x + z * 0.6) / (r * 1.4) * 0.8;
+    uv[v * 2 + 1] = (y + z * 0.4) / (r * 1.4) * 0.8;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /* 特景假山：多根太湖石峰簇拥成景（主峰高、侧峰矮，缝隙即成"漏透"）
    ⚠️ 第十二轮（用户反馈）：南岸两座 makeRockery 主峰都是 h7.2/r0.66 完全一样。
    加 style 变体（0=云头主峰 / 1=横纹主峰 / 2=瘦漏主峰）：峰群的高/位/旋转/seed
@@ -584,7 +682,8 @@ export function makeRockery(x, z, style = 0){
   g.position.set(x, 0, z);
 
   // 基座土坡（加大：假山要有"坐"在土里的体量感，不是浮在草地上的石堆）
-  const mound = mesh(new THREE.SphereGeometry(3.6, 16, 9, 0, TAU, 0, Math.PI/2), MAT.grass, { cast:false });
+  // polish10：16×9 段压扁后剪影成折线；36×12 段（?boulder=ico 回旧）
+  const mound = mesh(new THREE.SphereGeometry(3.6, BOULDER_LEGACY ? 16 : 36, BOULDER_LEGACY ? 9 : 12, 0, TAU, 0, Math.PI/2), MAT.grass, { cast:false });
   mound.scale.set(1, 0.24, 1);
   mound.position.y = -0.10;
   g.add(mound);
@@ -625,14 +724,10 @@ export function makeRockery(x, z, style = 0){
   const nB = style === 1 ? 5 : 3;
   for (let i = 0; i < nB; i++){
     const r = rr(0.4, 0.7);
-    const geo = new THREE.IcosahedronGeometry(r, 0);
-    const p = geo.attributes.position;
-    for (let k = 0; k < p.count; k++){
-      const n = rr(0.82, 1.2);
-      p.setXYZ(k, p.getX(k)*n, p.getY(k)*n*0.7, p.getZ(k)*n);
-    }
-    geo.computeVertexNormals();
-    const m = mesh(geo, i % 2 === 0 ? MAT.rock : MAT.rockDark, { name:'taihuBoulder' });
+    const geo = makeBoulderGeo(r, rr, 0.82, 1.2, 0.7, seedBase + i * 11);
+    // 旧版用 MAT.rock/rockDark（flatShading 灰石），与峰群的太湖石贴图不是一路；?boulder=ico 时照旧
+    const m = mesh(geo, BOULDER_LEGACY ? (i % 2 === 0 ? MAT.rock : MAT.rockDark)
+                                       : (i % 2 === 0 ? MAT.taihu : MAT.taihuDark), { name:'taihuBoulder' });
     m.position.set(rr(-2.2, 2.2), r * 0.45, rr(-2.0, 2.0));
     m.rotation.set(rr(-0.3,0.3), rr(0, TAU), rr(-0.3,0.3));
     g.add(m);
@@ -655,13 +750,7 @@ export function makeRockChain(points){
     g.add(pk);
     for (let k = 0; k < 2; k++){
       const br = rr(0.32, 0.62);
-      const bg = new THREE.IcosahedronGeometry(br, 0);
-      const bp = bg.attributes.position;
-      for (let j = 0; j < bp.count; j++){
-        const nn = rr(0.78, 1.28);
-        bp.setXYZ(j, bp.getX(j) * nn, bp.getY(j) * nn * 0.7, bp.getZ(j) * nn);
-      }
-      bg.computeVertexNormals();
+      const bg = makeBoulderGeo(br, rr, 0.78, 1.28, 0.7, 500 + i * 7 + k);
       const bm = mesh(bg, MAT.taihu, { name:'taihuBoulder' });
       bm.position.set(pt.x + rr(-1.3, 1.3), br * 0.42, pt.z + rr(-1.3, 1.3));
       bm.rotation.set(rr(-0.3, 0.3), rr(0, TAU), rr(-0.3, 0.3));

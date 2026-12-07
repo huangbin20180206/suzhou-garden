@@ -14,7 +14,7 @@ import { bootMark, rr, TAU, mulberry32, rnd, CFG } from './00-config.js';
 import { loadAssetOnce } from './06e-assets.js';
 import { rippleInst } from './06f-ripple.js';
 import { baitPoints } from './06g-koi.js';
-import { makeRockery, makeRockChain, makeTaihuHeroGeo } from './06h-rock.js';
+import { makeRockery, makeRockChain, makeTaihuHeroGeo, makeBoulderGeo, BOULDER_LEGACY } from './06h-rock.js';
 import { makeLotusPod, flushLotusPodStems, makeWillow, makePeachTree, makePlumTree, makeOsmanthusTree, makeOrchidPot } from './06i-trees.js';
 import { makeReedBladeGeo } from './06c-organs.js';
 import { makeMistField, makeWisteria, makeBamboo } from './06j-herbs.js';
@@ -268,7 +268,9 @@ world.add(makeRockery(9.5, 16.0, 1));
     const hBoost = nearBig < 2.2 ? 0.16 : 0.0;                  // 两端假山脚隆
     const base = nearBig < 2.2 ? 2.4 : 1.8;
     const hgt = (nearBig < 2.2 ? rr(0.40, 0.55) : rr(0.22, 0.36)) + hBoost;
-    const seg = mesh(new THREE.SphereGeometry(base, 12, 7, 0, TAU, 0, Math.PI / 2), MAT.grass, { cast:false });
+    // polish10：12×7 段在压扁后剪影是一圈折线（近看是"多边形土包"）；28×10 段，?boulder=ico 回旧
+    const seg = mesh(BOULDER_LEGACY ? new THREE.SphereGeometry(base, 12, 7, 0, TAU, 0, Math.PI / 2)
+                                    : new THREE.SphereGeometry(base, 28, 10, 0, TAU, 0, Math.PI / 2), MAT.grass, { cast:false });
     seg.scale.set(1, hgt, 1);
     seg.position.set(mx, -0.10 + hgt * 0.5, mz);                // 顶部与石脚齐平（埋脚）
     gtmp(seg, mx, mz);
@@ -277,14 +279,9 @@ world.add(makeRockery(9.5, 16.0, 1));
     world.add(o);
     if (jr() < 0.75){
       const br = rr(0.18, 0.38);
-      const b = new THREE.IcosahedronGeometry(br, 0);
-      const bp = b.attributes.position;
-      for (let k = 0; k < bp.count; k++){
-        const n = rr(0.8, 1.25);
-        bp.setXYZ(k, bp.getX(k) * n, bp.getY(k) * n * 0.6, bp.getZ(k) * n);
-      }
-      b.computeVertexNormals();
-      const m = mesh(b, MAT.rock, { name:'ridgeStone' });
+      // polish10：与假山卧石同一套平滑溶蚀石（rr 调用次数不变）；?boulder=ico 回旧二十面体
+      const b = makeBoulderGeo(br, rr, 0.8, 1.25, 0.6, Math.round((mx * 7.3 + mz * 3.1) * 10));
+      const m = mesh(b, BOULDER_LEGACY ? MAT.rock : MAT.taihuDark, { name:'ridgeStone' });
       m.position.set(mx + rr(-1.0, 1.0), br * 0.32 + 0.05, mz + rr(-0.9, 0.9));
       m.rotation.set(rr(-0.3, 0.3), rr(0, TAU), rr(-0.3, 0.3));
       world.add(m);
@@ -701,7 +698,10 @@ deferBootFirst('立峰·云根', function heroStones(){
     /* 旧 makeSteleTex 固定消耗 900×5 次 rnd；保留原游标推进，后续全园布局不漂移。
        新纹理与石形不使用这个流，改变斑点数量也不会改变全园随机序列。 */
     for (let i = 0; i < 4500; i++) rnd();
-    const nameGeo = new THREE.IcosahedronGeometry(1, 3);
+    /* polish10：detail 3（three 的 detail 是每边 n+1 段 ⇒ 只有 320 面）+ 非索引 computeVertexNormals
+       = 逐面平法线，近观机位 stele 下读成"多面体纸模"。改 detail 11（2880 面）并在下方按同位顶点
+       合并法线（平滑），三角仍逐面独立 ⇒ 下面按材质排序切段的逻辑一字不动。?boulder=ico 回旧。 */
+    const nameGeo = new THREE.IcosahedronGeometry(1, BOULDER_LEGACY ? 3 : 11);
     const np = nameGeo.attributes.position, nuv = nameGeo.attributes.uv;
     for (let i = 0; i < np.count; i++){
       const x = np.getX(i), y = np.getY(i), z = np.getZ(i);
@@ -715,6 +715,27 @@ deferBootFirst('立峰·云根', function heroStones(){
       nuv.setXY(i, px / 3.0 + 0.5, py / 1.2 + 0.5);
     }
     nameGeo.computeVertexNormals();
+    if (!BOULDER_LEGACY){
+      /* 同位顶点法线求和再归一（面法线已按面积加权：computeVertexNormals 在非索引几何上给的是单位面法线，
+         这里再乘面积）。前脸是 min() 压出的平面，平面内各面法线相同，平均后仍是平的；只有脸缘一圈被圆掉。 */
+      const nn = nameGeo.attributes.normal, acc = new Map();
+      const key = (i)=> Math.round(np.getX(i) * 1e4) + ',' + Math.round(np.getY(i) * 1e4) + ',' + Math.round(np.getZ(i) * 1e4);
+      const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+      for (let t = 0; t < np.count; t += 3){
+        _a.fromBufferAttribute(np, t); _b.fromBufferAttribute(np, t + 1); _c.fromBufferAttribute(np, t + 2);
+        const area = _b.sub(_a).cross(_c.sub(_a)).length() * 0.5;
+        for (let j = 0; j < 3; j++){
+          const k = key(t + j); let v = acc.get(k);
+          if (!v){ v = [0, 0, 0]; acc.set(k, v); }
+          v[0] += nn.getX(t + j) * area; v[1] += nn.getY(t + j) * area; v[2] += nn.getZ(t + j) * area;
+        }
+      }
+      for (let i = 0; i < np.count; i++){
+        const v = acc.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1;
+        nn.setXYZ(i, v[0] / l, v[1] / l, v[2] / l);
+      }
+      nn.needsUpdate = true;
+    }
     /* 刻字直接映在朝池石面，背部和侧壁用同色石材，不叠矩形牌片。
        ⚠️ 分组必须**先按材质排序再切段**：原来按三角形原顺序逐段切，材质在 0/1 之间来回跳，
        一块石头切出 31 个 group = 31 次 draw call（探针实测）。排序后恒为 2 段。

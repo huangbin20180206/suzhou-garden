@@ -282,3 +282,46 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.match(s08b, /new THREE\.MeshPhysicalMaterial\(\{ color, roughness/);
   });
 }
+
+/* polish10（2026-12-07）卧石 / 点石：平滑溶蚀石替换二十面体。
+   06h 依赖 vendor / 场景模块 ⇒ 把源码的 import 换成桩再求值。守三件事：
+   ① 每块石头吃调用方 rr 的次数仍是旧版的 60（全局随机流不漂）；② 几何是索引的、无 NaN、底不悬空；
+   ③ 08-assemble / 06h 三处调用点都改走 makeBoulderGeo，逃生口 ?boulder=ico 在。 */
+test('polish10 卧石：rr 次数不变、索引无缝、无 NaN、三处调用点与逃生口', async ()=>{
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const src = readFileSync(new URL('../src/06h-rock.js', import.meta.url), 'utf8');
+  const threeUrl = pathToFileURL(path.resolve(new URL('..', import.meta.url).pathname, 'node_modules/three/build/three.module.js')).href;
+  const stubbed = src
+    .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
+    .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
+    .replace(/^import \{ MAT \} from '.\/01-materials.js';/m, 'const MAT = {};')
+    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });');
+  const dir = mkdtempSync(path.join(tmpdir(), 'boulder-'));
+  const f = path.join(dir, 'rock.mjs'); writeFileSync(f, stubbed);
+  const m = await import(pathToFileURL(f).href);
+  assert.equal(m.BOULDER_RAND_COUNT, 60);
+  assert.equal(m.BOULDER_LEGACY, false);
+  let calls = 0; let s = 12345;
+  const draw = (a, b)=>{ calls++; s = (s * 16807) % 2147483647; return a + (b - a) * (s / 2147483647); };
+  const g = m.makeBoulderGeo(0.5, draw, 0.82, 1.2, 0.7, 13);
+  assert.equal(calls, 60, '每块石头仍只吃 60 次 rr');
+  assert.ok(g.index && g.index.count === 1280 * 3, '索引 1280 面（共享顶点 ⇒ 无面缝）');
+  const p = g.attributes.position.array;
+  let minY = Infinity, maxR = 0;
+  for (let i = 0; i < p.length; i += 3){
+    assert.ok(Number.isFinite(p[i]) && Number.isFinite(p[i + 1]) && Number.isFinite(p[i + 2]));
+    minY = Math.min(minY, p[i + 1]); maxR = Math.max(maxR, Math.hypot(p[i], p[i + 2]));
+  }
+  assert.ok(minY > -0.85 * 0.5 * 0.7, '底部压平（不露尖底）：' + minY.toFixed(3));
+  assert.ok(maxR > 0.35 && maxR < 0.9, '体量与旧版同级：' + maxR.toFixed(3));
+  assert.equal(g.attributes.uv.count, g.attributes.position.count);
+  assert.equal(g.attributes.normal.count, g.attributes.position.count);
+  const asm = readFileSync(new URL('../src/08-assemble.js', import.meta.url), 'utf8');
+  assert.equal((src.match(/makeBoulderGeo\(/g) || []).length, 3, '06h：定义 + 两处调用');
+  assert.match(asm, /makeBoulderGeo\(br, rr, 0\.8, 1\.25, 0\.6/);
+  assert.doesNotMatch(src.slice(src.indexOf('export function makeRockery')), /IcosahedronGeometry\(r, 0\)|IcosahedronGeometry\(br, 0\)/);
+  assert.match(src, /\[\?&\]boulder=ico/);
+});
