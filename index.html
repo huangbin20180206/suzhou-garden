@@ -554,6 +554,13 @@
     /* row-gap 只管"折行之后行与行之间"的距离 —— 2px 是"手指不会误点、又省高度"的折中
        （拆行后的面板总高见 drawer-content 那条注释的实测） */
     #env .row{ flex-wrap: wrap; gap: 6px; row-gap: 2px; }
+    /* 季节行窄屏收紧（2026-12-07 · 「节令」复选框落进本行后）：
+       390×844 实测可用宽 348px，本行原有 309px（标签 + 5 枚按钮 + 6px gap），再放 47px 的「节令」
+       ⇒ 折行、面板内容超出 37px（mobile-panel-guard「一屏放得下」当场红）。
+       本行单独把按钮左右内边距 7→4px、gap 6→4px（共省 42px）⇒ 整行回到一行；
+       ⚠️ 只动左右、不动高度：按钮仍是 46px，触控命中区判据（≥44px）不受影响。 */
+    #env .row-season{ gap: 4px; }
+    #env .row-season button{ padding: 9px 4px; }
     /* 花木行窄屏压缩（2026-11-23 · 批次 #19）：手机面板一屏高度紧张，
        加整行实测超出 37px（mobile-panel-guard 报'底部按钮要滚动'）。
        ⚠️ 不能用 display:none —— smoke 门量 #env button 全体高度取 min，
@@ -858,7 +865,7 @@
            track 是滑杆自身的容器，塞进去按钮会被压成 58×51 并压在轨道上（2026-10-17 实测）。 -->
       <button data-act="reel" aria-label="时光自动流转" title="时光自动流转（L）">流转▸</button>
     </div>
-    <div class="row">
+    <div class="row row-season">
       <span class="lbl">季节</span>
       <button data-axis="season" data-v="spring">春</button>
       <button data-axis="season" data-v="summer">夏</button>
