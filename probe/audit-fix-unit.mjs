@@ -293,7 +293,9 @@ test('polish10 卧石：rr 次数不变、索引无缝、无 NaN、三处调用�
   const path = await import('node:path');
   const { pathToFileURL } = await import('node:url');
   const src = readFileSync(new URL('../src/06h-rock.js', import.meta.url), 'utf8');
-  const threeUrl = pathToFileURL(path.resolve(new URL('..', import.meta.url).pathname, 'node_modules/three/build/three.module.js')).href;
+  /* ⚠️ Windows：new URL('..').pathname 是 '/E:/...'，path.resolve 会拼成 'E:\E:\...'（沙箱 Linux 上看不出来）。
+     直接用 URL 相对解析：file:///E:/.../probe/ → file:///E:/.../node_modules/... */
+  const threeUrl = new URL('../node_modules/three/build/three.module.js', import.meta.url).href;
   const stubbed = src
     .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
     .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
@@ -336,7 +338,9 @@ test('polish10b/c 驳岸卵石与树皮：焊合无缝、rr 空转、逃生口',
   const path = await import('node:path');
   const { pathToFileURL } = await import('node:url');
   const src = readFileSync(new URL('../src/06h-rock.js', import.meta.url), 'utf8');
-  const threeUrl = pathToFileURL(path.resolve(new URL('..', import.meta.url).pathname, 'node_modules/three/build/three.module.js')).href;
+  /* ⚠️ Windows：new URL('..').pathname 是 '/E:/...'，path.resolve 会拼成 'E:\E:\...'（沙箱 Linux 上看不出来）。
+     直接用 URL 相对解析：file:///E:/.../probe/ → file:///E:/.../node_modules/... */
+  const threeUrl = new URL('../node_modules/three/build/three.module.js', import.meta.url).href;
   const stubbed = src
     .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
     .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
