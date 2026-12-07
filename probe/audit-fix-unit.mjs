@@ -325,3 +325,43 @@ test('polish10 卧石：rr 次数不变、索引无缝、无 NaN、三处调用�
   assert.doesNotMatch(src.slice(src.indexOf('export function makeRockery')), /IcosahedronGeometry\(r, 0\)|IcosahedronGeometry\(br, 0\)/);
   assert.match(src, /\[\?&\]boulder=ico/);
 });
+
+/* polish10b/c（2026-12-07）驳岸卵石焊合溶蚀 + 树皮平滑。
+   ① weldErodeStone：索引、无 NaN、Sphere UV 接缝焊合（顶点数少于原型）；
+   ② makeBankRocks 仍按原型顶点数空转两次 rr（全局流不漂），?boulder=ico 回旧；
+   ③ 树皮三材质去 flatShading、挂 bark 表面细节，?bark=flat 逃生口在。 */
+test('polish10b/c 驳岸卵石与树皮：焊合无缝、rr 空转、逃生口', async ()=>{
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const src = readFileSync(new URL('../src/06h-rock.js', import.meta.url), 'utf8');
+  const threeUrl = pathToFileURL(path.resolve(new URL('..', import.meta.url).pathname, 'node_modules/three/build/three.module.js')).href;
+  const stubbed = src
+    .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
+    .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
+    .replace(/^import \{ MAT \} from '.\/01-materials.js';/m, 'const MAT = {};')
+    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });');
+  const dir = mkdtempSync(path.join(tmpdir(), 'bank-'));
+  const f = path.join(dir, 'rock.mjs'); writeFileSync(f, stubbed);
+  const m = await import(pathToFileURL(f).href);
+  const THREE = await import(threeUrl);
+  for (const proto of [new THREE.SphereGeometry(1, 26, 16), new THREE.IcosahedronGeometry(1, 7)]){
+    const before = proto.attributes.position.count;
+    const g = m.weldErodeStone(proto, { seed: 41, amp: 0.1 });
+    assert.ok(g.index, '索引几何');
+    assert.ok(g.attributes.position.count < before, '焊合后顶点减少（接缝/面缝已合）');
+    for (const v of g.attributes.position.array) assert.ok(Number.isFinite(v));
+    for (const v of g.attributes.normal.array) assert.ok(Number.isFinite(v));
+    let maxY = 0; const p = g.attributes.position.array;
+    for (let i = 1; i < p.length; i += 3) maxY = Math.max(maxY, p[i]);
+    assert.ok(maxY < 0.9, '竖向压扁：' + maxY.toFixed(3));
+  }
+  const water = readFileSync(new URL('../src/05-water.js', import.meta.url), 'utf8');
+  assert.match(water, /for \(let i = 0; i < p\.count; i\+\+\)\{ rr\(0\.94, 1\.07\); rr\(0\.62, 0\.80\); \}/, 'rr 照旧空转');
+  assert.match(water, /if \(BOULDER_LEGACY\)\{/);
+  const mats = readFileSync(new URL('../src/01-materials.js', import.meta.url), 'utf8');
+  assert.match(mats, /\[\?&\]bark=flat/);
+  assert.match(mats, /for \(const m of \[MAT\.trunk, MAT\.willowBark, MAT\.bark\]\)/);
+  assert.match(mats, /^  bark: `/m);
+});

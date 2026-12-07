@@ -673,6 +673,48 @@ export function makeBoulderGeo(r, draw, lo, hi, ySq, seed){
   return g;
 }
 
+/* 焊合 + 溶蚀（polish10b）：把任意球形原型（Sphere / Icosahedron，索引或非索引）
+   按位置焊成索引几何（消掉 UV 接缝与非索引面缝），再沿单位方向叠私有 fbm3 起伏、竖向压扁。
+   全部确定性、不耗全局随机流；调用方若要保持旧的 rr 消耗量，自己在外面空转。 */
+export function weldErodeStone(geo, { seed = 1, amp = 0.10, freq = 1.7, ySq = 0.71 } = {}){
+  const src = geo.attributes.position;
+  const ix = geo.index;
+  const key = (x, y, z)=> Math.round(x * 1e4) + ',' + Math.round(y * 1e4) + ',' + Math.round(z * 1e4);
+  const map = new Map(), pos = [], idx = [];
+  const count = ix ? ix.count : src.count;
+  for (let t = 0; t < count; t++){
+    const i = ix ? ix.getX(t) : t;
+    const x = src.getX(i), y = src.getY(i), z = src.getZ(i), k = key(x, y, z);
+    let v = map.get(k);
+    if (v === undefined){ v = pos.length / 3; map.set(k, v); pos.push(x, y, z); }
+    idx.push(v);
+  }
+  // 去掉退化三角（极点焊合后两点重合）
+  const clean = [];
+  for (let t = 0; t < idx.length; t += 3){
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+    if (a !== b && b !== c && a !== c) clean.push(a, b, c);
+  }
+  const n = pos.length / 3, out = new Float32Array(pos.length), uv = new Float32Array(n * 2);
+  const sd = (seed | 0) * 17 + 3;
+  for (let v = 0; v < n; v++){
+    const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+    const L = Math.hypot(x, y, z) || 1, ux = x / L, uy = y / L, uz = z / L;
+    const f1 = fbm3(ux * freq + sd, uy * freq, uz * freq, sd, 3) - 0.5;
+    const f2 = fbm3(ux * freq * 2.6, uy * freq * 2.6 + sd, uz * freq * 2.6, sd + 9, 2) - 0.5;
+    const k = 1 + Math.tanh((f1 * 1.0 + f2 * 0.35) * 2.2) * amp;
+    const X = x * k, Y = y * k * ySq, Z = z * k;
+    out[v * 3] = X; out[v * 3 + 1] = Y; out[v * 3 + 2] = Z;
+    uv[v * 2] = (X + Z * 0.6) * 0.55; uv[v * 2 + 1] = (Y + Z * 0.4) * 0.55;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(clean);
+  g.computeVertexNormals();
+  return g;
+}
+
 /* 特景假山：多根太湖石峰簇拥成景（主峰高、侧峰矮，缝隙即成"漏透"）
    ⚠️ 第十二轮（用户反馈）：南岸两座 makeRockery 主峰都是 h7.2/r0.66 完全一样。
    加 style 变体（0=云头主峰 / 1=横纹主峰 / 2=瘦漏主峰）：峰群的高/位/旋转/seed

@@ -4,6 +4,7 @@ import { CFG, rnd, rr, TAU, mulberry32, bootMark, HOOKS } from './00-config.js';
 import { MAT, WATER_REFLECT_SHADER, waterSurface, setWaterSurface, auxPass, makePondBedTex, WIND } from './01-materials.js';
 import { scene, renderer, camera, ACTIVE_QUALITY } from './02-scene.js';
 import { mesh, box } from './03-factory.js';
+import { weldErodeStone, BOULDER_LEGACY } from './06h-rock.js';
 /* ══════════════════════════════════════════════════════════════
    5 · 水体 · 桥 · 驳岸
    ══════════════════════════════════════════════════════════════ */
@@ -402,14 +403,27 @@ export function makeBankRocks(){
     new THREE.IcosahedronGeometry(1, 2),        // 略带回棱的次体，破除"全是球"的规整
     new THREE.SphereGeometry(1, 10, 7),         // 小体量填充
   ];
-  geos.forEach(g=>{
+  /* polish10b（2026-12-07）：旧版逐顶点各自乘 rr(0.94,1.07) 与 rr(0.62,0.80) ——
+     相邻顶点的竖向压扁系数能差 30%，表面成锯齿；Sphere 的 UV 接缝与 Icosahedron(非索引)的
+     面缝还会各抖各的而裂开 ⇒ 近景读作"一堆碎灰片"。现在：rr 照旧空转同样次数（全局流不漂），
+     形状改由 weldErodeStone 焊合后按方向做平滑溶蚀（压扁取旧区间中值 0.71）。?boulder=ico 回旧。 */
+  geos.forEach((g, gi)=>{
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++){        // 轻微扰动 → 自然河石（幅度比旧版收窄）
-      const n = rr(0.94, 1.07);
-      p.setXYZ(i, p.getX(i) * n, p.getY(i) * n * rr(0.62, 0.80), p.getZ(i) * n);
+    if (BOULDER_LEGACY){
+      for (let i = 0; i < p.count; i++){        // 轻微扰动 → 自然河石（幅度比旧版收窄）
+        const n = rr(0.94, 1.07);
+        p.setXYZ(i, p.getX(i) * n, p.getY(i) * n * rr(0.62, 0.80), p.getZ(i) * n);
+      }
+      g.computeVertexNormals();
+      return;
     }
-    g.computeVertexNormals();
+    for (let i = 0; i < p.count; i++){ rr(0.94, 1.07); rr(0.62, 0.80); }
   });
+  if (!BOULDER_LEGACY){
+    geos[0] = weldErodeStone(new THREE.SphereGeometry(1, 26, 16), { seed: 41, amp: 0.09, freq: 1.6, ySq: 0.71 });
+    geos[1] = weldErodeStone(new THREE.IcosahedronGeometry(1, 7),  { seed: 42, amp: 0.13, freq: 2.0, ySq: 0.71 });
+    geos[2] = weldErodeStone(new THREE.SphereGeometry(1, 18, 12), { seed: 43, amp: 0.08, freq: 1.4, ySq: 0.71 });
+  }
   const buckets = geos.map(()=> []);
   const N = POND_PTS.length;
   for (let i = 0; i < N; i += 2){             // 步距保持 2（实测放大尺寸时改 3/4 都会更挤）

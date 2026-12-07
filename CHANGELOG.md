@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### 2026-12-07 · polish10b/c 驳岸卵石焊合溶蚀 + 树干去棱面
+- 池岸驳岸卵石（`05-water.js` `makeBankRocks`）：旧版逐顶点各自乘 `rr`，竖向压扁系数相邻能差 30%，加上 Sphere 的 UV 接缝和非索引二十面体的面缝各抖各的 ⇒ 近景是一圈锯齿灰碎片。改为 `src/06h-rock.js` 新导出 `weldErodeStone`：按位置焊合成索引几何，再沿方向叠私有 fbm 平滑溶蚀、压扁取旧区间中值 0.71。三种原型 14×10 / Ico2 / 10×7 → 26×16 / Ico7 / 18×12。`rr` 仍按原型顶点数空转两次（全局随机流不漂）。逃生口 `?boulder=ico`（与 polish10 同一开关）。
+- 树干：`MAT.trunk`（桃）、`MAT.willowBark`（柳）、`MAT.bark`（通用枝骨、紫藤）去掉 `flatShading`，改平滑着色 + 新表面细节 `bark`（世界坐标竖向沟脊 + 斑驳 + 淡地衣，片元约 4 次值噪声，不依赖 UV、不新建贴图）。柳主干 8 边管 → 14 边（端盖同步）。梅（`plumTrunk`）已有皮裂贴图，不动。逃生口 `?bark=flat`。
+- sw.js CACHE v59。单测新增一条（焊合无缝、无 NaN、rr 空转、逃生口），audit-fix-unit 32/32。
+- 未验：浏览器门禁（smoke / figure-audit / verify）与人眼观感交本机。
+
 ### 2026-12-07 · polish10 去"低模石头"：卧石 / 岸脊点石 / 云根题名石 / 假山土坡
 - 假山卧石（`makeRockery`）、假山连片伴石（`makeRockChain`）、池岸土脊点石（08 `ridgeStone`）原为 `IcosahedronGeometry(r, 0)` 非索引 60 顶点逐点乘随机系数：同一角点在 5 个三角里各抖各的 ⇒ 面缝 + flatShading，读作"二十面体纸模"，与旁边 80×56 段的太湖峰两种语言。
   - 新增 `src/06h-rock.js` `makeBoulderGeo`：1280 面索引 icosphere，12 个角点系数（取自原 60 次 `rr` 的同点平均）做球面平滑插值定大势，叠私有 `fbm3` 溶蚀起伏 + 层理，底部压平埋脚；平滑法线、无面缝。

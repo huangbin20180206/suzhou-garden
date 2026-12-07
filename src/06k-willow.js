@@ -4,7 +4,7 @@
 import { THREE, mergeGeometries } from '../vendor.js';
 import { rr, mulberry32, rnd, TAU } from './00-config.js';
 import { mesh } from './03-factory.js';
-import { MAT } from './01-materials.js';
+import { MAT, BARK_FLAT } from './01-materials.js';
 /* ⚠️ 依赖方向必须走叶子模块：06-vegetation.js 门面会 import 本文件（经 06i-trees），
    若反过来从门面取 jr 就成环，将来谁在顶层用 jr 会 TDZ 白屏。2026-10-27 修正。 */
 import { jr } from './06a-rng.js';
@@ -57,13 +57,14 @@ export function makeWillow(x, z, scale = 1){
         第一版写 +π/2 转到了朝下，俯视被背面剔除 = 白加。 */
   const trunkR_w = 0.185 * rr(0.9, 1.15);   // 先取值（原 TubeGeometry 的同一笔 rr，挪到前面共用，次数位置不变 ⇒ 布局不漂）
   {
-    const capTop = new THREE.CircleGeometry(trunkR_w * 0.98, 8);
+    const capTop = new THREE.CircleGeometry(trunkR_w * 0.98, BARK_FLAT ? 8 : 14);
     capTop.rotateX(-Math.PI / 2);                                   // 面朝 +Y（俯视可见）
     const pTop = trunkCurve.getPointAt(1);
     capTop.translate(pTop.x, pTop.y, pTop.z);
     g.add(mesh(capTop, MAT.willowBark, { name:'willowTrunkCap', cast:false }));
   }
-  g.add(mesh(new THREE.TubeGeometry(trunkCurve, 18, trunkR_w, 8, false), MAT.willowBark, { name:'willowTrunk' }));
+  // polish10c：主干 8 边 → 14 边（直径近 0.4m，8 边剪影是明显八棱柱；平滑着色后更显）。?bark=flat 回旧
+  g.add(mesh(new THREE.TubeGeometry(trunkCurve, 18, trunkR_w, BARK_FLAT ? 8 : 14, false), MAT.willowBark, { name:'willowTrunk' }));
   /* ── 主干在**给定高度**的真实中心点（2026-10-01 冬季缺陷根因修复）──
      主干是一条会左右摆动的 CatmullRom 曲线（控制点横向偏 ±0.25~0.4m），而下面的
      **主枝起点原来写死在"竖直轴"上**（`rr(-0.2,0.2), y0, rr(-0.2,0.2)`）——

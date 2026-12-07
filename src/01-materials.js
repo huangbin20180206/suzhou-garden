@@ -784,6 +784,15 @@ export const SURFACE_KINDS = Object.freeze({
     sdCol = (0.80 + 0.30 * sdM) * mix(vec3(1.0, 0.985, 0.955), vec3(0.955, 0.98, 1.0), sdN(vSdW * 0.35))
           * mix(vec3(1.0), vec3(0.78, 0.82, 0.72), sdLich * 0.6);   // 近地苔渍：低处石作才有
     sdRough = 0.9 + 0.2 * sdM;`,
+  /* polish10c：树皮。竖向拉长的值噪声 ⇒ 纵向沟脊（老干皮裂），再叠一层中尺度斑驳与地衣淡斑。
+     只调 diffuse/roughness，不动法线 —— 法线由几何平滑给出（见下方 BARK_FLAT 注释）。 */
+  bark: `
+    float sdF = sdN(vec3(vSdW.x * 26.0, vSdW.y * 2.4, vSdW.z * 26.0)) * 0.7 + sdN(vec3(vSdW.x * 60.0, vSdW.y * 6.0, vSdW.z * 60.0)) * 0.3;
+    float sdFur = smoothstep(0.30, 0.78, sdF);
+    float sdK = sdN(vSdW * 4.2);
+    float sdLich = smoothstep(0.66, 0.82, sdN(vSdW * 2.7 + 3.0));
+    sdCol = (0.74 + 0.36 * sdFur) * (0.93 + 0.12 * sdK) * mix(vec3(1.0), vec3(0.92, 0.98, 0.90), sdLich * 0.5);
+    sdRough = 1.0 + 0.05 * (1.0 - sdFur);`,
 });
 export function installSurfaceDetail(mat, kind){
   if (!SURFACE_ON || !mat || mat.userData.surfaceDetail) return false;
@@ -817,6 +826,17 @@ export function installSurfaceDetail(mat, kind){
 for (const m of [MAT.wall]) installSurfaceDetail(m, 'plaster');
 for (const m of [MAT.wood, MAT.woodDark, MAT.woodRed, MAT.gableBoard]) installSurfaceDetail(m, 'lacquer');
 for (const m of [MAT.stone, MAT.stoneDark, MAT.marble]) installSurfaceDetail(m, 'stone');
+/* polish10c（2026-12-07）：桃干（MAT.trunk）、柳干（MAT.willowBark）、通用枝骨（MAT.bark）原为 flatShading
+   "低模棱面"——8 边管 + 平面着色，近景是一根根多棱铅笔，正是"低模拼凑感"的来源之一。
+   改平滑着色 + 程序化树皮（上面的 bark 片元，世界坐标取样，不依赖 UV，不新建贴图 ⇒ 不吃共享随机流）。
+   梅（plumTrunk）已有自己的皮裂贴图，不动。逃生口 ?bark=flat ⇒ 完全回旧。 */
+export const BARK_FLAT = typeof location !== 'undefined' && /[?&]bark=flat(?:&|#|$)/.test(location.search || '');
+if (!BARK_FLAT){
+  for (const m of [MAT.trunk, MAT.willowBark, MAT.bark]){
+    m.flatShading = false; m.needsUpdate = true;
+    installSurfaceDetail(m, 'bark');
+  }
+}
 
 /* ══ 花按距离放大（2026-10-08 · 解决"疏枝点花 vs 远处看得见"的硬冲突）═════════════════════
    冲突：本项目的花是**夸张尺寸**。要"像真实梅那样疏枝点花"，单朵必须小到 ~0.10m；
