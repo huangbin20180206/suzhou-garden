@@ -12,6 +12,7 @@ export const SITE_NAMES = Object.freeze({
   heroStone: '云根',       // 池南特置立峰 + 题名石（08d 机位 hero/stele 名与字幕标题）
   bridge:    '石拱桥',     // 池东南单孔半圆石拱桥（05 makeArchBridge；08d 机位/字幕、11b 驻足卡、11-loop 悬停）。
                           // 2026-11-26 统一：巡游原叫「曲桥」，曲桥是折线平桥，名不副实
+  gardenGate: '撷芳',     // 马厩后花圃入口洞门上的砖额（15f 花圃 ⑥ 段；2026-12-07）。主人可能改成自己的名字，改这里即可
 });
 
 /* 自拟的堂前题联，上下联分开存放，匾联与导览共用。 */
@@ -25,6 +26,7 @@ export const SITE_LABELS = Object.freeze({
   steleVp:        SITE_NAMES.heroStone + '近观',          // 机位按钮：题名石近观
   hoverHallPlaque:     '匾额「' + SITE_NAMES.hall + '」',       // 悬停标签（11-loop 待接入）
   hoverPavilionPlaque: '匾额「' + SITE_NAMES.pavilion + '」',   // 悬停标签（11-loop 待接入）
+  gardenGate:     SITE_NAMES.gardenGate,                  // 花圃洞门砖额贴图文字（15f，按旧式自右向左刻）
 });
 
 /* ── 仍写死在别处、不归本目录维护的地方（改名时要一并改；2026-10-30 盘点）──

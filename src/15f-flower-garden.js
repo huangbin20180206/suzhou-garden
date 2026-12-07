@@ -28,6 +28,7 @@ import { THREE, mergeGeometries } from '../vendor.js';
 import { mulberry32, ENV_REF } from './00-config.js';
 import { MAT, addWind, registerWeatherRoles } from './01-materials.js';
 import { makeWallRun, makeWallCap } from './03-factory.js';
+import { SITE_LABELS } from './03a-names.js';
 import { groundHeight } from './05-water.js';
 import { fbm3 } from './06h-rock.js';
 
@@ -569,7 +570,9 @@ export function makeFlowerGarden(){
       }
     }
   }
-  for (const [x, z, r] of [[38.9, -7.9, 0.42], [41.2, -8.1, 0.32]]) putStone(x, z, gy(x, z) + r * 0.18, r * 1.3, r * 1.25, r, prng() * 6);
+  /* 入口一对：2026-12-07 花圃南缘立了洞门花墙（⑥ 段，墙心线 z=−8.0，见 GATE），原位 (38.9,−7.9)/(41.2,−8.1) 正压在墙线上，
+     整对挪到墙外（马厩一侧）作"门前置石"，夹着曲径的入口。只改坐标，prng 取数次数不变 ⇒ 其余石头/花木不漂。 */
+  for (const [x, z, r] of [[38.75, -7.2, 0.42], [41.55, -7.22, 0.32]]) putStone(x, z, gy(x, z) + r * 0.18, r * 1.3, r * 1.25, r, prng() * 6);
   const rockMat = MAT.taihu || MAT.rock;
   const rocks = new THREE.Mesh(mergeGeometries(rockParts), rockMat);
   rocks.name = 'fgRocks'; rocks.castShadow = true; rocks.receiveShadow = true;
@@ -652,6 +655,175 @@ export function makeFlowerGarden(){
   /* 0 实例的花头网格（书带草 perHead 0）不进场景：空 instanceMatrix 会让 layout-fingerprint 等
      按 getMatrixAt(0) 取样的门禁读到 undefined（2026-12-03 实测探针异常），也白占一个 draw 槽位。 */
   for (const s of species){ g.add(s.leaves); if (s.heads.count > 0) g.add(s.heads); if (s.twigs) g.add(s.twigs); }
+  /* ⑥ 南缘洞门花墙（2026-12-07 · 老黄："花圃入口立一段粉墙，开个洞门，门楣嵌砖额"）
+     苏式做法：曲径进园处立一段**短花墙**（粉墙黛瓦，不围死花圃，只在正对曲径的一段上作"门"），
+     墙上开**长八角地穴**（砖细门框的八角洞门；比月洞门窄而高，适合"夫人带丫鬟"一前一后穿过），
+     门洞朝外（马厩一侧）门楣上嵌一块**砖额**：磨砖贴面、阴刻题字（文字见 03a-names 的 SITE_LABELS.gardenGate），
+     两侧墙段各开一方小漏窗（西 套方、东 菱花），从马厩一侧仍能隔墙望见花境 —— "隔而不断"。
+     ── 位置为什么在 z=−8.0（花圃南缘 zS=−7.9 稍里）、门洞为什么偏东 ──
+       · 墙线若放进园里（如 −8.75），丫鬟在夫人驻足 [39.2,−9.0] 时会站到 (38.7,−8.9) 一带，紧贴墙线还偏西，门洞得开到 2.3m 宽；
+         放在南缘，夫人只到 −8.3（GARDEN_WALK 起点），丫鬟只有"出现时从跟随位 (40.55,−7.25) 走进来"那一下过墙，x≈40.7。
+       · 门洞中心 x=40.08、净宽之半 0.9：包住 39.74~40.96（两人过墙线时的 x 加体宽），曲径（墙线处 39.09~40.35）也基本落在洞里。
+         地面处两下角各抹 0.12，脚下净宽仍 1.56（39.30~40.86）。复算：outputs/_diag/gate-maid-sim-2026-12-07.mjs（按 16-actors 的
+         tickRoute / tickFollow 口径），墙线 −8.0 时两人与墙体零交叠。
+       · 墙两端 37.6 / 42.4：西端外是 SW 花境勾边石（x≤36.75）、东端外是 SE 花境勾边石（x≥42.5），都不碰；
+         原入口一对湖石压在墙线上，挪到墙外作门前置石（见 ② 段末）。
+     ── 积雪 ── 墙身 MAT.wall、墙帽 makeWallCap（MAT.wallCap/ridge）本就在 SNOW_COVER_MATS 里，与北墙同口径；
+        砖细门框 / 漏窗棂（新材质）走 registerWeatherRoles 登记雪 + 湿；砖额只登记湿（竖面不积雪）。
+     ── 随机 ── 砖额磨砖斑驳用私有 mulberry32 流（不吃全局 rnd()）。 */
+  {
+    const GATE = { z: -8.0, x0: 37.6, x1: 42.4, dx: 40.08, hw: 0.9, h: 2.1, cb: 0.12, ct: 0.40, t: 0.26, fw: 0.1 };
+    const len = GATE.x1 - GATE.x0, wx = (GATE.x0 + GATE.x1) / 2, dl = GATE.dx - wx;   // dl = 门洞中心（墙局部 x）
+    let lo = 1e9, hi = -1e9;
+    for (let x = GATE.x0; x <= GATE.x1 + 1e-6; x += 0.25){ const y = gy(x, GATE.z); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    const base = lo - 0.15;
+    const g0 = gy(GATE.dx, GATE.z) - base;                         // 门下地面（墙局部 y）
+    const doorTop = g0 + GATE.h;
+    const plH = 0.32, plW = 1.0, plY = doorTop + GATE.fw + 0.06 + plH / 2;   // 砖额中心（局部 y）
+    const H = Math.max(plY + plH / 2 + 0.14, (hi - base) + 2.55);  // 墙身高：砖额上留 14cm 再起墙帽
+    /* 门洞轮廓：一条从左下（墙脚以下）起、过门顶、到右下的折线（U 形）。外法线 = 行进方向的左手。
+       offsetU(d)：每段沿外法线平移 d 后相邻两段求交（d>0 往墙里 = 门框外沿，d<0 往洞里）。 */
+    const { hw, cb, ct } = GATE, a = hw - cb;
+    const U = [[-a, 0], [-a, g0], [-hw, g0 + cb], [-hw, doorTop - ct], [-hw + ct, doorTop],
+               [hw - ct, doorTop], [hw, doorTop - ct], [hw, g0 + cb], [a, g0], [a, 0]];
+    const offsetU = (d) => {
+      const L = [];
+      for (let i = 0; i < U.length - 1; i++){
+        const [x1, y1] = U[i], [x2, y2] = U[i + 1], l = Math.hypot(x2 - x1, y2 - y1);
+        const nx = -(y2 - y1) / l, ny = (x2 - x1) / l;
+        L.push([x1 + nx * d, y1 + ny * d, x2 - x1, y2 - y1]);
+      }
+      const out = [[L[0][0], 0]];
+      for (let i = 0; i < L.length - 1; i++){
+        const [px, py, ux, uy] = L[i], [qx, qy, vx, vy] = L[i + 1];
+        const den = ux * vy - uy * vx, s = ((qx - px) * vy - (qy - py) * vx) / den;
+        out.push([px + ux * s, py + uy * s]);
+      }
+      const e = L[L.length - 1]; out.push([e[0] + e[2], 0]);
+      return out.map(([x, y]) => [x + dl, y]);
+    };
+    /* 两方小漏窗（墙局部坐标；方窗边长 2r，西 套方、东 菱花） */
+    const wy = g0 + 1.45;
+    const wins = [{ x: (-len / 2 + (dl - hw - GATE.fw)) / 2, r: 0.3, pat: 'fang' },
+                  { x: ((dl + hw + GATE.fw) + len / 2) / 2, r: 0.28, pat: 'ling' }];
+    /* 墙身：外轮廓带门洞缺口（地穴落地，不能当 hole），漏窗作 hole */
+    const shape = new THREE.Shape();
+    shape.moveTo(-len / 2, 0);
+    for (const [x, y] of offsetU(0)) shape.lineTo(x, y);
+    shape.lineTo(len / 2, 0); shape.lineTo(len / 2, H); shape.lineTo(-len / 2, H); shape.closePath();
+    for (const w of wins){
+      const p = new THREE.Path();
+      p.moveTo(w.x - w.r, wy - w.r); p.lineTo(w.x + w.r, wy - w.r); p.lineTo(w.x + w.r, wy + w.r); p.lineTo(w.x - w.r, wy + w.r); p.closePath();
+      shape.holes.push(p);
+    }
+    const wallGeo = new THREE.ExtrudeGeometry(shape, { depth: GATE.t, bevelEnabled: false, curveSegments: 4 });
+    wallGeo.translate(0, 0, -GATE.t / 2);
+    const wall = new THREE.Mesh(wallGeo, MAT.wall);
+    wall.position.set(wx, base, GATE.z); wall.name = 'fgGateWall';
+    wall.castShadow = true; wall.receiveShadow = true;
+    g.add(wall);
+    const cap = makeWallCap(len + 0.3, GATE.t, H); cap.position.set(wx, base, GATE.z); cap.name = 'fgGateCap';
+    g.add(cap);
+
+    /* 砖细：门框（U 形带，外沿 fw、内沿往洞里让 1.2cm 盖住墙身洞壁，免得两面共面打架）+ 漏窗窗套与棂，合一张网格 */
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0x9A968D, roughness: 0.86 });
+    registerWeatherRoles(brickMat, { snow: 1, wet: 1 });
+    const parts = [];
+    {
+      const outer = offsetU(GATE.fw), inner = offsetU(-0.012).reverse();
+      const fs = new THREE.Shape();
+      fs.moveTo(...outer[0]); for (const p of outer.slice(1)) fs.lineTo(...p);
+      for (const p of inner) fs.lineTo(...p);
+      fs.closePath();
+      const fg = new THREE.ExtrudeGeometry(fs, { depth: GATE.t + 0.05, bevelEnabled: false });
+      fg.translate(0, 0, -(GATE.t + 0.05) / 2);
+      parts.push(fg);
+    }
+    const BW = 0.03, BD = 0.06;
+    const bar = (x1, y1, x2, y2, w = BW, d = BD) => {
+      const L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.02) return;
+      const b = new THREE.BoxGeometry(L + w * 0.6, w, d);
+      b.rotateZ(Math.atan2(y2 - y1, x2 - x1)); b.translate((x1 + x2) / 2, (y1 + y2) / 2, 0);
+      parts.push(b);
+    };
+    for (const w of wins){
+      const r = w.r, x = w.x;
+      /* 窗套：四条略宽的砖条贴两面（凸出墙面 2cm），四角对缝 */
+      const k = r + 0.045;
+      for (const [x1, y1, x2, y2] of [[-k, -k, k, -k], [k, -k, k, k], [k, k, -k, k], [-k, k, -k, -k]])
+        bar(x + x1, wy + y1, x + x2, wy + y2, 0.09, GATE.t + 0.04);
+      const R = r - 0.01;
+      if (w.pat === 'fang'){
+        /* 套方：方框里套一个转 45° 的方、再套一个小正方，四角各一道短棂连回外框 */
+        const q = R * 0.98, s = R * 0.42;
+        bar(x, wy - q, x + q, wy); bar(x + q, wy, x, wy + q); bar(x, wy + q, x - q, wy); bar(x - q, wy, x, wy - q);
+        bar(x - s, wy - s, x + s, wy - s); bar(x + s, wy - s, x + s, wy + s); bar(x + s, wy + s, x - s, wy + s); bar(x - s, wy + s, x - s, wy - s);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bar(x + sx * s, wy + sy * s, x + sx * R, wy + sy * R);
+      } else {
+        /* 菱花：两组 45° 斜棂交成菱格（每组 3 道，按方框截断） */
+        for (const c of [-0.5, 0, 0.5]){
+          const o = c * R * 1.15;
+          /* 线 y−x = o（/）与 y+x = o（\），在 [−R,R]² 内的线段 */
+          const x1 = Math.max(-R, -R - o), x2 = Math.min(R, R - o);
+          if (x2 > x1) bar(x + x1, wy + x1 + o, x + x2, wy + x2 + o);
+          const u1 = Math.max(-R, o - R), u2 = Math.min(R, o + R);
+          if (u2 > u1) bar(x + u1, wy + o - u1, x + u2, wy + o - u2);
+        }
+      }
+    }
+    const frame = new THREE.Mesh(mergeGeometries(parts.map(p => (p.index ? p.toNonIndexed() : p))), brickMat);
+    frame.position.copy(wall.position); frame.name = 'fgGateFrame';
+    frame.castShadow = true; frame.receiveShadow = true;
+    g.add(frame);
+
+    /* 砖额：磨砖方砖拼贴的额板（磨砖底 + 凸起线脚边框 + 阴刻字），嵌在门框之上、只朝外一面。
+       字按旧式**自右向左**排（题额通例）；字体同 01b 匾额（楷体回落宋体）。 */
+    const text = [...SITE_LABELS.gardenGate];
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * plH / plW);
+    const c2 = cv.getContext('2d'), W = cv.width, Hh = cv.height, pr = mulberry32(20261207);
+    c2.fillStyle = '#A29E94'; c2.fillRect(0, 0, W, Hh);
+    for (let i = 0; i < 520; i++){                        // 磨砖面的细斑
+      c2.fillStyle = (pr() < 0.5 ? 'rgba(70,68,62,' : 'rgba(215,212,204,') + (0.03 + pr() * 0.06) + ')';
+      c2.fillRect(pr() * W, pr() * Hh, 1 + pr() * 3, 1 + pr() * 3);
+    }
+    c2.strokeStyle = 'rgba(60,58,53,.55)'; c2.lineWidth = 2;   // 方砖拼缝（三块）
+    for (const f of [1 / 3, 2 / 3]){ c2.beginPath(); c2.moveTo(W * f, 0); c2.lineTo(W * f, Hh); c2.stroke(); }
+    c2.lineWidth = 5; c2.strokeStyle = 'rgba(205,201,192,.9)'; c2.strokeRect(9, 9, W - 18, Hh - 18);     // 线脚受光面
+    c2.lineWidth = 3; c2.strokeStyle = 'rgba(62,60,55,.8)';  c2.strokeRect(14, 14, W - 28, Hh - 28);     // 线脚背光面
+    const fsz = Math.min(Hh * 0.62, (W - 80) / Math.max(1, text.length) * 0.78);
+    c2.font = '600 ' + Math.round(fsz) + 'px "STKaiti","KaiTi","Songti SC","SimSun",serif';
+    c2.textAlign = 'center'; c2.textBaseline = 'middle';
+    const step = (W - 70) / Math.max(1, text.length);
+    text.forEach((ch, i) => {
+      const x = W - 35 - step * (i + 0.5), y = Hh / 2 + 3;
+      c2.fillStyle = 'rgba(222,219,210,.75)'; c2.fillText(ch, x + 2, y + 2);   // 刻口下缘受光
+      c2.fillStyle = '#3B3934'; c2.fillText(ch, x, y);                        // 字口
+    });
+    const ptex = new THREE.CanvasTexture(cv);
+    ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 4;
+    const faceMat = new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.82 });
+    registerWeatherRoles(faceMat, { wet: 1 });
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(plW, plH, 0.05), [brickMat, brickMat, brickMat, brickMat, faceMat, brickMat]);
+    plaque.position.set(GATE.dx, base + plY, GATE.z + GATE.t / 2 + 0.02);
+    plaque.name = 'fgGatePlaque'; plaque.castShadow = true; plaque.receiveShadow = true;
+    g.add(plaque);
+
+    /* 墙脚压到的书带草 / 花木实例（门洞外的墙体范围）缩成 0：只改矩阵、不改实例数，prng 与其它实例不动 */
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0), hit = new THREE.Vector3();
+    for (const s of species) for (const im of [s.leaves, s.heads, s.twigs]){
+      if (!im || !im.isInstancedMesh) continue;
+      let n = 0;
+      for (let i = 0; i < im.count; i++){
+        im.getMatrixAt(i, _m4); hit.setFromMatrixPosition(_m4);
+        if (Math.abs(hit.z - GATE.z) < GATE.t / 2 + 0.14 && hit.x > GATE.x0 - 0.1 && hit.x < GATE.x1 + 0.1 && Math.abs(hit.x - GATE.dx) > hw - 0.05){
+          im.setMatrixAt(i, zero); n++;
+        }
+      }
+      if (n){ im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere && im.computeBoundingSphere(); }
+    }
+    g.userData.gate = { x: GATE.dx, z: GATE.z, hw, h: GATE.h, x0: GATE.x0, x1: GATE.x1 };
+  }
+
   g.userData.species = species;
   g.userData.flowerGarden = true;
   g.userData.walk = FG.path.slice();
