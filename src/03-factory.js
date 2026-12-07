@@ -414,6 +414,9 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
       new THREE.Vector2(0.026, 0.064),
       new THREE.Vector2(0.0, 0.066)], 14);
     const inst = new THREE.InstancedMesh(tg, MAT.ridge, list.length);
+    /* polish9 复核：起个名字，合批台账按它认瓦当（LatheGeometry 的 parameters 里没有 radiusTop，
+       smoke 那三条檐口门禁原本按 0.105 认，换几何后当场"没找到瓦当"）。 */
+    inst.name = 'eaveCap';
     inst.castShadow = false;
     const qA = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), Math.PI/2);
     const qB = new THREE.Quaternion();

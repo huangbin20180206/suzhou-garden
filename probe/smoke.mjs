@@ -721,7 +721,12 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
          常为 null，所以也找不到） */
     const ledger = (G.mergeLedger || []).filter(e => e.worldMatrices && e.count);
     const posOf = (mArr) => [mArr[12], mArr[13], mArr[14]];   // 列主序：平移在第 4 列
-    const isTile = e => e.radiusTop != null && Math.abs(e.radiusTop - 0.105) < 1e-6;
+    /* ⚠️ 2026-12-07（polish9 复核）：瓦当在 polish8 从 CylinderGeometry(0.105,…) 换成了
+       LatheGeometry（有纹的瓦当）—— 回转体的 parameters 里**没有 radiusTop**，台账记 null
+       ⇒ 只按 0.105 认的话三条檐口门禁当场"没找到瓦当"（实测 3 FAILED）。
+       改为**名字优先**（03-factory 给瓦当实例起了 'eaveCap'），radiusTop 只作兜底：
+       `?eavetile=plain` 逃生口走回圆柱时仍认得出。椽头没换几何，判据不动。 */
+    const isTile = e => e.name === 'eaveCap' || (e.radiusTop != null && Math.abs(e.radiusTop - 0.105) < 1e-6);
     const isRaft = e => e.radiusTop != null && Math.abs(e.radiusTop - 0.09) < 1e-6
                      && e.height != null && Math.abs(e.height - 1.3) < 1e-6;
     const ledC = ledger.filter(isTile).flatMap(e => e.worldMatrices.map(posOf));
@@ -733,7 +738,7 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
     G.scene.traverse(o => {
       if (!o.isInstancedMesh || !o.geometry || !o.geometry.parameters) return;
       const pr = o.geometry.parameters;
-      if (Math.abs((pr.radiusTop || 0) - 0.105) < 1e-6) tiles.push(o);
+      if (o.name === 'eaveCap' || Math.abs((pr.radiusTop || 0) - 0.105) < 1e-6) tiles.push(o);
       if (Math.abs((pr.radiusTop || 0) - 0.09) < 1e-6 && Math.abs((pr.height || 0) - 1.3) < 1e-6) raft.push(o);
     });
     const dump = (im) => { const out = [], m = new T.Matrix4(), v = new T.Vector3();
