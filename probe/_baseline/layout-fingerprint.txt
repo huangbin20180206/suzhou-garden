@@ -82,9 +82,9 @@
 #7fa84c|195|BufferGeometry	首实例=-26.01,0.00,-19.17	hash=1500466559
 #7fa84c|1950|TorusGeometry	首实例=-24.87,0.99,-20.68	hash=2873124993
 #8e8d87|11|BufferGeometry	首实例=-3.60,0.03,5.70	hash=1382464447
-#9a9a92|193|SphereGeometry	首实例=-16.34,-0.03,3.72	hash=4124864050
-#9a9a92|217|IcosahedronGeometry	首实例=-14.77,-0.26,4.07	hash=61287700
-#9a9a92|231|SphereGeometry	首实例=-14.95,-0.07,3.00	hash=2555655414
+#9a9a92|193|BufferGeometry	首实例=-16.34,-0.03,3.72	hash=4124864050
+#9a9a92|217|BufferGeometry	首实例=-14.77,-0.26,4.07	hash=61287700
+#9a9a92|231|BufferGeometry	首实例=-14.95,-0.07,3.00	hash=2555655414
 #a8c46a|195|BufferGeometry	首实例=-24.90,0.00,-20.64	hash=1928711468
 #c6ca86|45|SphereGeometry	首实例=-4.07,0.88,3.21	hash=607995056
 #e4eef6|16|SphereGeometry	首实例=0.00,0.00,0.00	hash=3605751237

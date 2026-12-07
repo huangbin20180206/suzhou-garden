@@ -5,6 +5,7 @@ import { MAT, WATER_REFLECT_SHADER, waterSurface, setWaterSurface, auxPass, make
 import { scene, renderer, camera, ACTIVE_QUALITY } from './02-scene.js';
 import { mesh, box } from './03-factory.js';
 import { weldErodeStone, BOULDER_LEGACY } from './06h-rock.js';
+const STEPS_LEGACY = typeof location !== 'undefined' && /[?&]steps=v2(?:&|#|$)/.test(location.search || '');
 /* ══════════════════════════════════════════════════════════════
    5 · 水体 · 桥 · 驳岸
    ══════════════════════════════════════════════════════════════ */
@@ -643,33 +644,65 @@ export function makeSteppingStones(){
      拿自己的面法线 → 起伏被放大成一格一格的明暗面，才真读得出"石面"。
      边界顶点保持原高（sin 掩码在边界为 0）→ 与侧面不开缝，无需改侧面。
      两侧正弦叠加：确定性、不消耗任何随机流、处处可复现。 */
-  const geo = new THREE.BoxGeometry(0.68, 0.18, 0.98, 4, 1, 4).toNonIndexed();
-  {
-    const pos = geo.attributes.position;
-    const HX = 0.34, HZ = 0.49, TOP = 0.09, BOT = -0.09;
+  /* polish10d（2026-12-07）：旧版（下方 STEPS_LEGACY 分支）按边缘四次方做正弦外扩 ——
+     四角被推成"风车角"，近景读作锯齿星形石板，配平面着色就是一块块低模切片。
+     改为圆角板：球面焊合后做超椭圆轮廓（n=3，长宽仍 0.68×0.98）+ 低频轮廓起伏，
+     竖向用 |y|^0.32 压出平顶平底、侧缘圆角；顶面起伏沿用旧公式（±5.5cm，打散正午同亮），
+     平滑法线。几何不耗任何随机流。逃生口 ?steps=v2 回旧版。 */
+  let geo;
+  if (!STEPS_LEGACY){
+    const base = new THREE.SphereGeometry(1, 44, 22);
+    const w = weldErodeStone(base, { amp: 0, ySq: 1 });      // 只借焊合（amp 0 ⇒ 不起伏）
+    const pos = w.attributes.position, uv = w.attributes.uv;
     for (let k = 0; k < pos.count; k++){
-      const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);        // 原始坐标，改之前先读
-      /* ① **打断矩形轮廓**（v2 新增）：四条竖直直角边是"3D 白模"最强的信号。
-         按高度分层做水平扰动 —— 顶圈外扩 1.7×、底圈内收 0.5×，侧面从竖直矩形
-         变成不规则梯形，轮廓不再是一条直线。只在近边缘起作用（edge 是四次方）
-         ⇒ 顶面内部的扰动 <1cm，不会把石板揉成馒头。
-         ⚠️ 顶面顶点与侧面顶圈顶点吃的是**同一个 (x,z) 函数**（都用改前的原始值）
-         ⇒ 两组顶点严格重合，不开缝。 */
-      const gy = (y - BOT) / 0.18;                                    // 0 底 → 1 顶
-      const nx = x / HX, nz = z / HZ;
-      const edge = Math.pow(Math.min(1, Math.max(Math.abs(nx), Math.abs(nz))), 4);
-      const wob = 0.055 * (0.5 + gy * 1.2);
-      pos.setX(k, x + Math.sin(nz * 4.7 + 1.3) * edge * wob);
-      pos.setZ(k, z + Math.sin(nx * 3.3 + 2.1) * edge * wob);
-      if (Math.abs(y - TOP) > 1e-4) continue;                         // ② 只动顶面
-      const u = x / 0.68 + 0.5, v = z / 0.98 + 0.5;
-      const mask = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);     // 边界 → 0
-      const w = 0.5 + 0.30 * Math.sin(u * 5.1 + v * 2.3) + 0.20 * Math.sin(u * 11.7 - v * 7.9);
-      /* 起伏 ±3.5cm → ±5.5cm：v1 的量在正午高角度光下只够 1~2° 坡，顶面仍整片亮
-         （实测亮部 L90 仍到 128~158）。边界 mask=0 ⇒ 与侧面顶圈一致、不开缝。 */
-      pos.setY(k, TOP + (w - 0.5) * 0.110 * mask);
+      const ux = pos.getX(k), uy = pos.getY(k), uz = pos.getZ(k);
+      const h = Math.hypot(ux, uz), th = Math.atan2(uz, ux);
+      const c = Math.abs(Math.cos(th)), sn = Math.abs(Math.sin(th));
+      const R = 1 / Math.pow(Math.pow(c, 3) + Math.pow(sn, 3), 1 / 3);
+      const wob = 1 + 0.06 * Math.sin(2 * th + 1.3) + 0.045 * Math.sin(3 * th + 0.4) + 0.025 * Math.sin(5 * th + 2.0);
+      const hr = Math.pow(h, 0.32), hy = Math.sign(uy) * Math.pow(Math.abs(uy), 0.32);
+      const X = hr * R * wob * Math.cos(th) * 0.34, Z = hr * R * wob * Math.sin(th) * 0.49;
+      let Y = hy * 0.09;
+      if (uy > 0){
+        const u = X / 0.68 + 0.5, v = Z / 0.98 + 0.5;
+        const mask = Math.max(0, 1 - Math.pow(hr, 6));
+        const wv = 0.5 + 0.30 * Math.sin(u * 5.1 + v * 2.3) + 0.20 * Math.sin(u * 11.7 - v * 7.9);
+        Y += (wv - 0.5) * 0.110 * mask * hy;
+      }
+      pos.setXYZ(k, X, Y, Z);
+      uv.setXY(k, X / 0.68 + 0.5, Z / 0.98 + 0.5);
     }
-    geo.computeVertexNormals();                                       // 非索引 → 逐面法线
+    w.computeVertexNormals();
+    geo = w;
+  } else {
+  geo = new THREE.BoxGeometry(0.68, 0.18, 0.98, 4, 1, 4).toNonIndexed();
+    {
+      const pos = geo.attributes.position;
+      const HX = 0.34, HZ = 0.49, TOP = 0.09, BOT = -0.09;
+      for (let k = 0; k < pos.count; k++){
+        const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);        // 原始坐标，改之前先读
+        /* ① **打断矩形轮廓**（v2 新增）：四条竖直直角边是"3D 白模"最强的信号。
+           按高度分层做水平扰动 —— 顶圈外扩 1.7×、底圈内收 0.5×，侧面从竖直矩形
+           变成不规则梯形，轮廓不再是一条直线。只在近边缘起作用（edge 是四次方）
+           ⇒ 顶面内部的扰动 <1cm，不会把石板揉成馒头。
+           ⚠️ 顶面顶点与侧面顶圈顶点吃的是**同一个 (x,z) 函数**（都用改前的原始值）
+           ⇒ 两组顶点严格重合，不开缝。 */
+        const gy = (y - BOT) / 0.18;                                    // 0 底 → 1 顶
+        const nx = x / HX, nz = z / HZ;
+        const edge = Math.pow(Math.min(1, Math.max(Math.abs(nx), Math.abs(nz))), 4);
+        const wob = 0.055 * (0.5 + gy * 1.2);
+        pos.setX(k, x + Math.sin(nz * 4.7 + 1.3) * edge * wob);
+        pos.setZ(k, z + Math.sin(nx * 3.3 + 2.1) * edge * wob);
+        if (Math.abs(y - TOP) > 1e-4) continue;                         // ② 只动顶面
+        const u = x / 0.68 + 0.5, v = z / 0.98 + 0.5;
+        const mask = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);     // 边界 → 0
+        const w = 0.5 + 0.30 * Math.sin(u * 5.1 + v * 2.3) + 0.20 * Math.sin(u * 11.7 - v * 7.9);
+        /* 起伏 ±3.5cm → ±5.5cm：v1 的量在正午高角度光下只够 1~2° 坡，顶面仍整片亮
+           （实测亮部 L90 仍到 128~158）。边界 mask=0 ⇒ 与侧面顶圈一致、不开缝。 */
+        pos.setY(k, TOP + (w - 0.5) * 0.110 * mask);
+      }
+      geo.computeVertexNormals();                                       // 非索引 → 逐面法线
+    }
   }
   const g = new THREE.InstancedMesh(geo, MAT.stoneDark, n);
   g.castShadow = g.receiveShadow = true;

@@ -365,3 +365,14 @@ test('polish10b/c 驳岸卵石与树皮：焊合无缝、rr 空转、逃生口',
   assert.match(mats, /for \(const m of \[MAT\.trunk, MAT\.willowBark, MAT\.bark\]\)/);
   assert.match(mats, /^  bark: `/m);
 });
+
+/* polish10d（2026-12-07）汀步圆角板：默认走焊合超椭圆板，旧"风车角"留在 ?steps=v2。 */
+test('polish10d 汀步：圆角板默认、旧版逃生口、几何不耗随机流', async ()=>{
+  const { readFileSync } = await import('node:fs');
+  const water = readFileSync(new URL('../src/05-water.js', import.meta.url), 'utf8');
+  assert.match(water, /\[\?&\]steps=v2/);
+  const body = water.slice(water.indexOf('export function makeSteppingStones'));
+  const geoPart = body.slice(body.indexOf('if (!STEPS_LEGACY){'), body.indexOf('} else {'));
+  assert.doesNotMatch(geoPart, /\brr\(|\brnd\(|sr\(\)/, '圆角板几何不吃任何随机流');
+  assert.match(geoPart, /weldErodeStone\(base, \{ amp: 0, ySq: 1 \}\)/);
+});
