@@ -7,7 +7,7 @@
 //   · 墙前正中一座**叠石牡丹台**（湖石勾边的不规则高台，苏州园林常见），春天牡丹，平时芍药叶 / 书带草；
 //   · 两侧与前方是**自然式花境**：不规则的一团团，湖石半埋勾边，花从中心向边缘渐稀，不排行列；
 //   · 地被用**书带草**（沿阶草）镶边，四季常绿 —— 冬天也不露黑土；
-//   · 一条**冰裂纹**石板曲径从马厩后墙下蜿蜒到牡丹台前，台前一方卵石小场、两只石鼓凳；
+//   · 一条**冰裂纹**石板曲径从马厩后墙下蜿蜒到牡丹台前，台前一方花街小场（瓦片侧立海棠纹、碎卵石填心、正中一朵梅）、两只石鼓凳；
 //   · 骨架常绿 / 冬景：南天竹（冬挂红果）、山茶（冬春红花）、蜡梅（深冬黄花、枝条先于叶）、水仙（台脚）。
 //
 // ── 尺度：跟着马厩走 ──
@@ -349,16 +349,178 @@ function iceCrackTex(){
     g.putImageData(img, 0, 0);
   });
 }
-function pebbleTex(){
+/* ── 台前小场：苏式"花街"铺地（2026-12-07）──────────────────────────────
+   做法照苏州园林的花街：望砖 / 小青瓦**侧立**嵌出纹样骨线，碎卵石（白黄一色、青黑一色）竖插填心。
+   · 主纹 海棠纹：四瓣海棠（四段外凸弧、瓣间收尖）按方格错落相切，瓣与瓣之间的空当填深色卵石，
+     空当正中再嵌一枚小方胜（瓦片围成的小菱，填浅色），与粉墙东窗的海棠纹呼应。
+   · 正中 一朵五瓣梅：双圈瓦线围成圆光，内嵌梅花（瓣填青黑卵石、花心黄石），呼应西窗冰裂梅花。
+   · 外缘 一圈望砖侧立的砖细边（两道瓦线夹一圈径向立砖）。外形是圆角八角（plazaOutline），
+     贴图与网格共用同一条轮廓函数，边框线才能正好压在网格边上。
+   · 整块小场只贴一次（UV = 局部米 / 直径 + 0.5，不平铺），所以纹样正中就是小场正中。
+   · 起伏感直接"烘"进颜色：每颗卵石底下一抹阴影、左上一点高光，瓦线也压一道亮脊。
+     **不另做 normal/bump 贴图**：多 new 一张 Texture 就多吃两次 Math.random（Texture 与 Source
+     各生成一个 uuid），花圃是 deferBootFirst、跑在竹子等延迟批之前，可能让后面仍吃共享流的残留
+     排布错位（layout-fingerprint 的已知口子）。保持"一张 CanvasTexture + 一个材质 + 一份几何"不变。
+   · 随机只走私有流 mulberry32(1207)；512² 即 2m/512 ≈ 4mm 一像素，卵石 1~3cm 足够读清。 */
+const PLAZA_A = 0.94, PLAZA_RC = 0.99, PLAZA_P = 24;   // 八角内切半径 / 圆角限幅（× r）/ 软最小指数
+/** 小场轮廓半径（局部，× FG.plaza.r）：正八角（平边朝正东西南北，石鼓凳正对平边）与圆取软最小 ⇒ 圆角八角。 */
+function plazaOutline(th){
+  const sec = Math.PI / 4;
+  const ph = ((th + sec / 2) % sec + sec) % sec - sec / 2;
+  const oct = PLAZA_A / Math.cos(ph);
+  return Math.pow(oct ** -PLAZA_P + PLAZA_RC ** -PLAZA_P, -1 / PLAZA_P);
+}
+function huajieTex(r){
   return canvasTex((g, S) => {
-    g.fillStyle = '#7d7a70'; g.fillRect(0, 0, S, S);
-    const pr = mulberry32(91);
-    for (let k = 0; k < 1500; k++){
-      const x = pr() * S, y = pr() * S, r = 2 + pr() * 3.2, v = 150 + ((pr() * 70) | 0);
-      g.fillStyle = `rgb(${v},${v - 4},${v - 14})`;
-      g.beginPath(); g.ellipse(x, y, r, r * 0.7, pr() * 3, 0, Math.PI * 2); g.fill();
+    const pr = mulberry32(1207);
+    const M = S / (2 * r);                                       // 像素 / 米
+    const P = (X, Z) => [S / 2 + X * M, S / 2 - Z * M];          // 局部米 → 像素（与 plazaPatch 的 UV + flipY 对上：+Z 朝图上方）
+    const TILE = '#4c5052', TILE_HI = 'rgba(150,156,158,0.55)';
+    const LIGHT = [[190, 184, 168], [204, 196, 178], [180, 170, 148], [196, 186, 160]];   // 白黄卵石
+    const DARK  = [[78, 78, 76], [64, 66, 68], [92, 90, 84], [58, 58, 56]];              // 青黑卵石
+    const WARM  = [[118, 96, 82], [104, 86, 76], [132, 108, 90]];                        // 梅瓣：青黑里略带赭
+    const GOLD  = [[198, 168, 104], [186, 150, 88]];                                     // 梅心黄石
+    const outlinePath = (k, fresh = true) => {
+      if (fresh) g.beginPath();
+      for (let i = 0; i <= 128; i++){
+        const th = i / 128 * Math.PI * 2, R = plazaOutline(th) * r * k;
+        const [px, py] = P(Math.cos(th) * R, Math.sin(th) * R);
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath();
+    };
+    /* 瓣圆（圆心偏 dd、半径 rh）与偏 h 角的分界射线的外交点 ⇒ 该瓣外包络弧的半张角（海棠瓣、梅瓣共用） */
+    const lobeHalf = (dd, rh, h) => {
+      const ch = Math.cos(h), t = dd * ch + Math.sqrt(Math.max(0, dd * dd * ch * ch - dd * dd + rh * rh));
+      return Math.atan2(t * Math.sin(h), t * ch - dd);
+    };
+    /* 多瓣外轮廓：n 个瓣圆绕 (cx,cz) 均布，从 a0 起逆时针（世界系）逐瓣画外包络弧。
+       像素系 y 朝下 ⇒ 角度取负、anticlockwise=true 才是世界系的逆时针。 */
+    const lobes = (cx, cz, n, dd, rh, a0) => () => {
+      const half = lobeHalf(dd, rh, Math.PI / n);
+      g.beginPath();
+      for (let k = 0; k < n; k++){
+        const a = a0 + k * 2 * Math.PI / n, [px, py] = P(cx + Math.cos(a) * dd, cz + Math.sin(a) * dd);
+        g.arc(px, py, rh * M, -a + half, -a - half, true);
+      }
+      g.closePath();
+    };
+    /* 碎卵石：每种石色先画一张可平铺的小样（TS 像素见方，梅花用的两张更小，抖动网格竖插，长轴随一条缓变的"流"场摆向，
+       每颗一影一底一光），各区域再用 createPattern 一次填满。
+       ⚠️ 性能：最初逐区域逐颗画，全图 5.6 万颗 × 3 次 fill，2D 画布实测 4s 量级（2 核负载下）；
+       改成四张小样共约 3.5 千颗，降一个数量级。也别把几千颗并进一条 Path2D 再 fill ——
+       Skia 上多子路径大 path 反而更慢（实测 3 万颗 9s vs 逐颗 0.2s）。
+       大小样边长 0.625m 与海棠格 0.40m 不成整数比，重复不会跟纹样对齐成格。 */
+    const sprite = (pal, step, rMin, rMax, TS, mortar = '#8b877b') => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = TS;
+      const q = cv.getContext('2d');
+      q.fillStyle = mortar; q.fillRect(0, 0, TS, TS);              // 灰浆底（深色区灰浆也压暗，否则青黑卵石读成灰）
+      const ell = (x, y, a, b, rot, style) => {
+        q.fillStyle = style;
+        /* 跨边的石子在对边补画一份 ⇒ 小样四边无缝 */
+        for (const ox of [-TS, 0, TS]) for (const oy of [-TS, 0, TS]){
+          if (x + ox < -a || x + ox > TS + a || y + oy < -a || y + oy > TS + a) continue;
+          q.beginPath(); q.ellipse(x + ox, y + oy, a, b, rot, 0, Math.PI * 2); q.fill();
+        }
+      };
+      for (let y = 0; y < TS; y += step) for (let x = 0; x < TS; x += step){
+        const px = x + (pr() - 0.5) * step * 0.9, py = y + (pr() - 0.5) * step * 0.9;
+        const r0 = rMin + pr() * (rMax - rMin), ry = r0 * (0.5 + pr() * 0.2);
+        const rot = 0.6 * Math.sin(px / TS * 2 * Math.PI) + 0.5 * Math.cos(py / TS * 2 * Math.PI) + (pr() - 0.5) * 1.4;
+        const c = pal[(pr() * pal.length) | 0], j = ((pr() - 0.5) * 18) | 0;
+        ell(px + r0 * 0.22, py + r0 * 0.3, r0, ry, rot, 'rgba(40,38,34,0.45)');
+        ell(px, py, r0, ry, rot, `rgb(${c[0] + j},${c[1] + j},${c[2] + j})`);
+        ell(px - r0 * 0.25, py - ry * 0.3, r0 * 0.5, ry * 0.45, rot, 'rgba(255,252,240,0.22)');
+      }
+      return g.createPattern(cv, 'repeat');
+    };
+    const PEB = {
+      light: sprite(LIGHT, 0.016 * M, 0.008 * M, 0.012 * M, 160),
+      dark:  sprite(DARK,  0.017 * M, 0.008 * M, 0.012 * M, 160, '#5f5d57'),
+      warm:  sprite(WARM,  0.014 * M, 0.007 * M, 0.010 * M, 64, '#7a6a5e'),   // 梅瓣 / 花心区域小，小样也小
+      gold:  sprite(GOLD,  0.011 * M, 0.004 * M, 0.007 * M, 48),
+    };
+    /* 在某条闭合路径里填卵石：路径按当前坐标建好后再平移，只挪图案不挪路径 ⇒ 每块区域石子错开 */
+    const fillIn = (pathFn, pat) => {
+      g.save(); pathFn();
+      g.translate(pr() * 160, pr() * 160); g.fillStyle = pat; g.fill();
+      g.restore();
+    };
+    /* 瓦线：侧立瓦一片约 4~5cm，片间一丝缝（虚线），上面压一道亮脊 */
+    const tile = (pathFn, w) => {
+      g.save(); g.lineCap = 'butt'; g.lineJoin = 'round';
+      pathFn(); g.strokeStyle = TILE; g.lineWidth = w;
+      g.setLineDash([0.045 * M, 0.004 * M]); g.lineDashOffset = pr() * 20; g.stroke();
+      g.translate(-0.5, -0.6); pathFn(); g.strokeStyle = TILE_HI; g.lineWidth = w * 0.3; g.stroke();
+      g.restore();
+    };
+    const W = 0.016 * M;                                         // 瓦线宽 ≈ 1.6cm
+
+    /* ① 底：场外一圈压成瓦色（看不见，防 mip 渗色）；场内先铺满深色卵石（海棠之间的空当） */
+    const kIn = 1 - 0.075 / r, kOut = 1 - 0.012 / r;             // 砖细边内外两道瓦线
+    g.fillStyle = TILE; g.fillRect(0, 0, S, S);
+    fillIn(() => outlinePath(kIn), PEB.dark);
+    g.save(); outlinePath(kIn); g.clip();                        // 海棠 / 梅花一律裁在砖细边以内（纹样被边框切断，正是实做）
+
+    /* ② 海棠纹：方格周期 CELL，四瓣沿轴（半圆瓣、瓣间尖朝斜角）；相邻海棠瓣尖相切 */
+    const CELL = 0.40, d = CELL * 0.25, rho = CELL * 0.25;       // d + rho = CELL/2 ⇒ 瓣尖正好相切
+    const begonia = (cx, cz) => lobes(cx, cz, 4, d, rho, 0);
+    const fang = (cx, cz, s) => () => {                          // 方胜：小菱
+      g.beginPath();
+      [[s, 0], [0, s], [-s, 0], [0, -s]].forEach(([u, v], i) => { const [px, py] = P(cx + u, cz + v); i ? g.lineTo(px, py) : g.moveTo(px, py); });
+      g.closePath();
+    };
+    const N = Math.ceil(r / CELL) + 1;
+    for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++){
+      const cx = i * CELL, cz = j * CELL;
+      const dc = Math.hypot(cx, cz);
+      if (dc < 0.2 || dc > r * PLAZA_RC + CELL * 0.75) continue;   // 正中留给梅花；场外的格子不画（省时）
+      fillIn(begonia(cx, cz), PEB.light);
+      tile(begonia(cx, cz), W);
+      /* 空当方胜：落在四朵海棠的公共角上 */
+      const fx = cx + CELL / 2, fz = cz + CELL / 2;
+      fillIn(fang(fx, fz, 0.06), PEB.light);
+      tile(fang(fx, fz, 0.06), W * 0.8);
     }
-  });
+
+    /* ③ 正中圆光 + 五瓣梅：双圈瓦线夹一带深色卵石，圈内浅底，梅瓣青黑带赭、花心黄石 */
+    const circ = (R, cx = 0, cz = 0) => () => { const [px, py] = P(cx, cz); g.beginPath(); g.arc(px, py, R * M, 0, Math.PI * 2); };
+    const RO = 0.36, RI = 0.31;
+    fillIn(circ(RO), PEB.dark);
+    fillIn(circ(RI), PEB.light);
+    tile(circ(RO), W); tile(circ(RI), W);
+    const PET_D = 0.13, PET_R = 0.095;
+    /* 一瓣朝北（−Z，牡丹台方向）：从曲径由南走来的人看，梅花是正的 */
+    const PET_A0 = -Math.PI / 2, plum = lobes(0, 0, 5, PET_D, PET_R, PET_A0);
+    fillIn(plum, PEB.warm);
+    /* 瓣与瓣之间压一道短瓦线（梅瓣分明） */
+    for (let k = 0; k < 5; k++){
+      const a = PET_A0 + (k + 0.5) * 2 * Math.PI / 5;
+      tile(() => { const [x0, y0] = P(Math.cos(a) * 0.06, Math.sin(a) * 0.06), [x1, y1] = P(Math.cos(a) * 0.15, Math.sin(a) * 0.15); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); }, W * 0.7);
+    }
+    tile(plum, W);
+    fillIn(circ(0.055), PEB.gold);
+    tile(circ(0.055), W * 0.8);
+
+    g.restore();                                                 // 结束砖细边以内的裁切
+
+    /* ④ 外缘砖细边：两道瓦线夹一圈径向侧立望砖（约 2.4cm 一块，深浅略差），砖缝见灰浆；
+       外道瓦线以外到网格边约 1.2cm 保持瓦色收口 */
+    g.save(); outlinePath(kOut); outlinePath(kIn, false); g.clip('evenodd');
+    g.fillStyle = '#8b877b'; g.fillRect(0, 0, S, S);
+    const nBrick = Math.round(2 * Math.PI * r * PLAZA_A / 0.024);
+    g.lineCap = 'butt';
+    for (let i = 0; i < nBrick; i++){
+      const th = (i + 0.5) / nBrick * Math.PI * 2, R = plazaOutline(th) * r;
+      const [x0, y0] = P(Math.cos(th) * R * kIn * 0.99, Math.sin(th) * R * kIn * 0.99);
+      const [x1, y1] = P(Math.cos(th) * R * kOut * 1.01, Math.sin(th) * R * kOut * 1.01);
+      const v = 84 + ((pr() * 22) | 0);
+      g.strokeStyle = `rgb(${v - 6},${v},${v + 4})`; g.lineWidth = 0.019 * M;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    }
+    g.restore();
+    tile(() => outlinePath(kIn), W); tile(() => outlinePath(kOut), W);
+  }, 512);
 }
 /* 曲径：Catmull-Rom 中线 → 贴地带（逐顶点取地形 + lift），UV 按米 */
 function pathRibbon(pts, w, lift, mat){
@@ -386,16 +548,31 @@ function pathRibbon(pts, w, lift, mat){
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
   return { mesh: m, curve };
 }
-function groundDisc(cx, cz, r, lift, mat){
-  const g = new THREE.CircleGeometry(r, 36);
-  g.rotateX(-Math.PI / 2);
-  const pos = g.attributes.position, uv = g.attributes.uv;
-  for (let i = 0; i < pos.count; i++){
-    const x = pos.getX(i) + cx, z = pos.getZ(i) + cz;
-    pos.setXYZ(i, x, gy(x, z) + lift, z);
-    uv.setXY(i, x * 0.9, z * 0.9);
+/* 台前小场网格：圆角八角（plazaOutline），扇形 + 5 道同心环，逐顶点贴地 + lift
+   （原 CircleGeometry 只有圆心与边缘 36 点贴地，中间是直面；环数加密后起伏地面上不悬空、不穿插）。
+   UV 按局部米 / 直径 + 0.5：整块只贴一次花街纹样，场心 = 图心。 */
+function plazaPatch(cx, cz, r, lift, mat){
+  const nS = 96, nR = 5, pos = [cx, gy(cx, cz) + lift, cz], uv = [0.5, 0.5], idx = [];
+  for (let k = 1; k <= nR; k++) for (let i = 0; i < nS; i++){
+    const th = i / nS * Math.PI * 2, R = plazaOutline(th) * r * k / nR;
+    const X = Math.cos(th) * R, Z = Math.sin(th) * R, x = cx + X, z = cz + Z;
+    pos.push(x, gy(x, z) + lift, z);
+    uv.push(X / (2 * r) + 0.5, Z / (2 * r) + 0.5);
   }
-  g.computeVertexNormals();
+  const at = (k, i) => 1 + (k - 1) * nS + ((i % nS) + nS) % nS;
+  for (let i = 0; i < nS; i++){
+    idx.push(0, at(1, i + 1), at(1, i));
+    for (let k = 1; k < nR; k++){
+      const a = at(k, i), b = at(k, i + 1), c = at(k + 1, i), e = at(k + 1, i + 1);
+      idx.push(a, b, c, b, e, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  /* 绕序朝下就翻（同 pathRibbon / terraceTop）。⚠️ 翻了 UV 不动：贴图看的是 X/Z，不看绕序 */
+  if (g.attributes.normal.getY(0) < 0){ for (let i = 0; i < idx.length; i += 3){ const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; } g.setIndex(idx); g.computeVertexNormals(); }
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true;
   return m;
 }
@@ -582,14 +759,16 @@ export function makeFlowerGarden(){
   registerWeatherRoles(mossMat, { snow: 1, wet: 1 });
   g.add(Object.assign(terraceTop(terTop, mossMat), { name: 'fgTerraceTop' }));
 
-  /* ③ 曲径（冰裂纹）+ 台前卵石小场 + 两只石鼓凳 */
+  /* ③ 曲径（冰裂纹）+ 台前花街小场（海棠纹 · 正中梅花）+ 两只石鼓凳 */
   const iceMat = new THREE.MeshStandardMaterial({ map: iceCrackTex(), roughness: 0.9 });
   registerWeatherRoles(iceMat, { snow: 1, wet: 1 });
   const { mesh: pathMesh, curve } = pathRibbon(FG.path, FG.pathW, 0.03, iceMat);
   pathMesh.name = 'fgPath'; g.add(pathMesh);
-  const pebMat = new THREE.MeshStandardMaterial({ map: pebbleTex(), roughness: 0.9 });
+  /* 小场：花街铺地（海棠纹 + 正中梅花，见 huajieTex）。仍是 new 材质 + 进雪表 / 湿表：
+     冬天与曲径一样落雪（雪是 upness 判据的整面覆盖，纹样被盖住正合实景），雨天卵石发亮。 */
+  const pebMat = new THREE.MeshStandardMaterial({ map: huajieTex(FG.plaza.r), roughness: 0.88 });
   registerWeatherRoles(pebMat, { snow: 1, wet: 1 });
-  g.add(Object.assign(groundDisc(FG.plaza.x, FG.plaza.z, FG.plaza.r, 0.034, pebMat), { name: 'fgPlaza' }));
+  g.add(Object.assign(plazaPatch(FG.plaza.x, FG.plaza.z, FG.plaza.r, 0.034, pebMat), { name: 'fgPlaza' }));
   for (const dx of [-1.15, 1.15]){
     const x = FG.plaza.x + dx, z = FG.plaza.z + 0.15;
     const s = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.42, 16), MAT.stone);
