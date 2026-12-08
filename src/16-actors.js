@@ -4307,6 +4307,21 @@ function actorVisibleNow(a){
   return true;
 }
 
+/* 暖机彩排帧专用（2026-12-08）：按当前时段把人物显隐一次摆好，让彩排帧编到的 program
+   与 animate 首帧一致，避免首帧因人物显隐翻转再编一批。
+   口径与 tick 里的显隐段完全一致（值变了才写、跳过延时复亮名单）；
+   不推进 _t、不走路由，也不置 shadowMap.needsUpdate（彩排帧紧接着自己会置）。 */
+export function prewarmActors(){
+  let changed = false;
+  for (const a of ACTORS){
+    const vis = actorVisibleNow(a);
+    if (vis === null || pendingRevealOf(a.holder)) continue;
+    if (a.holder.visible !== vis){ a.holder.visible = vis; changed = true; }
+  }
+  if (changed) markCasterBoxDirty();
+  return changed;
+}
+
 /* 马夫杂役的三个小工具（2026-11-24 · 第 5 批）：原是 advance() 里每帧新建的闭包（捕获 a / dt / H3），
    改成模块函数，参数经 _grA / _grDt / _grH 传入 —— 只在马夫那一轮演员迭代里设、用，无嵌套。 */
 let _grA = null, _grDt = 0, _grH = null;

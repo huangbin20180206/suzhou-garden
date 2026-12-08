@@ -40,7 +40,7 @@ import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } f
 import { tickStableLife, horseLifeState, horseLifeDebug, stableTravel, travelCarriagePlace, travelCarriagePark,
          travelCarriageVisible, travelCarriageTied } from './15-stable.js';
 /* P1 半写实人物（2026-10-21）：加载成功后每帧只写骨骼的呼吸/转头。 */
-import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState } from './16-actors.js';
+import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors } from './16-actors.js';
 /* 马夫"递草料"的摆臂（2026-10-11 · 老黄："人喂马"）：肩枢轴组住在 08-assemble（人物几何是
    那边建的），本模块每帧只推一个角度。 */
 import { tickGroomFeed } from './08-assemble.js';
@@ -589,7 +589,16 @@ const QOS = (()=>{
   const saved = (()=>{ if (GPU_TIER_FORCED) return 'auto'; try { return localStorage.getItem('garden.quality.v1') || 'auto'; } catch { return 'auto'; } })();
   setMode(saved);
   function desiredAO(){ return LEVELS[st.level].ao; }
-  return { sample, apply, flush, setMode, state, desiredAO };
+  /* polish12 · B3 / HOT-10（2026-12-08）：AA.tick 每帧要读 mode/level/倍率。如果调用 state()，
+     每帧都会展开 st 并拼出一个新的大对象，产生垃圾回收压力。peek() 每次复用同一个对象，零分配；
+     调用方只能当场读取，不许保存它的引用。公开的 state() 保持不变（门禁和 __garden 都在读它）。 */
+  const _peek = { mode:'auto', level:0, pixelRatioScale:1 };
+  function peek(){
+    _peek.mode = st.mode; _peek.level = st.level;
+    _peek.pixelRatioScale = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, st.level))].scale;
+    return _peek;
+  }
+  return { sample, apply, flush, setMode, state, peek, desiredAO };
 })();
 HOOKS.setQuality = QOS.setMode;
 HOOKS.qualityState = QOS.state;
@@ -671,7 +680,7 @@ const AA = (()=>{
       return;
     }
     /* 画质锁定在"性能"（最低档）时不参与：那里本就是为了帧率牺牲一切。 */
-    const q = QOS.state();
+    const q = QOS.peek();   // B3：每帧路径用零分配读法（state() 每次都新建对象）
     if (q.mode === 'performance'){ if (st.step !== 0) setStep(0); st.hold = 0; return; }
     /* QOS 已降档：说明机器吃力，此时加 AA 等于雪上加霜 —— 立即回落并停手。 */
     if (q.level >= 2){ if (st.step !== 0) setStep(0); st.hold = 0; return; }
@@ -683,7 +692,7 @@ const AA = (()=>{
     const s = Math.max(0, Math.min(STEPS.length - 1, step));
     st.step = s;
     st.hold = 0;
-    const pr = Math.min(pixelRatioForTier(GPU_TIER) * QOS.state().pixelRatioScale * STEPS[s], budgetCap());
+    const pr = Math.min(pixelRatioForTier(GPU_TIER) * QOS.peek().pixelRatioScale * STEPS[s], budgetCap());
     if (Math.abs(pr - st.lastPr) < 1e-4) return;
     st.lastPr = pr;
     renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
@@ -1971,6 +1980,9 @@ async function warmBoot(){
     bloom.enabled = _prevBloom;
     if (gtaoPass) gtaoPass.enabled = true;
     if (waterSurface) waterSurface.onBeforeRender = prevWaterHook;
+    /* 彩排帧前先按当前时段把人物显隐摆好（只写 holder.visible + 标脏阴影盒，不推进 _t），
+       让彩排帧编到的 program 与 animate 首帧一致。?firstwarm=0 可关掉，用于对照。 */
+    if (!/[?&]firstwarm=0(?:&|#|$)/.test(location.search)) prewarmActors();
     renderer.shadowMap.needsUpdate = true;
     setWarmUI(buckets.length - 1, buckets.length);
     await _warmRaf2();
