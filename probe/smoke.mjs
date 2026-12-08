@@ -390,9 +390,21 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
   await settled(page);
   const summerMutex = await page.evaluate(() => ({
     allowed: window.__garden.weatherAllowed('snow'),
-    disabled: document.querySelector('#env button[data-v="snow"]').disabled,
+    disabled: (b => b.disabled || b.getAttribute('aria-disabled') === 'true')(document.querySelector('#env button[data-v="snow"]')),
   }));
   check('夏季雪被拒：weatherAllowed=false 且按钮置灰', summerMutex.allowed === false && summerMutex.disabled === true);
+  /* polish12 · A4：点灰按钮 ⇒ 天气不变，只出原因提示 */
+  const grayClick = await page.evaluate(async () => {
+    const b = document.querySelector('#env button[data-v="snow"]');
+    const before = window.__garden.ENV.weather;
+    b.click();
+    await new Promise(r => setTimeout(r, 1500));
+    return { before, after: window.__garden.ENV.weather, title: b.title,
+             toast: document.getElementById('ux-toast')?.textContent || '' };
+  });
+  check('夏季点灰雪：天气不变且只出原因提示',
+        grayClick.after === grayClick.before && !!grayClick.title && grayClick.toast.includes(grayClick.title),
+        JSON.stringify(grayClick));
 
   await page.evaluate(() => window.__garden.setEnv('season', 'winter'));
   await settled(page);
@@ -439,7 +451,7 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
   const mistStats = await waitStats(page, t => t.includes('薄雾'));
   const mistState = await page.evaluate(() => ({
     fog: window.__garden.scene.fog.density,
-    btnEnabled: !document.querySelector('#env button[data-v="mist"]').disabled,
+    btnEnabled: (b => !b.disabled && b.getAttribute('aria-disabled') !== 'true')(document.querySelector('#env button[data-v="mist"]')),
   }));
   /* 2026-09-28 活雾批次：此处实际是**午+薄雾**（时辰停在上一节的正午），旧窗
      (0.0062,0.0085) 按常数 fogMul 1.3 校准；活雾后午档 = 0.0052×1.8×1.10 = 0.0103

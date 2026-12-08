@@ -585,7 +585,13 @@ export function applyEnv(p){
   }
   /* PMREM 排队的那张在过渡落地那一帧换上（见 syncEnvMap）：反射与光照同步到位。 */
   if (_envMapPending && ENV.t >= 1) flushEnvMap();
+  /* polish12 · A5：过渡期给 #env 挂 .transitioning（细线呼吸）。
+     为什么放这里：applyEnv 过渡期每帧都被调、落地那帧（含 snap 的 903 行）也会调，读 ENV.t 不必碰 11-loop；
+     只在 t 跨越 1 时写类 ⇒ 不每帧写 DOM。 */
+  const _tr = ENV.t < 1;
+  if (_tr !== _envTrans){ _envTrans = _tr; document.getElementById('env')?.classList.toggle('transitioning', _tr); }
 }
+let _envTrans = false;
 
 /* ══ 植被季节表现 + 存在性 + 积雪/湿地 ⇒ 已移入 12f-season.js（2026-10-05 拆分）════════════
    原 403~780 行整块搬走（纯搬家，除 11 个声明补 export 前缀外逐字未改）；对外的 import / 转出在
@@ -649,7 +655,8 @@ export function advanceSeasonDemo(dt){
   SEASON_DEMO.hold -= dt;
   if (SEASON_DEMO.hold <= 0) enterSeasonDemo(SEASON_DEMO.idx + 1, SEASON_DEMO.flyDur);
 }
-export function seasonDemoUserTakeover(){ stopSeasonDemo('user'); }
+/* polish12 · A4：被接管时说一句，否则用户不知道演示为什么停了 */
+export function seasonDemoUserTakeover(){ if (SEASON_DEMO.on) HOOKS.feedback?.('已停止四季演示'); stopSeasonDemo('user'); }
 export function seasonDemoState(){
   return { ...SEASON_DEMO, history: SEASON_DEMO.history.slice() };
 }
@@ -1026,7 +1033,12 @@ function syncEnvUI(){
     b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false');
     if (axis === 'weather'){
       const why = weatherMutexReason(v, ENV.season);
-      b.disabled = !!why;
+      /* polish12 · A4 修：不用原生 disabled（Chromium 153 下 disabled 按钮收不到真实 pointer/click，原因提示发不出）。
+         改用 aria-disabled：读屏仍知不可用；tabindex=-1 保持原 Tab 顺序不变（取舍：键盘不停留灰钮，键盘路径由快捷键 1697 行给原因）。 */
+      b.disabled = false;
+      b.classList.toggle('is-disabled', !!why);
+      if (why){ b.setAttribute('aria-disabled', 'true'); b.setAttribute('tabindex', '-1'); }
+      else { b.removeAttribute('aria-disabled'); b.removeAttribute('tabindex'); }
       b.title = why || '';                       // 悬停给出原因（原生 tooltip，零成本）
     }
   });
@@ -1167,6 +1179,8 @@ export function toggleMeteorScene(){
 envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
+  /* polish12 · A4：灰天气按钮（aria-disabled）点击/回车/空格 ⇒ 不切天气，只说原因 */
+  if (b.getAttribute('aria-disabled') === 'true'){ if (b.title) HOOKS.feedback?.(b.title); return; }
   /* polish11 · T3 接口：B 线在 QOS.setMode(mode, opts) 里按 opts.via === 'ui' 决定要不要 toast
      「画质：均衡」。不传这一项，那条反馈永远不出现（且可选链会静默吞掉，不报错）。 */
   if (b.dataset.quality){ HOOKS.setQuality?.(b.dataset.quality, { via: 'ui' }); return; }
@@ -1196,15 +1210,15 @@ envEl.addEventListener('click', (e)=>{
     /* 回执（polish11 · T3）：点水面撒饵本来就有 toast（11-loop 的 pointerdown 分支），
        按钮这条路一直没有 ⇒ 触屏用户点了毫无动静。契约 HOOKS.feedback(msg, kind)，
        kind 缺省 'info'；11c-ux 未接线时可选链静默跳过（两条并行线不互相阻塞）。 */
-    HOOKS.feedback?.('投饵惊鲤 · 水波漾开');
+    HOOKS.feedback?.('投饵惊鲤 · 水波漾开，锦鲤循声而来');   // polish12 · A4：与点水面那条（11c-ux）同文案
     return;
   }
   if (b.dataset.act === 'season-demo'){ toggleSeasonDemo(); return; }
   /* P2-2 巡游开关：巡游中按任意导览/环境按钮都先停巡游（接管语义），再执行本意 */
   if (b.dataset.act === 'tour'){ seasonDemoUserTakeover(); TOUR.on ? tourStop() : tourStart(); return; }
   if (b.dataset.view || b.dataset.axis) seasonDemoUserTakeover();
-  if (TOUR.on && (b.dataset.view || b.dataset.axis)) tourStop();
-  if (REEL.on && b.dataset.axis === 'time') toggleReel();   // 手动选时段 = 接管，停时光流转
+  if (TOUR.on && (b.dataset.view || b.dataset.axis)){ tourStop(); HOOKS.feedback?.('已停止巡游'); }   // polish12 · A4
+  if (REEL.on && b.dataset.axis === 'time'){ toggleReel(); HOOKS.feedback?.('已停止时光流转'); }   // 手动选时段 = 接管，停时光流转
   if (b.dataset.view){
     /* ⚠️ 「看烟花」已改成 data-act 的两档开关（2026-10-06，见 toggleFireworksScene）——
        这里原来那段"点 data-view='fireworks' 就设 冬·夜·晴 再飞"的代码已随之删除，
@@ -1216,6 +1230,7 @@ envEl.addEventListener('click', (e)=>{
        最大、且 afterrain-guard 的参照实测都在暮色）。 */
     if (b.dataset.view === 'rainbow'){
       applyState({ time: 'dusk', weather: 'afterrain' }, { via: 'ui' });   // 换场景 ⇒ 三个景一起收（applyState 负责）
+      HOOKS.feedback?.('看彩虹 · 已换到暮色雨后初晴');   // polish12 · A4：替用户改了时段天气，要说出来
     }
     /* ── 「红梅」「腊梅」同理（2026-10-08 · 老黄："这两颗梅花树我就怎么都不能拉近镜头看到细节"）──
        梅是**冬季开花**（plumBlossomShow 冬 1.0 / 夏 0），默认状态是夏 ⇒ 飞过去只会看到一株
@@ -1226,6 +1241,7 @@ envEl.addEventListener('click', (e)=>{
     if (b.dataset.view === 'plumRed' || b.dataset.view === 'plumYellow'){
       /* 2026-10-30 花历：腊梅深冬（1/22）开、红梅早春（2/25）开，季节按钮仍落在"冬"，只是 doy 各取花期。 */
       applyState({ season: 'winter', doy: PLUM_VIEW_DOY[b.dataset.view] }, { via: 'api' });
+      HOOKS.feedback?.('看梅 · 已换到冬季花期');   // polish12 · A4
     }
     // 人工选机位接管开场：updateIntro 排在飞行之后，否则下一帧会覆盖刚选择的镜头。
     introCancel();
@@ -1234,7 +1250,9 @@ envEl.addEventListener('click', (e)=>{
   /* 选"狂风暴雨"自动开启音景 —— 合并后暴雨带闪电，而闪电的核心观感之一就是雷鸣，
      没有声音等于没做一半。浏览器要求音频必须由用户手势创建，这次点击正好是手势。
      （雨后初晴不需要：它的彩虹是视觉，不需要开音景。） */
-  if (b.dataset.axis === 'weather' && b.dataset.v === 'storm' && !HOOKS.soundState?.()) HOOKS.sound?.();
+  if (b.dataset.axis === 'weather' && b.dataset.v === 'storm' && !HOOKS.soundState?.()){
+    HOOKS.sound?.(); HOOKS.feedback?.('暴雨带雷声 · 已自动打开音景');   // polish12 · A4
+  }
   /* ⚠️ 换场景 ⇒ 三个"景"一起收：灯会收起 / 烟花与流星雨都结束
      （2026-10-06 定的规矩，2026-10-11 起对三个景一视同仁：**切任何环境轴 = 结束当前的景**）。
      为什么要显式做一次：setEnv 内部只在"真的改了轴"时收灯会，**同值点击**这里也要收。 */
@@ -1242,6 +1260,7 @@ envEl.addEventListener('click', (e)=>{
   applyState({ [b.dataset.axis]: b.dataset.v }, { via: 'ui' });
   syncEnvSoon();          // 换天气可能让门控翻面（烟花/流星）⇒ 按钮态延后对齐
 });
+/* polish12 · A4：原 pointerdown 提示已并入上面的 click 拦截（aria-disabled 方案），此处删除。 */
 
 /* ── 时辰滑杆 ──
    拖动 = 直接操纵时间轴：目标由「锚点插值 + 季节天气叠加」合成，从当前画面
@@ -1657,7 +1676,9 @@ if (e.key === "'" || e.key === '"'){ document.querySelector('[data-view="stableN
 /* 2026-10-10 流星雨：`;`（接着 `/` 往右一个键，与"机位/场景键在右手边一排"的约定一致）。 */
 if (e.key === ';' || e.key === ':'){ document.querySelector('[data-act="meteor"]')?.click(); return; }
 if (e.key === '!' || e.key === '@' || e.key === '#' || e.key === '$'){
-  HOOKS.setQuality?.(['auto', 'high', 'balanced', 'performance']['!@#$'.indexOf(e.key)]); return;
+  /* polish12 · A3：带 {via:'ui'}，跟点面板按钮（1172 行）走同一条路。
+     为什么：不带 via 时 setQuality 当成程序内部调用，不出回执，用户按了 Shift+数字看不到任何反应。 */
+  HOOKS.setQuality?.(['auto', 'high', 'balanced', 'performance']['!@#$'.indexOf(e.key)], { via: 'ui' }); return;
 }
   const map  = { '1':'morning', '2':'noon', '3':'dusk', '4':'night' };
   const smap = { q:'spring', w:'summer', e:'autumn', r:'winter' };
@@ -1674,9 +1695,9 @@ if (e.key === '!' || e.key === '@' || e.key === '#' || e.key === '$'){
   if (map[e.key])  applyState({ time: hit }, { via: 'key' });
   else if (smap[e.key.toLowerCase()]) applyState({ season: hit }, { via: 'key' });
   else if (weatherAllowed(hit)){
-    if (hit === 'storm' && !HOOKS.soundState?.()) HOOKS.sound?.();   // 同点击：选暴雨自动开音景（它带雷声）
+    if (hit === 'storm' && !HOOKS.soundState?.()){ HOOKS.sound?.(); HOOKS.feedback?.('暴雨带雷声 · 已自动打开音景'); }   // 同点击：选暴雨自动开音景（它带雷声）
     applyState({ weather: hit }, { via: 'key' });
-  }                                          // 非法组合不走键盘这条捷径
+  } else HOOKS.feedback?.(weatherMutexReason(hit, ENV.season) || '此季不宜此天气');   // polish12 · A4：键盘按到非法组合也说原因                                          // 非法组合不走键盘这条捷径
 });
 
 /* ── 装配阶段收尾（2026-09-20 · 拆模块时从本模块顶层移出）──

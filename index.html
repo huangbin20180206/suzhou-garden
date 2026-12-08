@@ -67,7 +67,7 @@
   /* P2-2 导览字幕：底部居中黑底白字条，平时隐藏，巡游/导览时按景点出字幕。
      pointer-events:none —— 字幕只读不挡操作；z-index 压在 env 面板之上。 */
   #caption{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(8px);
-    max-width:min(640px,86vw);padding:11px 20px;border-radius:8px;z-index:9;
+    max-width:min(640px,86vw);padding:11px 20px;border-radius:8px;z-index:var(--z-caption,9);
     background:rgba(14,17,22,.78);color:#f2efe6;pointer-events:none;opacity:0;
     border:1px solid rgba(240,228,200,.20);box-shadow:0 8px 28px rgba(0,0,0,.38);
     backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -76,7 +76,7 @@
   #caption b{display:block;font-size:15px;letter-spacing:.3em;margin-bottom:4px;font-weight:600;color:#f7f0de}
   #caption span{display:block;font-size:12px;letter-spacing:.08em;line-height:1.7;opacity:.88}
   /* 悬停小字标签（2026-10-14）：跟随鼠标，非模态，pointer-events:none */
-  #hover-label{position:fixed;z-index:7;pointer-events:none;
+  #hover-label{position:fixed;z-index:var(--z-hover,7);pointer-events:none;
     padding:4px 11px;border-radius:5px;font-size:12px;letter-spacing:.1em;
     background:rgba(14,17,22,.72);color:#EDE6D6;
     border:1px solid rgba(240,228,200,.24);
@@ -103,12 +103,17 @@
     --江南-墨黑: rgba(30, 32, 28, .92);       /* 墨迹 */
     --江南-云纹: rgba(255, 255, 255, .18);    /* 装饰纹理 */
   }
+  /* polish12 · A1 层级令牌：把散落的 z-index 收成一张表，以后加浮层先查这里，不再拍数字。
+     ⚠️ 值逐个等于改前的硬编码（hover 7 / env 8 / caption 9 / guide 8 / toast 14），白天叠放顺序不变；
+        计划书写的 --z-guide:12 会改变引导与面板的上下关系，违反"白天逐字节不变"，故先保持 8，
+        引导与字幕/toast 的冲突改由 body.guide-on 让位解决（见下）。 */
+  :root{ --z-hover:7; --z-env:8; --z-caption:9; --z-guide:8; --z-toast:14; --z-sheet:15; }
 
   /* 锚点容器：**不带背景、不吃画布** —— 收起时它就只剩方印那么大。
      ⚠️ 这里绝不能给 #env 加背景/padding（旧版那样写，面板一撑宽就变成一整块白板）；
         也不能 overflow:hidden，否则向上弹出的面板会被裁掉。 */
   #env{
-    position:fixed; left:22px; bottom:18px; z-index:8;
+    position:fixed; left:22px; bottom:18px; z-index:var(--z-env,8);
     font-family:"Songti SC","SimSun","Noto Serif SC",serif;
     user-select:none;
     /* 滑杆的两个几何常量（2026-10-07）：圆球直径与轨道粗细。
@@ -135,6 +140,10 @@
   }
   #env .drawer-toggle:hover:not(:disabled){ background:linear-gradient(145deg, var(--江南-青灰), var(--江南-木褐)); transform:translateY(-2px); box-shadow:0 5px 15px rgba(0,0,0,.42); border-color:rgba(240,228,200,.65); }
   #env .drawer-toggle:active:not(:disabled){ transform:scale(.95); }
+  /* polish12 · A5：环境过渡期（ENV.t<1，约 2.8s）方印外一圈细线呼吸，告诉用户"正在换景"；类只在跨越时写 */
+  #env.transitioning .drawer-toggle{animation:env-trans 1.4s ease-in-out infinite}
+  @keyframes env-trans{0%,100%{box-shadow:0 0 0 1px rgba(96,72,48,0)}50%{box-shadow:0 0 0 1px var(--ui-line,rgba(96,72,48,.85))}}
+  @media (prefers-reduced-motion:reduce){#env.transitioning .drawer-toggle{animation:none}}
   #env .drawer-toggle:focus-visible{ outline:3px solid var(--江南-木褐); outline-offset:3px; }
   #env .drawer-toggle::before{
     content:"✦"; font-size:24px; line-height:1; color:var(--江南-米白);
@@ -274,7 +283,7 @@
     font-family: inherit;
   }
 
-  #env button:hover:not(:disabled) {
+  #env button:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--ui-line);
     color: var(--ui-surface-2);
     transform: translateY(-1px);
@@ -288,7 +297,8 @@
     font-weight: 600;
   }
 
-  #env button:disabled {
+  #env button:disabled,
+  #env button[aria-disabled="true"] {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
@@ -396,7 +406,8 @@
   /* 禁用态（如冬季的「狂风暴雨」/ 夏季的「银装素裹」）：去色压暗，但**别压到看不见** ——
      0.34 时留档图上这对按钮的图标几乎融进米白面板（多模态两次都点名"几乎看不见"）；
      0.45 与标签自身的压暗程度相当，读得出"这个按钮现在不能用"。 */
-  #env button:disabled[data-ic]::before{ filter: grayscale(.75); opacity: .45; }
+  #env button:disabled[data-ic]::before,
+  #env button[aria-disabled="true"][data-ic]::before{ filter: grayscale(.75); opacity: .45; }
 
   /* ══════════════════════════════════════════════════════════════
      滑块 · 新样式（2026-10-06 老黄第 6 条反馈："这个时段的拖拉滚动条我始终觉得
@@ -542,10 +553,20 @@
         用户已经会用了就别再教；顺带保证引导层**不可能**卡在探针的点击路径上。
      ⚠️ 气泡的按钮不在 #env 内 —— smoke 的「aria-pressed 齐全 / 命中区 ≥38px」
         只查 `#env button`，把它们放进 #env 就会立刻红。 */
-  #guide{position:fixed;inset:0;z-index:8;pointer-events:none;display:none}
+  /* polish12 · A7 统一焦点环：之前只有少数控件写了 focus-visible，其余靠浏览器默认（夜里蓝框很扎眼）。
+     用 :where() 权重为 0，已有的专属 focus-visible 规则（drawer-toggle / env-groups / 滑块）照旧优先。 */
+  :where(button,[role="button"],a,input,select,[tabindex]):focus-visible{outline:2px solid var(--ui-line,rgba(96,72,48,.85));outline-offset:2px}
+  #guide{position:fixed;inset:0;z-index:var(--z-guide,8);pointer-events:none;display:none}
   #guide.on{display:block}
+  /* polish12 · A1：引导期间字幕与 toast 让位。
+     为什么：三者都在顶部/中部居中，引导气泡出现时会叠字；字幕在引导时没有信息量，直接隐藏；
+     toast 下移到气泡下方（气泡约 130px 高）而不是隐藏，回执仍然看得到。
+     body.guide-on 由 11c-ux 观察 #guide.on 同步写入（11-loop 本轮不许改）；?zlayers=0 时不写该类 ⇒ 回到旧行为。 */
+  body.guide-on #caption{visibility:hidden}
+  body.guide-on #ux-toast{top:156px !important}   /* 刘海内收写在下方安全区段（safe-area-guard 负例按段挖除） */
   #guide .g-ring{position:absolute;border:2px solid #F0E4C8;border-radius:50%;
     box-shadow:0 0 0 9999px rgba(20,22,26,0.34);transition:all .34s cubic-bezier(.4,.1,.2,1)}
+  /* polish12 · A1：气泡的刘海内收见下方安全区段（基础值保持 16px，集中写才能被 safe-area-guard 负例整段挖掉） */
   #guide .g-bubble{position:absolute;left:0;right:0;margin:0 auto;top:16px;bottom:auto;
     width:min(330px, calc(100vw - 24px));pointer-events:auto;
     background:rgba(28,30,34,.93);color:#F0E4C8;border:1px solid rgba(240,228,200,.34);
@@ -879,6 +900,9 @@
   body #ux-scenes{ right:max(20px, calc(env(safe-area-inset-right, 0px) + 8px)); top:max(18px, calc(env(safe-area-inset-top, 0px) + 6px)); }
   body #ux-zen-exit{ right:max(18px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom:max(18px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
   #loading #ld-quick{ right:max(18px, calc(env(safe-area-inset-right, 0px) + 8px)); bottom:max(16px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
+  /* polish12 · A1：引导气泡与让位后的 toast。为什么：刘海屏上 16px 会被状态栏压住；无刘海时 max 取原值，像素不变 */
+  #guide .g-bubble{ top:max(16px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+  body.guide-on #ux-toast{ top:max(156px, calc(env(safe-area-inset-top, 0px) + 148px)) !important; }
   @media (max-width:768px),(hover:none){
     #hud{ left:max(12px, calc(env(safe-area-inset-left, 0px) + 6px)); top:max(10px, calc(env(safe-area-inset-top, 0px) + 4px)); }
     #env{ left:max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); bottom:max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
@@ -1118,7 +1142,8 @@
   </div>
 </div>
 <div id="caption" aria-live="polite"><b></b><span></span></div>
-<div id="hover-label" role="status" aria-live="polite"></div>
+<!-- polish12 · A7：去 aria-live —— 悬停标签跟着鼠标每秒变好几次，读屏软件会被刷屏；它是视觉辅助，不是状态播报 -->
+<div id="hover-label" role="status"></div>
 <div id="guide" role="dialog" aria-label="首次引导">
   <div class="g-ring"></div>
   <div class="g-bubble">

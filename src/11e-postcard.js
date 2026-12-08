@@ -196,7 +196,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
       a.href = postcardData();
       a.click();
       fb('已存为明信片', 'done');
-    } catch (e){ console.warn('[明信片] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    } catch (e){ console.warn('[明信片] 生成失败：', e); fb('明信片生成失败', 'error'); }
     finally { markBusy('shot', false); }
   }
 
@@ -271,7 +271,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
       a.href = longExposureData();
       a.click();
       fb('已存为长曝明信片', 'done');
-    } catch (e){ console.warn('[长曝] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    } catch (e){ console.warn('[长曝] 生成失败：', e); fb('明信片生成失败', 'error'); }
     finally { markBusy('long', false); }
   }
 
@@ -379,7 +379,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
       a.href = seasonsPostcardData();
       a.click();
       fb('已存为四季四联', 'done');
-    } catch (e){ console.warn('[四季四联] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    } catch (e){ console.warn('[四季四联] 生成失败：', e); fb('明信片生成失败', 'error'); }
     finally { markBusy('seasons', false); }
   }
   return {

@@ -47,6 +47,8 @@ const FEEDBACK_CSS =
   '#ux-toast::before{content:"·";margin-right:7px;color:#8A7A5F}' +
   '#ux-toast[data-kind="done"]::before{content:"✓";color:#2E7D5B;font-weight:600}' +
   '#ux-toast[data-kind="busy"]::before{content:"…";color:#A67F4C}' +
+  /* polish12 · A2：error 用朱红小印，跟 done 的绿、busy 的褐区分开；只动伪元素，底色不变 */
+  '#ux-toast[data-kind="error"]::before{content:"!";color:#B23A2E;font-weight:700}' +
   /* 计算中的按钮：轻微呼吸光（不做进度条 —— 同步阻塞下根本没有可画的进度） */
   '#env button.busy{animation:ux-busy 1.1s ease-in-out infinite}' +
   '@keyframes ux-busy{0%,100%{opacity:.55}50%{opacity:1}}' +
@@ -55,7 +57,7 @@ function ensureFeedbackCss(){
   if (_feedbackCss) return;
   _feedbackCss = document.createElement('style');
   _feedbackCss.id = 'ux-feedback-css';
-  _feedbackCss.textContent = FEEDBACK_CSS;
+  _feedbackCss.textContent = FEEDBACK_CSS + SHORTCUT_CSS;
   document.head.appendChild(_feedbackCss);
 }
 export function toast(msg, ms = 3200, kind = 'info'){
@@ -77,11 +79,54 @@ export function toast(msg, ms = 3200, kind = 'info'){
       (MOTION.reduced ? 'opacity:0' : 'transition:opacity .3s;opacity:0');
     document.body.appendChild(_toastEl);
   }
+  if (!TOASTQ){ showToast(msg, ms, kind); return; }   // ?toastq=0：逐字回到旧的"后来者直接覆盖"
+  /* polish12 · A2 队列规则（为什么：旧版后一条立刻盖掉前一条，连发时前一条一闪就没；
+     busy 期间来一条 info 会把"正在钤印…"冲掉，用户以为卡死）：
+     ① 同文案同 kind 正在显示 ⇒ 只续时，不重闪；
+     ② 当前是 busy/error 且仍在显示，新来的是 info ⇒ 排队，等它结束再出（done/error/busy 可直接顶替，done 本来就是 busy 的收尾）；
+     ③ 当前一条显示不足 TOAST_MIN ⇒ 新一条排队，保证连发两条都看得见；
+     ④ busy 常驻改成 8s 兜底，防调用方忘了发 done 导致永远挂着。
+     #ux-toast 仍只有一个节点，队列只存文案。 */
+  if (ms <= 0 && kind === 'busy') ms = BUSY_CAP;
+  const now = performance.now();
+  const live = _cur && _toastEl.style.opacity === '1';
+  if (live && _cur.msg === msg && _cur.kind === kind){ armHide(ms); return; }
+  if (live && (_cur.kind === 'busy' || _cur.kind === 'error') && kind === 'info'){ enqueue(msg, ms, kind); return; }
+  if (live && kind === 'info' && now - _cur.at < TOAST_MIN){ enqueue(msg, ms, kind); return; }
+  showToast(msg, ms, kind);
+}
+const TOASTQ = !/[?&]toastq=0(?:&|#|$)/.test((() => { try { return location.search; } catch { return ''; } })());
+const TOAST_MIN = 1200, BUSY_CAP = 8000;
+let _cur = null, _queue = [], _qTimer = 0;
+function enqueue(msg, ms, kind){
+  if (_queue.some(q => q.msg === msg && q.kind === kind)) return;   // 队里去重
+  _queue.push({ msg, ms, kind });
+  if (_queue.length > 3) _queue.shift();                           // 只留最近 3 条，防刷屏
+  // info 排在 busy/error 后面时不定时出队，等 armHide 收尾时再出；否则到 TOAST_MIN 就出
+  if (!_qTimer && _cur && _cur.kind !== 'busy' && _cur.kind !== 'error'){
+    _qTimer = setTimeout(drain, Math.max(0, TOAST_MIN - (performance.now() - _cur.at)));
+  }
+}
+function drain(){
+  _qTimer = 0;
+  const n = _queue.shift();
+  if (n) showToast(n.msg, n.ms, n.kind);
+}
+function armHide(ms){
+  clearTimeout(_toastTimer);
+  _toastTimer = ms > 0 ? setTimeout(() => {
+    if (_toastEl) _toastEl.style.opacity = '0';
+    if (TOASTQ && _queue.length) drain();
+  }, ms) : 0;
+}
+function showToast(msg, ms, kind){
+  clearTimeout(_qTimer); _qTimer = 0;
   _toastEl.textContent = msg;
   _toastEl.dataset.kind = kind;
   _toastEl.style.opacity = '1';
-  clearTimeout(_toastTimer);
-  _toastTimer = ms > 0 ? setTimeout(() => { if (_toastEl) _toastEl.style.opacity = '0'; }, ms) : 0;
+  _cur = { msg, kind, at: performance.now() };
+  armHide(ms);
+  if (TOASTQ && _queue.length && kind !== 'busy' && kind !== 'error') _qTimer = setTimeout(drain, TOAST_MIN);
 }
 
 /* ── ⑤′ 反馈出口（polish11 · T3.2）──
@@ -93,6 +138,20 @@ export function feedback(msg, kind = 'info'){
   try { search = location.search; } catch { search = ''; }
   if (/[?&]feedback=0(?:&|#|$)/.test(search)) return;
   toast(msg, kind === 'busy' ? 0 : undefined, kind);
+}
+
+/* ── ⑤″ polish12 · A1：body.guide-on 镜像 #guide.on ──
+   为什么在这里做：引导层的开关写在 11-loop（本轮禁改），用 MutationObserver 只盯 #guide 的 class 属性，
+   不轮询、不进渲染循环。?zlayers=0 ⇒ 不装观察器，字幕/toast 让位规则自然不生效。 */
+function syncGuideClass(){
+  let search = '';
+  try { search = location.search; } catch { search = ''; }
+  if (/[?&]zlayers=0(?:&|#|$)/.test(search)) return;
+  const g = document.getElementById('guide');
+  if (!g) return;
+  const apply = () => document.body.classList.toggle('guide-on', g.classList.contains('on'));
+  new MutationObserver(apply).observe(g, { attributes: true, attributeFilter: ['class'] });
+  apply();
 }
 
 /* ── ① 音景偏好 ── */
@@ -307,18 +366,35 @@ const SHORTCUT_ITEMS = [
    右上「佳境」条的「?」与 ? 键都能打开（手机也够得着），加一格不碰任何既有面板尺寸。
    占位符是当前生效印文；留空 = 回落「云根」。输入框 maxlength 只是挡手，真清洗在 sanitizeSealText。
    ⚠️ 键盘：12-env / 11a-walk / isHelpToggleKey 都已对 INPUT 焦点放行，在框里打字不会切天气、不触发快捷键。 */
+/* polish12 · A8：速查/闲章内联样式收成 class + 局部令牌（白天值逐个等于原内联值）。
+   为什么：内联样式夜间主题够不着、也没法按 (hover:none) 放大；触屏 input 16px 防 iOS 聚焦自动缩放，按钮 44px 命中区。 */
+const SHORTCUT_CSS =
+  '#ux-shortcuts{--ux-ink:#262119;--ux-ink-mute:#7a6d59;--ux-kbd-ink:#3b3124;--ux-kbd-bg:rgba(96,72,48,.10);--ux-kbd-bd:rgba(96,72,48,.22);' +
+  '--ux-rule:rgba(138,122,95,.18);--ux-rule-2:rgba(138,122,95,.28);--ux-input-bd:rgba(96,72,48,.32);--ux-input-bg:rgba(255,253,247,.9);' +
+  '--ux-input-fg:#302c25;--ux-red:#B23A2E;--ux-red-bd:rgba(178,58,46,.45);--ux-paper:#f5f2ea;--ux-paper-2:#f7f2e7}' +
+  '.ux-sc-row{display:flex;justify-content:space-between;gap:14px;padding:3px 0;border-bottom:1px dashed var(--ux-rule)}' +
+  '.ux-sc-kbd{font:11.5px/1.4 ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:4px;background:var(--ux-kbd-bg);border:1px solid var(--ux-kbd-bd);color:var(--ux-kbd-ink);white-space:nowrap}' +
+  '.ux-seal{margin-top:10px;padding-top:8px;border-top:1px solid var(--ux-rule-2)}' +
+  '.ux-seal-head{display:flex;align-items:center;justify-content:space-between;gap:10px}' +
+  '.ux-seal-label{color:var(--ux-ink);letter-spacing:.08em;white-space:nowrap}' +
+  '.ux-seal-ctl{display:flex;align-items:center;gap:6px}' +
+  '#ux-seal-text{width:6.2em;padding:3px 7px;border-radius:4px;border:1px solid var(--ux-input-bd);background:var(--ux-input-bg);color:var(--ux-input-fg);' +
+  'font:14px/1.4 "Songti SC","SimSun","Noto Serif SC",serif;letter-spacing:.12em}' +
+  '[data-seal-style]{padding:3px 8px;border-radius:4px;border:1px solid var(--ux-red-bd);background:var(--ux-red);color:var(--ux-paper);' +
+  'font-size:12px;line-height:1.4;font-family:inherit;cursor:pointer;white-space:nowrap}' +
+  '[data-seal-style][aria-pressed="true"]{background:var(--ux-paper-2);color:var(--ux-red)}' +
+  '#ux-seal-tip{margin-top:3px;font-size:11.5px;color:var(--ux-ink-mute)}' +
+  '@media (hover:none){#ux-seal-text{font-size:16px}#ux-shortcuts button{min-height:44px}}';
 const SEAL_ROW_HTML =
-  '<div data-ux-seal style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(138,122,95,.28)">' +
-  '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
-  '<label for="ux-seal-text" style="color:#262119;letter-spacing:.08em;white-space:nowrap">明信片闲章</label>' +
-  '<span style="display:flex;align-items:center;gap:6px">' +
+  '<div data-ux-seal class="ux-seal">' +
+  '<div class="ux-seal-head">' +
+  '<label for="ux-seal-text" class="ux-seal-label">明信片闲章</label>' +
+  '<span class="ux-seal-ctl">' +
   '<input id="ux-seal-text" type="text" maxlength="' + (SEAL_MAX * 2) + '" autocomplete="off" spellcheck="false" ' +
-  'aria-describedby="ux-seal-tip" style="width:6.2em;padding:3px 7px;border-radius:4px;border:1px solid rgba(96,72,48,.32);' +
-  'background:rgba(255,253,247,.9);color:#302c25;font:14px/1.4 \'Songti SC\',\'SimSun\',\'Noto Serif SC\',serif;letter-spacing:.12em">' +
-  '<button type="button" data-seal-style aria-pressed="false" title="朱文 / 白文切换" style="padding:3px 8px;border-radius:4px;' +
-  'border:1px solid rgba(178,58,46,.45);background:#B23A2E;color:#f5f2ea;font-size:12px;line-height:1.4;font-family:inherit;cursor:pointer;white-space:nowrap">白文</button>' +
+  'aria-describedby="ux-seal-tip">' +
+  '<button type="button" data-seal-style aria-pressed="false" title="朱文 / 白文切换">白文</button>' +
   '</span></div>' +
-  '<div id="ux-seal-tip" style="margin-top:3px;font-size:11.5px;color:#7a6d59">1~' + SEAL_MAX +
+  '<div id="ux-seal-tip">1~' + SEAL_MAX +
   ' 个汉字（或字母），留空用「' + SEAL_DEFAULT + '」；网址加 ?seal=印文 亦可</div></div>';
 function bindSealRow(root){
   const input = root.querySelector('#ux-seal-text');
@@ -331,8 +407,7 @@ function bindSealRow(root){
     const zhu = style === 'zhu';
     btn.textContent = zhu ? '朱文' : '白文';
     btn.setAttribute('aria-pressed', zhu ? 'true' : 'false');
-    btn.style.background = zhu ? '#f7f2e7' : '#B23A2E';
-    btn.style.color = zhu ? '#B23A2E' : '#f5f2ea';
+    // polish12 · A8：朱/白配色改由 [aria-pressed] 选择器给（见 SHORTCUT_CSS），不再写内联色
     input.placeholder = currentSeal().text;      // 占位 = 此刻真正会钤上的字（含 URL 覆盖）
   };
   const save = () => {
@@ -365,6 +440,7 @@ function initShortcutsOverlay(){
   };
   const ensure = () => {
     if (el) return el;
+    ensureFeedbackCss();   // polish12 · A8：速查的 class 样式与 toast 同一张注入表，可能先于任何 toast 打开
     el = document.createElement('div');
     el.id = 'ux-shortcuts';
     el.setAttribute('role', 'dialog');
@@ -379,9 +455,7 @@ function initShortcutsOverlay(){
       'font:13px/1.75 "Songti SC","SimSun","Noto Serif SC",serif;box-shadow:0 12px 34px rgba(24,20,14,.28);' +
       (MOTION.reduced ? 'opacity:0' : 'transition:opacity .2s;opacity:0');
     const rows = SHORTCUT_ITEMS.map(([k, desc]) =>
-      '<div style="display:flex;justify-content:space-between;gap:14px;padding:3px 0;border-bottom:1px dashed rgba(138,122,95,.18)">' +
-      '<kbd style="font:11.5px/1.4 ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:4px;' +
-      'background:rgba(96,72,48,.10);border:1px solid rgba(96,72,48,.22);color:#3b3124;white-space:nowrap">' + k + '</kbd>' +
+      '<div class="ux-sc-row"><kbd class="ux-sc-kbd">' + k + '</kbd>' +
       '<span style="color:#463e32">' + desc + '</span></div>'
     ).join('');
     el.innerHTML =
@@ -581,6 +655,7 @@ function initSceneBar({ Snd, toggleShortcuts }){
 export function initUx({ Snd, QOS }){
   /* 反馈出口先挂：deep 模块（11e-postcard / 11-loop / 02-scene）经 HOOKS 调，不静态 import 本模块 */
   HOOKS.feedback = feedback;
+  syncGuideClass();
   const saveSound = bindSoundPrefs(Snd);
   watchBattery(QOS);
   initFreshDots();
