@@ -165,8 +165,43 @@ function setupRefraction(water){
 }
 
   const _clearColor = new THREE.Color();
+/* polish11 · HOT-4（2026-12-08）：折射 pass 的静止节流。
+   现状是**每帧**把水下层（池底 + 锦鲤 + 泳龟 + 水草）整场景再渲一遍。池底是动画内容，
+   跳过一帧的代价是"水下动了一帧的延迟"——本文件上方注释已经接受过这个口径
+   （"水面用的是上一帧的池底贴图 —— 鱼游得慢，一帧延迟肉眼无感"）。
+   ⇒ 主相机静止时把刷新降到每 REFRACT_STATIC_EVERY 帧一次；**相机一动立刻恢复每帧**。
+   ⚠️ 不节流的情形（任何一条成立就每帧刷）：
+     · 首帧 / 上下文恢复后（refractReady=false，水下一片空贴图不能留）；
+     · 相机在动（视差一变，斜角采样下的池底会明显拖影）；
+     · 门禁把 waterBusy 打开时（探针要量实时画面）。
+   （环境过渡期用相机判据就够了：开烟花/换季/拖时辰都会动相机或由 waterBusy 接管；
+     而纯光照过渡下池底贴图的可见差异远小于一帧延迟本身，不做额外判据以免白开。） */
+const REFRACT_STATIC_EVERY = 3;
+let _reflTick = 0;
+let _refractPrevCam = null;
+function _mainCamStill(){
+  const p = camera.position, q = camera.quaternion;
+  if (!_refractPrevCam){
+    /* 首帧只取快照、返回 false（必须刷）：与 05-water 反射那套 prevCam 语义一致。 */
+    _refractPrevCam = new Float64Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w]);
+    return false;
+  }
+  const still = Math.abs(p.x - _refractPrevCam[0]) < 0.02 && Math.abs(p.y - _refractPrevCam[1]) < 0.02
+             && Math.abs(p.z - _refractPrevCam[2]) < 0.02
+             && Math.abs(q.x - _refractPrevCam[3]) < 0.004 && Math.abs(q.y - _refractPrevCam[4]) < 0.004
+             && Math.abs(q.z - _refractPrevCam[5]) < 0.004 && Math.abs(q.w - _refractPrevCam[6]) < 0.004;
+  _refractPrevCam[0] = p.x; _refractPrevCam[1] = p.y; _refractPrevCam[2] = p.z;
+  _refractPrevCam[3] = q.x; _refractPrevCam[4] = q.y; _refractPrevCam[5] = q.z; _refractPrevCam[6] = q.w;
+  return still;
+}
 export function renderRefraction(){
   if (!REFRACT_ON || !refractRT) return;
+  /* 节流：相机静止 ⇒ 每 REFRACT_STATIC_EVERY 帧刷一次；否则每帧刷。判据见上方长注释。 */
+  const still = _mainCamStill();
+  const busy = HOOKS.waterBusy?.() === true;
+  const throttled = refractReady && still && !busy;
+  if (throttled && (_reflTick % REFRACT_STATIC_EVERY) !== 0){ _reflTick++; return; }
+  _reflTick++;
   /* 与 Reflector 同一套保存/还原：渲完贴图把渲染器状态原样放回去。
      ⚠️ 阴影必须关掉自动更新 —— 折射相机也要跑一遍 renderer.render，
         不关等于每帧多渲一张 6144² 阴影图（池底/鱼/草本来就不投也不接收阴影）。
@@ -205,6 +240,8 @@ export function invalidateWaterAfterContext(){
   if (waterSurface && waterSurface.userData.invalidateReflect){ waterSurface.userData.invalidateReflect(); out.reflect = true; }
   if (refractRT){
     refractReady = false;
+    _refractPrevCam = null;          // 恢复后按"首帧"处理：下一步必刷，且重新取相机快照
+    _reflTick = 0;
     if (waterSurface) waterSurface.material.uniforms.uRefractOn.value = 0;
     out.refract = true;
   }
@@ -257,6 +294,10 @@ export function makePond(){
      直接比 `camera === camera` 会永远为真（遮蔽）。 */
   const mainCam = camera;
   let prevCam = null, settle = SETTLE_FRAMES, tick = 0;
+  /* polish11 · HOT-2（2026-12-08）：相机快照改预分配 Float64Array。
+     旧版每帧 `prevCam = [...]` 新建 7 元数组 —— 拖动/运镜时 60 次/s 的分配，
+     而这里只做"与上一帧比大小"。判据与阈值一字未动。 */
+  const camSnap = new Float64Array(7);
   const reflectAdaptive = (renderer, scene, camera) => {
     if (auxPass) return;                        // 辅助 pass（AO 的法线/深度）里不刷
     /* ⚠️ 只认**主相机**（2026-09-24 修）：`onBeforeRender` 每帧会被调用多次
@@ -274,7 +315,9 @@ export function makePond(){
            || Math.abs(q.x - prevCam[3]) > MOVE_ROT || Math.abs(q.y - prevCam[4]) > MOVE_ROT
            || Math.abs(q.z - prevCam[5]) > MOVE_ROT || Math.abs(q.w - prevCam[6]) > MOVE_ROT;
     }
-    prevCam = [p.x, p.y, p.z, q.x, q.y, q.z, q.w];
+    camSnap[0] = p.x; camSnap[1] = p.y; camSnap[2] = p.z;
+    camSnap[3] = q.x; camSnap[4] = q.y; camSnap[5] = q.z; camSnap[6] = q.w;
+    prevCam = camSnap;                               // 只需非空标记；内容在 camSnap 里就地更新
     const busy = water.userData.reflectEveryFrame === true || HOOKS.waterBusy?.() === true;
     const doReflect = () => {
       water.userData.reflectCount = (water.userData.reflectCount || 0) + 1;   // 门禁/诊断读

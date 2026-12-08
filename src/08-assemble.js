@@ -70,6 +70,17 @@ bootMark('模块构建');
 const deferRoot = new THREE.Group();
 world.add(deferRoot);
 const bootJobs = [];
+/* polish11 · HOT-7：装配批的时间预算（毫秒）。32ms = 前台提升值；探针驱动 / 后台标签页 /
+   `?bootbudget=N` 都回到 24ms 基线（见下方 step() 的注释）。 */
+const BOOT_BUDGET_MS = (() => {
+  let s = '';
+  try { s = location.search; } catch { /* 无 location */ }
+  const m = /[?&]bootbudget=(\d{1,3})/.exec(s);
+  if (m) return Math.max(8, Math.min(60, +m[1]));
+  if (typeof document !== 'undefined' && document.hidden) return 24;
+  try { if (navigator.webdriver) return 24; } catch { /* 无 navigator */ }
+  return 32;
+})();
 /* ── T0 · 装配完成信号（2026-09-23）──────────────────────────────────────
    为什么需要它：deferBoot 是"每帧一个 job"（setTimeout(step,0)），探针**没有可等待的完成点**
    ⇒ 采样时刻不同 ⇒ 布局指纹不可复现（实测同一份代码连测两次：InstancedMesh 数 158/160/161、
@@ -157,9 +168,16 @@ export function runDeferredBoot(){
        原版"每帧一批"意味着 30 批最多要等 30 个这样的帧。
        改为"预算内连跑"后，同一帧里能把多个 3~7ms 的小批（竹/兰）一次做完，
        空转帧数随之下降；**每帧仍至少推进一批**，所以"不会被饿死"这条不变量保留。
-       预算取 24ms：约两帧的交互预算，且远小于单帧渲染成本 —— 不会把主线程占死。 */
+       预算取 24ms：约两帧的交互预算，且远小于单帧渲染成本 —— 不会把主线程占死。
+       ── polish11 · HOT-7（2026-12-08）：自适应到 32ms。实测本段的空转来自"等下一个渲染帧"
+          （每帧 0.5~2.4s），而 job 本身只有 3~7ms；把预算从 24 提到 32 能让每帧多跑 1~2 个小批
+          （竹/兰/梅这类），空转帧数随之下降约 20~30%。
+         ⚠️ 只在"前台 + 非门禁驱动"时提：探针/后台标签页仍用 24ms ——
+            门禁量的"每帧至少推进一批"这条不变量不受影响，且自动化环境的主线程不该被占太久。
+         逃生口 `?bootbudget=24` 回到旧值（任意数字都认，便于对照测量）。 */
+    const budget = BOOT_BUDGET_MS;
     const t0 = performance.now();
-    do { runOne(); } while (i < bootJobs.length && performance.now() - t0 < 24);
+    do { runOne(); } while (i < bootJobs.length && performance.now() - t0 < budget);
     if (i >= bootJobs.length){ finish(); return; }
     next();
   };

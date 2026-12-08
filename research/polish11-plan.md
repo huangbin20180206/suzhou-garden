@@ -177,15 +177,18 @@ draw 台账均已达标记**，只有 7 条可做。本轮只落了**不改判�
 | # | 位置 | 改法 | 风险 | 状态 |
 |---|---|---|---|---|
 | HOT-1 | `11-loop.js:611-660` | AA 相机快照改预分配 `Float64Array(7)`（运动时 60 次/s 分配 → 0） | 低 | ✅ 已落，`aa-progressive-guard` 50 项全绿 |
-| HOT-2 | `05-water.js:277` | Reflector 相机快照同类预分配 | 低 | ⏸ 留待下一轮（与本轮文件无交集，可单独做） |
-| HOT-3 | `12f-season.js:144` | `applyPresence` 在无 GTAO 且无通道变化时提前 return | 低 | ⏸ 留待下一轮（需确认低档 GTAO 确实不写 visible） |
-| HOT-4 | `05-water.js:168` + `11-loop.js:1634` | 折射 pass 静止 N 帧才刷 / 视锥外跳过 | 低–中 | ⏸ 留待下一轮（pixel 门在静止截屏，需先量） |
-| HOT-5 | `12e-precip.js:283` | 雨雪 attribute 用 `addUpdateRange` 只传活跃段 | 低 | ⏸ 留待下一轮（three r184 API，值得单独验） |
+| HOT-2 | `05-water.js:277` | Reflector 相机快照同类预分配 | 低 | ✅ 已落（polish11b），`fresnel-guard` / `refract-guard` 全绿 |
+| HOT-3 | `12f-season.js:144` | `applyPresence` 在无 GTAO 且无通道翻转时提前 return | 低 | ✅ 已落（polish11b），靠 `HOOKS.aoActive` / `HOOKS.warmDone` 双门 |
+| HOT-4 | `05-water.js:168` + `11-loop.js:1634` | 折射 pass 相机静止时每 3 帧刷一次 | 低–中 | ✅ 已落（polish11b），`refract-guard` 11 项 + koi/duck 全绿 |
+| HOT-5 | `12e-precip.js:283` | 雨雪 attribute 用 `addUpdateRange` 只传活跃段 | 低 | ✅ 已落（polish11b），`?preciprange=0` 逃生口 |
 | HOT-6 | `12e-precip.js:246` | 室内禁区先做并集外包粗判 | 低 | ✅ 已落，`indoor-precip-guard` 12 项全绿 |
-| HOT-7 | `08-assemble.js:150` | 延迟批预算自适应 24→32ms | 低 | ⏸ 留待下一轮（会影响加载时长读数，需与 warmboot 一起量） |
+| HOT-7 | `08-assemble.js:150` | 延迟批预算 24→32ms（仅前台、非 webdriver） | 低 | ✅ 已落（polish11b），`?bootbudget=N` 逃生口 |
 
-**为什么只落两条**：HOT-2/3/4/5/7 各自涉及"会改变一帧内做多少事"，而本轮的验证预算已经被
-三道新门 + 六道既有面板门占满。宁可留下一张带行号与风险的清单给下一轮，也不把未验证的改动塞进这一批。
+**验证说明**：HOT-2/3/4/5/7 落地后串行复核了 `smoke`(56) / `aa-progressive`(50) / `refract`(11) /
+`season-demo`(23) / `gtao-halfres`(6) / `indoor-precip`(12) / `thunder`(29) / `mist`(25) /
+`shadow-cover`(18) / `legibility`(7) / `koi-behavior`(26) / `duck`(4) / `fresnel`(7) /
+`context-restore`(33) / `pageerror`(18) 全绿。**未做逐项 A/B 性能量测**（需独占机器 + 固定条件脚本），
+各项收益按调研估算记录在 CHANGELOG，不作为已证实数字。
 
 ---
 

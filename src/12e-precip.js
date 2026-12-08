@@ -195,6 +195,8 @@ const IB = (() => {
   }
   return { x0, x1, z0, z1, yTop };
 })();
+/* 逃生口（polish11 · HOT-5）：`?preciprange=0` 回到"每帧全量上传 position"的旧行为。 */
+const PRECIP_RANGE = !/[?&]preciprange=0(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : '');
 export function updatePrecip(dt, t){
   const p = ENV.cur;
   const rainOn = (p.rainAmount || 0) > 0.01;
@@ -272,7 +274,19 @@ export function updatePrecip(dt, t){
         }
       }
     }
-    S.points.geometry.attributes.position.needsUpdate = true;
+    /* polish11 · HOT-5（2026-12-08）：只上传**活跃段**。
+       旧写法每帧把整条 position 全量上传（1.4 万点 × 3 float ≈ 168KB），
+       而 drawRange 之外的粒子本来就不提交渲染 —— 小雨/小雪时大半是白传。
+       ⚠️ 必须先 clearUpdateRanges：addUpdateRange 是**累加**的，不清会越攒越大；
+         回退口 `?preciprange=0` 走旧的全量上传（万一某驱动对 sub-range 有意见）。 */
+    if (PRECIP_RANGE && S.points.geometry.attributes.position.addUpdateRange){
+      const attr = S.points.geometry.attributes.position;
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, active * 3);
+      attr.needsUpdate = true;
+    } else {
+      S.points.geometry.attributes.position.needsUpdate = true;
+    }
     S.points.geometry.setDrawRange(0, active);
   }
 }

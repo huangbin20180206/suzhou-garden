@@ -70,3 +70,32 @@ actor 回放基线，且全量要求独占机器。发布前仍应在真 GPU 上
    中途派发后等不到稳定态，属于探针写法而非产品缺陷（产品状态实测已 `weather=storm`）。修法是
    点击前 `settleEnv()` 或在探针里改 `page.click(..., { force:true })`，但这条改动属于门禁口径，
    应由维护者拍板。
+
+---
+
+## 五、polish11b 追加（同日 · 未做事项 1 与 3）
+
+### 5.1 `pageerror-guard` 偶发红
+
+- **定性**：偶发（连跑三次红/绿/绿）。红的那次 Playwright 停在 "performing click action"，
+  不是 "waiting for element to be visible/enabled/stable" ⇒ 元素找到了、开始点了，但动作没在预算内返回。
+  storm 点击会同步开音景（创建 AudioContext）并起 2.8s 过渡，软渲染机上该帧被拖长。
+- **修法**：`timeout: 8000` → `scaleMs(8000)`。只放大预算，判据不动。
+- **刻意没做**：`force: true` —— 会连带绕掉"面板被遮 / 命中区塌"的判据。
+- **复核**：在 `878e543` 上同样复现 ⇒ 既有偶发。
+
+### 5.2 五条效率项（HOT-2/3/4/5/7）
+
+见 `research/polish11-plan.md` §4 的表。要点：
+
+| 项 | 关键约束 |
+|---|---|
+| HOT-3 | `HOOKS.aoActive` / `HOOKS.warmDone` 双门，**拿不到发布就当 AO 开着**；12f 不能静态 import 10-post/11-loop |
+| HOT-4 | 相机静止才节流；首帧/上下文恢复/`waterBusy` 一律不节流 |
+| HOT-5 | 先 `clearUpdateRanges` 再 `addUpdateRange`；`?preciprange=0` 回旧 |
+| HOT-7 | 仅前台且非 `navigator.webdriver` 才用 32ms；`?bootbudget=N` |
+
+### 5.3 复核到的既有红（非本轮）
+
+- `warmboot-guard`「首帧段 ≤800ms」实测 **853ms**，在 `878e543` 上 **857ms** —— 既有临界。
+  未调阈值（改门禁口径是另一个决策，需维护者拍板）。

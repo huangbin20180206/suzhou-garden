@@ -5,6 +5,30 @@
 
 ## [Unreleased]
 
+### 2026-12-08 · polish11b：门禁偶发红修复 + 5 条效率项
+
+- **`pageerror-guard` 的 `storm:click失败`**：原为硬编码 `timeout: 8000`，与"等待上限一律走 `scaleMs`"
+  的仓库规矩不符。现象是**偶发**（同一份代码连跑三次红/绿/绿），红的那次 Playwright 日志停在
+  "performing click action" —— 点击动作本身没在预算内走完（storm 同步开音景 + 起 2.8s 过渡，
+  软渲染机上该帧被拖长），不是"元素不可见/被遮挡"。改为 `scaleMs(8000)`：**只放大预算，不动判据**；
+  刻意**不用** `force:true`（那会连带绕掉"面板被遮 / 命中区塌"的判据，等于卸掉门禁的牙）。
+  复核：在提交 `878e543` 上同样复现 → 既有偶发，非本轮引入。
+- **HOT-2 反射相机快照**：`05-water.js` 的 `prevCam` 由每帧新建 7 元数组改为预分配 `Float64Array`。
+- **HOT-3 存在性重写早退**：`12f-season.js` 的 `applyPresence` 原每帧无条件重写 13 通道 × 全部网格的
+  `visible`。现增加"可以整段省掉"的先决判断：**必须有 GTAO（`HOOKS.aoActive`）或暖机未完成
+  （`HOOKS.warmDone`）时照旧每帧写**，两者都明确为"关/已完成"且本帧无通道翻转时才跳过。
+  ⚠️ 两个状态都走 `HOOKS` 取值闭包（12f 在 10-post/11-loop 之前求值，静态 import 会撞 TDZ），
+  **拿不到发布一律按"AO 开着"处理**（宁可多写，不假设没人覆盖 visible）。
+- **HOT-4 折射 pass 静止节流**：`05-water.js` 原每帧把水下层整场景重渲一遍。改为
+  **主相机静止时每 3 帧刷一次、相机一动立刻恢复每帧**；首帧/上下文恢复后、`waterBusy` 打开时也不节流。
+  代价是一帧的水下延迟（本文件既有注释已接受同一口径）。
+- **HOT-5 雨雪只传活跃段**：`12e-precip.js` 的 position 上传改为 `addUpdateRange(0, active*3)`
+  （先 `clearUpdateRanges`）。小雨/小雪时上传量随之下降。逃生口 `?preciprange=0`。
+- **HOT-7 装配预算自适应**：`08-assemble.js` 的单帧预算 24 → 32ms，**仅前台且非 `navigator.webdriver`**
+  时生效（门禁/后台仍 24ms，"每帧至少推进一批"这条不变量不受影响）。逃生口 `?bootbudget=N`。
+- **复核**：`warmboot-guard` 的「首帧段 ≤800ms」实测 853ms —— 在提交 `878e543` 上同样是 857ms，
+  属既有临界（本机 RTX 4060 + SwiftShader 混合环境），不是本轮回归；未调阈值（那是另一个决策）。
+
 ### 2026-12-08 · polish11：夜间主题 / 面板分组 / 交互回执 / 热点去分配
 
 - **夜间主题（T1）**：`index.html:root` 新增 10 个"面板表面"令牌（`--ui-surface / -2 / --ui-line / --ui-line-soft / --ui-ink / --ui-ink-dim / --ui-bubble-bg / -fg / --ui-line-wash`），

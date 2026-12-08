@@ -159,7 +159,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const hit = [];
     for (const v of vals) {
       mark = `click ${axis}=${v}`;
-      await page.click(`button[data-axis="${axis}"][data-v="${v}"]`, { timeout: 8000 })
+      /* ⚠️ 2026-12-08（polish11 复核，修一条偶发红）：原为硬编码 `timeout: 8000`，
+         与仓库"等待上限一律走 scaleMs、判据不动"的规矩不符。
+         现象：同一份代码连跑三次「红 / 绿 / 绿」，红的那次 Playwright 日志停在
+         "performing click action" 就没有下文 —— 即**点击动作本身**没在预算内走完，
+         而不是 "元素不可见 / 被遮挡"（那种会明确打出 waiting for element to be …）。
+         storm 这一档在点击里同步开音景（创建 AudioContext）并启动 2.8s 环境过渡，
+         软渲染机上这一帧被拖长、鼠标事件回调迟迟不返回 ⇒ 超时。
+         ⇒ 只放大预算，**不用 `force:true`**：那会连带绕掉"面板被遮 / 命中区塌"的判据，
+            等于为了让门变绿而卸掉它的牙（本仓库明令禁止的改法）。 */
+      await page.click(`button[data-axis="${axis}"][data-v="${v}"]`, { timeout: scaleMs(8000) })
         .catch(e => hit.push(`${v}:click失败`));
       await settled();
       const st = await envNow();

@@ -345,6 +345,14 @@ HOOKS.postcard = queuePostcard;
 HOOKS.longExposure = queueLongExposurePostcard;
 HOOKS.postcardSeasons = takeSeasonsPostcard;
 HOOKS.postcardSeasonsData = seasonsPostcardData;
+/* polish11 · HOT-3（2026-12-08）：12f 的 applyPresence 想省掉"每帧重写 visible"，
+   但要先知道两件事，而这两件都只有本模块知道（12f 不能静态 import 10-post/11-loop，会成环）：
+     · aoActive —— GTAO 是否真的在渲染（它每帧隐藏/还原一批对象，必须重申）；
+     · warmDone —— 暖机分桶是否已结束（分桶期也在直接改 visible）。
+   取成闭包而不是布尔：warmBoot / QOS 改档都在之后才发生。 */
+let _warmDone = false;
+HOOKS.aoActive = () => !!(gtaoPass && gtaoPass.enabled);
+HOOKS.warmDone = () => _warmDone;
 /* 音景开关落盘（第 4 批，11c-ux）：按钮 / M 键 / 选暴雨自动开 全走 HOOKS.sound ⇒ 只在这一处记。
    UX 在下面 initUx 才建 —— 这里是点击时才调的闭包，不撞 TDZ。 */
 HOOKS.sound = () => { const on = toggleSound(); UX?.saveSound(); return on; };
@@ -2031,6 +2039,10 @@ function startAfterWarm(){
                ⚠️ 不往 BOOT.marks 里塞新刻度：warmboot-guard 断言"末刻度=首帧"，
                  那是对"暖机→首帧"这条链的契约，不该为了日志好看去改它。 */
             console.log('[启动分段·收层] ' + (performance.now() - BOOT.t0).toFixed(0) + 'ms');
+            /* polish11 · HOT-3：从这一刻起"暖机分桶直接改 visible"这段已经彻底结束，
+               12f 的存在性重写才允许在"无 GTAO + 无通道翻转"时整段省掉。
+               （aoActive 同理走 HOOKS：12f 不能静态 import 本模块/10-post —— 会成环。） */
+            _warmDone = true;
             console.log('[远香堂] 场景就绪', {
               GPU档位: GPU_TIER, 超采样: SUPERSAMPLE, GTAO: AO_ENABLED,
               meshes: registry.meshes,

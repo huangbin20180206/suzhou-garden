@@ -140,15 +140,43 @@ function presenceCount(m, key, frac, p){
    所以按通道记"上次交给它的 on"。 */
 let _presRev = 0;
 const _presLast = new Int8Array(SEASON_PRESENCE.length).fill(-1);
+/* polish11 · HOT-3（2026-12-08）：整段"有没有东西要写"的先决判断。
+   旧版每帧无条件把 13 通道 × 全部网格重写一遍 visible —— 低档（无 GTAO）上这是纯白干。
+   什么时候**必须**重写（见本函数头部那段长注释，都是踩过的）：
+     · 有 GTAO：它 render 时隐藏 aoSkipped、结束按抓取原值还原，另外低档"风摆分帧隐藏"
+       也会改 visible ⇒ 这两条活跃时每帧重申；
+     · 本帧有通道翻转（`_presLast` 变了）⇒ 只有这时候写才可能改变结果；
+     · 还没交过（首帧 / 上下文恢复）⇒ 强制交一次。
+   三者都不成立 ⇒ 整段跳过。判据与写入的值一字未改，只是"不再重复写同样的值"。 */
+let _presDirty = true;                    // 首次必交
 export function presenceRev(){ return _presRev; }
 export function applyPresence(p){
+  let flipped = false;
   for (let i = 0; i < SEASON_PRESENCE.length; i++){
-    const key = SEASON_PRESENCE[i][0], mats = SEASON_PRESENCE[i][1];
-    const on = p[key] > 0.03;
-    if (_presLast[i] !== (on ? 1 : 0)){ _presLast[i] = on ? 1 : 0; _presRev++; }
-    for (const m of mats){
-      const list = seasonMeshCache.get(m);
-      if (list) for (const o of list) o.visible = on;
+    const on = p[SEASON_PRESENCE[i][0]] > 0.03;
+    if (_presLast[i] !== (on ? 1 : 0)){ _presLast[i] = on ? 1 : 0; _presRev++; flipped = true; }
+  }
+  /* 是否可以整段省掉：见上面 _presDirty 的注释。
+     ⚠️ 走 HOOKS 而不是 import 10-post：本模块在 10-post 之前求值（12-env → 12f），
+        静态 import 会撞 TDZ；`HOOKS.aoActive` / `HOOKS.warmDone` 由 11-loop 发布。
+        **两道门都必须"明确为真"才允许省**（拿不到发布 = 不确定 = 照旧每帧写）：
+          · aoActive   ：有 GTAO 时它每帧隐藏/还原一批对象，必须重申；
+          · warmDone   ：暖机分桶也在直接改 visible，未完成前不许省。 */
+  let gtaoOn = true, warmDone = false;
+  try {
+    gtaoOn = HOOKS.aoActive ? !!HOOKS.aoActive() : true;
+    warmDone = HOOKS.warmDone ? !!HOOKS.warmDone() : false;
+  } catch { gtaoOn = true; warmDone = false; }
+  const canSkip = !flipped && !_presDirty && !gtaoOn && warmDone;
+  _presDirty = false;
+  if (!canSkip){
+    for (let i = 0; i < SEASON_PRESENCE.length; i++){
+      const mats = SEASON_PRESENCE[i][1];
+      const on = _presLast[i] === 1;
+      for (const m of mats){
+        const list = seasonMeshCache.get(m);
+        if (list) for (const o of list) o.visible = on;
+      }
     }
   }
   /* 实例化网格再补一道 count：visible 会被 GTAO pass 每帧改回 true，
