@@ -393,7 +393,10 @@ HOOKS.randomScene = ()=>{
 const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
   composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
   setEnv, settleEnv, timeLabelNow, weatherTag, applyState,
-  getSeal: currentSeal });     // 闲章印文（2026-12-07）：URL ?seal= > localStorage > 「云根」，钤印时才读
+  getSeal: currentSeal,     // 闲章印文（2026-12-07）：URL ?seal= > localStorage > 「云根」，钤印时才读
+  /* 反馈出口（2026-12-08 · polish11 T3.3）：11e 零 import，走注入。initUx 在下面才建 UX 并挂
+     HOOKS.feedback，所以传**取值闭包**而不是此刻的函数引用（那时它还是 undefined）。 */
+  feedback: (msg, kind) => HOOKS.feedback?.(msg, kind) });
 function postcardData(){ return PC.postcardData(); }
 export function longExposureData(){ return PC.longExposureData(); }
 export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }
@@ -464,6 +467,8 @@ const QOS = (()=>{
   }));
   const st = { level:0, active:!QOS_IMMUNE, low:0, high:0, cool:0, changes:0, fps:0,
                mode:'auto', locked:false };
+  /* 自动降档只提示一次（polish11 · T3.5）。升档不提示 —— 那是恢复，不必打扰。 */
+  let _qosTold = false;
   function syncQualityButtons(){
     document.querySelectorAll('[data-quality]').forEach(b=>{
       const on = b.dataset.quality === st.mode;
@@ -533,6 +538,9 @@ const QOS = (()=>{
       try { localStorage.setItem('garden.quality.v1', m); } catch {}
     }
     syncQualityButtons();
+    /* 用户手动切档的回执（polish11 · T3.4）。只认 via:'ui'：省电降档（persist:false）与
+       门禁的 setQualityMode 都不该报"画质"，那是别的台词 / 会污染读数。中文名与 #stats 同一套。 */
+    if (opts.via === 'ui') HOOKS.feedback?.('画质：' + ({ auto:'自动', high:'高', balanced:'均衡', performance:'性能' }[m]));
     /* QOS 改档后通知 AA 归零：否则 AA 停在高档而 QOS 刚降档，两者叠加会直接卡死。
        ⚠️ 句柄必须在 QOS **之前**声明：AA 是后面才定义的 const，直接引用会撞 TDZ，
        而 `typeof AA` 对 TDZ 里的 const 同样抛 ReferenceError（防不住）。 */
@@ -552,6 +560,7 @@ const QOS = (()=>{
     if (st.low >= 6 && st.level < LEVELS.length - 1){
       queue(st.level + 1); st.low = 0; st.cool = 10; st.changes++;
       console.log('[QOS] 降档 → L' + (st.level + 1) + '（fps ' + fps + '）');
+      if (!_qosTold){ _qosTold = true; HOOKS.feedback?.('帧率不足，已自动降到较低画质'); }
     } else if (st.high >= 12 && st.level > 0){
       queue(st.level - 1); st.high = 0; st.cool = 10; st.changes++;
       console.log('[QOS] 升档 → L' + (st.level - 1) + '（fps ' + fps + '）');
@@ -601,7 +610,7 @@ const AA = (()=>{
   const RISE_FRAMES = 45;          // 静止多少帧后升一档（约 0.75s，太快会"看着在抖"）
   const MOVE_POS = 0.02, MOVE_ROT = 0.004;
   const st = { step:0, hold:0, lastPr:-1, enabled:true };
-  let prev = null;
+  /* 相机快照：live 在 cameraStill() 里（polish11 · HOT-1 改成预分配 Float64Array）。 */
   /* 像素预算上限（复刻 02-scene 的 pixelRatioForTier 内部那个式子的**后半**）。
      为什么必须在这里再 clamp 一次：pixelRatioForTier 算出来的 base 本身已经把
      `min(…, max(1, sqrt(pixelBudget/(w*h))))` 里的预算封顶算进去了，但 base**只是起点**——
@@ -629,14 +638,19 @@ const AA = (()=>{
      ⚠️ 判据拆成**两个合取项**（作者开关 st.enabled ∧ 环境免疫），不揉进一个变量：
         这样 setEnabled(true) 也**无法**绕过环境免疫（否则免疫就是被一个开关随时关掉的假免疫）。 */
   function adaptiveAllowed(){ return st.enabled && !QOS_IMMUNE; }
+  /* polish11 · HOT-1（2026-12-08）：快照改成模块内预分配的 Float64Array。
+     旧写法每次调用新建一个 7 元数组（运动中每帧一次 ⇒ 60 次/s 的分配），
+     而这里只做"与上一帧比大小"，递增序号/环写都行。语义与旧版逐位一致。 */
+  const prev = new Float64Array(7);
+  let hasPrev = false;
   function cameraStill(){
     const p = camera.position, q = camera.quaternion;
-    if (!prev) { prev = [p.x,p.y,p.z,q.x,q.y,q.z,q.w]; return false; }
+    if (!hasPrev){ prev[0]=p.x; prev[1]=p.y; prev[2]=p.z; prev[3]=q.x; prev[4]=q.y; prev[5]=q.z; prev[6]=q.w; hasPrev = true; return false; }
     const still = Math.abs(p.x-prev[0])<MOVE_POS && Math.abs(p.y-prev[1])<MOVE_POS
                && Math.abs(p.z-prev[2])<MOVE_POS && Math.abs(q.x-prev[3])<MOVE_ROT
                && Math.abs(q.y-prev[4])<MOVE_ROT && Math.abs(q.z-prev[5])<MOVE_ROT
                && Math.abs(q.w-prev[6])<MOVE_ROT;
-    prev = [p.x,p.y,p.z,q.x,q.y,q.z,q.w];
+    prev[0]=p.x; prev[1]=p.y; prev[2]=p.z; prev[3]=q.x; prev[4]=q.y; prev[5]=q.z; prev[6]=q.w;
     return still;
   }
   function tick(){
@@ -2511,6 +2525,13 @@ let _hoverDirty = true;
 let _hoverObjs = null;      // 目标表对应的 obj 数组（重建表时才重算，别每次 map）
 let _hoverLabels = new Map();   // obj → label（_labelOf 一次查祖先即可，不再逐目标 traverseAncestors）
 let _hoverCamSig = null;        // 上次射线时的相机位姿（相机动了也要重算，否则运镜时标签不跟手）
+/* 聚焦名字（polish11 · T3.7）：02-scene 的双击聚焦只拿到命中对象，中文名表在本模块
+   （_hoverLabels 就是悬停提示用的"对象 → 中文标签"）。走 HOOKS 反问一次，
+   比在 02-scene 里复制一份命名规则可靠；返回空串 = 没收录，调用方兜底「此处」。 */
+HOOKS.focusLabel = (obj) => {
+  for (let o = obj; o; o = o.parent){ const lb = _hoverLabels.get(o); if (lb) return lb; }
+  return '';
+};
 
 /* 构建可拾取目标表：obj → label（2026-10-14 深夜扩面 · 用户真机反馈"只看到池水"）。
    根因有三，前两条都在旧版这 8 行里：

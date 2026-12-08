@@ -36,25 +36,63 @@ export function currentSeal(){
   return resolveSeal(parseSealParam(search), parseSealPrefs(lsGet(SEAL_KEY)));
 }
 
-/* ── ⑤ 轻提示 ── 顶部居中一行字。position:fixed + 运行期创建 ⇒ 不进任何既有面板、不改布局门的量。 */
-let _toastEl = null, _toastTimer = 0;
-export function toast(msg, ms = 3200){
+/* ── ⑤ 轻提示 ── 顶部居中一行字。position:fixed + 运行期创建 ⇒ 不进任何既有面板、不改布局门的量。
+   2026-12-08（polish11 · T3.1）：加第三个参数 kind（info / done / busy），只决定**左侧小印字符**与颜色。
+   底/字/圆角/位置/z-index 全部仍是原来那套内联样式（像素不变）；kind 走 data-kind，字符由注入的
+   `::before` 规则给 —— 用 CSS 伪元素而不是拼进 textContent，是为了让 `#ux-toast` 的**文本内容**
+   保持原样（既有 toast 文案与任何按文本断言的写法都不受影响）。
+   ms<=0 = 常驻，直到下一次 toast（busy 用）。旧两参数调用逐字等价。 */
+let _toastEl = null, _toastTimer = 0, _feedbackCss = null;
+const FEEDBACK_CSS =
+  '#ux-toast::before{content:"·";margin-right:7px;color:#8A7A5F}' +
+  '#ux-toast[data-kind="done"]::before{content:"✓";color:#2E7D5B;font-weight:600}' +
+  '#ux-toast[data-kind="busy"]::before{content:"…";color:#A67F4C}' +
+  /* 计算中的按钮：轻微呼吸光（不做进度条 —— 同步阻塞下根本没有可画的进度） */
+  '#env button.busy{animation:ux-busy 1.1s ease-in-out infinite}' +
+  '@keyframes ux-busy{0%,100%{opacity:.55}50%{opacity:1}}' +
+  '@media (prefers-reduced-motion:reduce){#env button.busy{animation:none;opacity:.72}}';
+function ensureFeedbackCss(){
+  if (_feedbackCss) return;
+  _feedbackCss = document.createElement('style');
+  _feedbackCss.id = 'ux-feedback-css';
+  _feedbackCss.textContent = FEEDBACK_CSS;
+  document.head.appendChild(_feedbackCss);
+}
+export function toast(msg, ms = 3200, kind = 'info'){
+  ensureFeedbackCss();
+  /* 防误用：第二参给了非数字（有人会顺手写成 toast(msg,'busy')）⇒ 回默认时长，
+     否则 'busy' > 0 为假会变成"常驻"，跟调用者的意图正好相反。 */
+  if (typeof ms !== 'number' || Number.isNaN(ms)) ms = 3200;
   if (!_toastEl){
     _toastEl = document.createElement('div');
     _toastEl.id = 'ux-toast';
     _toastEl.setAttribute('role', 'status');
     _toastEl.setAttribute('aria-live', 'polite');
     _toastEl.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:min(520px,86vw);' +
-      'padding:8px 16px;background:rgba(252,248,238,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-      'color:#302c25;border:1px solid rgba(138,122,95,.32);border-radius:6px;z-index:14;pointer-events:none;' +
+      /* polish11 · T1：跟面板同一套主题令牌（白天值 = 旧硬编码，夜间由 12-env 翻成深玻璃）。
+         用 var() 而不是重复写死，是为了夜里 toast 不再闪一块亮米白。 */
+      'padding:8px 16px;background:var(--ui-surface,rgba(252,248,238,.93));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
+      'color:var(--ui-ink,#302c25);border:1px solid var(--ui-line-soft,rgba(138,122,95,.32));border-radius:6px;z-index:14;pointer-events:none;' +
       'font:13px/1.6 serif;box-shadow:0 8px 24px rgba(24,20,14,.22);' +
       (MOTION.reduced ? 'opacity:0' : 'transition:opacity .3s;opacity:0');
     document.body.appendChild(_toastEl);
   }
   _toastEl.textContent = msg;
+  _toastEl.dataset.kind = kind;
   _toastEl.style.opacity = '1';
   clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => { if (_toastEl) _toastEl.style.opacity = '0'; }, ms);
+  _toastTimer = ms > 0 ? setTimeout(() => { if (_toastEl) _toastEl.style.opacity = '0'; }, ms) : 0;
+}
+
+/* ── ⑤′ 反馈出口（polish11 · T3.2）──
+   所有"操作 → 回执"补点都调这一个函数，不各自造壳（计划书 §1 原则 3）。
+   逃生口 ?feedback=0：整层新反馈静默（既有两参数 toast 调用不受影响）。
+   ⚠️ 不按 PROBE_DRIVEN 关：新探针 probe/feedback-guard.mjs 恰恰要在 webdriver 下看到它。 */
+export function feedback(msg, kind = 'info'){
+  let search = '';
+  try { search = location.search; } catch { search = ''; }
+  if (/[?&]feedback=0(?:&|#|$)/.test(search)) return;
+  toast(msg, kind === 'busy' ? 0 : undefined, kind);
 }
 
 /* ── ① 音景偏好 ── */
@@ -336,8 +374,8 @@ function initShortcutsOverlay(){
       'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,88vw);' +
       /* 表变长后横屏手机（高 390px）会顶出屏：限高 + 内部滚动 */
       'max-height:calc(100vh - 32px);overflow-y:auto;' +
-      'padding:16px 20px;background:rgba(252,248,238,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
-      'color:#302c25;border:1px solid rgba(138,122,95,.34);border-radius:8px;z-index:15;' +
+      'padding:16px 20px;background:var(--ui-surface,rgba(252,248,238,.95));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);' +
+      'color:var(--ui-ink,#302c25);border:1px solid var(--ui-line-soft,rgba(138,122,95,.34));border-radius:8px;z-index:15;' +
       'font:13px/1.75 "Songti SC","SimSun","Noto Serif SC",serif;box-shadow:0 12px 34px rgba(24,20,14,.28);' +
       (MOTION.reduced ? 'opacity:0' : 'transition:opacity .2s;opacity:0');
     const rows = SHORTCUT_ITEMS.map(([k, desc]) =>
@@ -385,18 +423,18 @@ function initShortcutsOverlay(){
 /* ── ⑦ 右上角「佳境」速览条 + 纯净观景模式（仅终端用户，门禁下跳过）──────────── */
 const SCENE_BAR_CSS =
   '#ux-scenes{position:fixed;top:18px;right:20px;z-index:9;display:flex;align-items:center;flex-wrap:wrap;gap:4px;' +
-  'max-width:min(760px,calc(100vw - 220px));padding:5px 8px;background:rgba(252,248,238,.86);' +
-  'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(138,122,95,.32);' +
+  'max-width:min(760px,calc(100vw - 220px));padding:5px 8px;background:var(--ui-surface,rgba(252,248,238,.86));' +
+  'backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--ui-line-soft,rgba(138,122,95,.32));' +
   'border-radius:8px;box-shadow:0 6px 20px rgba(24,20,14,.20);font:12px/1.2 "Songti SC","SimSun","Noto Serif SC",serif;' +
-  'color:#302c25;user-select:none;transition:opacity .35s ease,transform .35s ease}' +
+  'color:var(--ui-ink,#302c25);user-select:none;transition:opacity .35s ease,transform .35s ease}' +
   '#ux-scenes .ux-sb-body{display:flex;align-items:center;flex-wrap:wrap;gap:3px}' +
   '#ux-scenes.collapsed .ux-sb-body{display:none}' +
-  '#ux-scenes .ux-sb-sep{width:1px;height:14px;background:rgba(96,72,48,.24);margin:0 3px}' +
+  '#ux-scenes .ux-sb-sep{width:1px;height:14px;background:var(--ui-line-wash,rgba(96,72,48,.24));margin:0 3px}' +
   '#ux-scenes button{font:inherit;padding:5px 9px;border-radius:5px;border:1px solid transparent;' +
-  'background:transparent;color:#302c25;cursor:pointer;white-space:nowrap;' +
+  'background:transparent;color:var(--ui-ink,#302c25);cursor:pointer;white-space:nowrap;' +
   'transition:background .18s ease,color .18s ease,border-color .18s ease}' +
-  '#ux-scenes button:hover{background:rgba(96,72,48,.12)}' +
-  '#ux-scenes button.on{background:#282c2a;color:#faf5e8;border-color:rgba(240,228,200,.35)}' +
+  '#ux-scenes button:hover{background:var(--ui-line-wash,rgba(96,72,48,.12))}' +
+  '#ux-scenes button.on{background:var(--ui-on-bg,#282c2a);color:var(--ui-on-fg,#faf5e8);border-color:rgba(240,228,200,.35)}' +
   '#ux-scenes .ux-sb-toggle{font-weight:600;letter-spacing:.1em;display:inline-flex;align-items:center;gap:5px}' +
   '#ux-scenes .ux-sb-toggle::before{content:"";width:6px;height:6px;border-radius:50%;background:#b84434}' +
   '#ux-zen-exit{position:fixed;right:18px;bottom:18px;z-index:14;display:none;padding:7px 14px;border-radius:999px;' +
@@ -541,6 +579,8 @@ function initSceneBar({ Snd, toggleShortcuts }){
 
 /* ── 总装：11-loop 在 Snd / QOS / WALK 建好之后调一次 ── */
 export function initUx({ Snd, QOS }){
+  /* 反馈出口先挂：deep 模块（11e-postcard / 11-loop / 02-scene）经 HOOKS 调，不静态 import 本模块 */
+  HOOKS.feedback = feedback;
   const saveSound = bindSoundPrefs(Snd);
   watchBattery(QOS);
   initFreshDots();

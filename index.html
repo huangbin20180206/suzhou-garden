@@ -34,7 +34,23 @@
   :root{--ui-fg:#121417;--ui-fg-dim:#26292e;--ui-fg-hint:#3a3e44;
         --ui-panel:rgba(246,246,243,.60);--ui-bg:rgba(255,255,255,.50);
         --ui-bd:rgba(40,40,40,.42);--ui-sh:0 1px 0 rgba(255,255,255,.75);
-        --ui-on-bg:rgba(30,34,40,.92);--ui-on-fg:#ffffff}
+        --ui-on-bg:rgba(30,34,40,.92);--ui-on-fg:#ffffff;
+        /* ── 面板语义令牌（polish11 · T1 夜间主题）──
+           白天值 = 下面 `--江南-米白 / 木褐 / 墨黑` 的**逐字节复制**（rgba 写法含空格，
+           与 83-89 行那组一个字都不差），所以白天渲染与改动前完全相同；
+           暗值只在 12-env 的夜间主题切换里写（applyEnv 的 `dark` 分支，逐帧幂等）。
+           ⚠️ 为什么不直接复用 `--江南-*`：那组是"品牌色"，方印 / 选中态 / 图标配色都要它保持
+           原值不变；这 5 个是"可主题化的表面色"，只有面板 / 按钮 / 描边 / 字色引用它们。 */
+        --ui-surface:rgba(246, 246, 243, .94);--ui-surface-2:rgba(246, 246, 243, .94);
+        --ui-line:rgba(96, 72, 48, .85);
+        /* 面板外框与尖角原来用的是 .55（比按钮描边浅一档）—— 拆成独立令牌才能真正"逐字节不变" */
+        --ui-line-soft:rgba(96, 72, 48, .55);
+        --ui-ink:rgba(30, 32, 28, .92);--ui-ink-dim:rgba(96, 72, 48, .85);
+        /* 三枚补充令牌：让"白天逐字节不变"能覆盖到深色底上的浅字与 12% 淡洗
+           （它们原本写死 #F0E4C8 / rgba(96,72,48,.12)，不属于要替换的三个品牌色，
+            但夜里会与深玻璃面板撞在一起，所以一并纳入主题）。 */
+        --ui-bubble-bg:rgba(30, 32, 28, .92);--ui-bubble-fg:#F0E4C8;
+        --ui-line-wash:rgba(96, 72, 48, .12)}
   #hud{position:fixed;left:22px;top:20px;color:var(--ui-fg);pointer-events:none;
     text-shadow:var(--ui-sh);user-select:none;transition:color .6s, opacity .35s ease}
   #hud h1{font-size:20px;font-weight:600;letter-spacing:.24em}
@@ -122,7 +138,10 @@
   #env .drawer-toggle:focus-visible{ outline:3px solid var(--江南-木褐); outline-offset:3px; }
   #env .drawer-toggle::before{
     content:"✦"; font-size:24px; line-height:1; color:var(--江南-米白);
+    display:inline-block; transition:transform .22s cubic-bezier(.2,.8,.2,1);
   }
+  /* 展开时 ✦ 转 45°（视觉上从"星"读成"开"，与面板弹出的动作同向） */
+  #env.expanded .drawer-toggle::before{ transform:rotate(45deg); }
   #env.expanded .drawer-toggle, #env.expanded .drawer-toggle:hover{
     background:linear-gradient(145deg, var(--江南-木褐), var(--江南-墨黑));
   }
@@ -134,8 +153,8 @@
     position:absolute; left:0; bottom:calc(100% + 10px);
     display:flex; flex-direction:column; gap:7px;
     padding:13px 15px;
-    background:var(--江南-米白);
-    border:1px solid rgba(96,72,48,.55);
+    background:var(--ui-surface);
+    border:1px solid var(--ui-line-soft);
     border-radius:8px;
     box-shadow:0 10px 28px rgba(0,0,0,.34);
     backdrop-filter:blur(8px);
@@ -154,18 +173,49 @@
        元素要保有布局尺寸，否则窄屏门禁在收起状态下量按钮命中区会得到 0
        （probe/smoke.mjs「触控命中区 ≥44px」一条会红）。 */
     opacity:0; visibility:hidden; pointer-events:none;
+    /* polish11：入场只做位移，**不加 scale** —— 缩放会在过渡期间把面板内控件的
+       getBoundingClientRect 一并缩小（实测 390 档滑杆命中区 46→43.3px），
+       touch-target-guard 的「≥44px」当场红。动效靠缓动曲线就够，不要拿命中区换观感。 */
     transform:translateY(10px);
-    transition:opacity .26s ease, transform .26s ease, visibility .26s;
+    transition:opacity .22s cubic-bezier(.2,.8,.2,1),
+               transform .22s cubic-bezier(.2,.8,.2,1),
+               visibility .22s;
   }
   #env.expanded .drawer-content{
-    opacity:1; visibility:visible; pointer-events:auto; transform:translateY(0);
+    opacity:1; visibility:visible; pointer-events:auto; transform:none;
   }
+  /* ── 组导航（polish11 · T2）：4 枚 span，节点由 src/12-env.js 在模块顶层注入，
+     挂在 **#env 内部**（不是 .drawer-content）⇒ ① 不进内容流，面板 scrollH 一位不变；
+     ② envEl.contains(e.target) 为真，点导航不会触发 main.js 那条"点面板外收起"。
+     定位用 JS 每次展开时量 .drawer-content 的 rect 写 inline left/bottom（见 12-env）。 */
+  #env-groups{
+    position:absolute; display:none; align-items:center; gap:16px;
+    z-index:9; pointer-events:auto;
+    /* ⚠️ 宽度必须收在面板左半侧：mobile-panel-guard 在「面板顶边 -20px、视口中心 x」
+       处点一下来验"点面板外收起"。导航高 26px、贴顶 6px ⇒ 纵向正好覆盖那一点，
+       若横向也盖住视口中心，那一点就落在导航上（导航在 #env 内 ⇒ 面板不收 ⇒ 门禁红）。
+       180px 上限 + 左对齐面板左缘：390 档右缘 ≈10+180=190 < 中心 195 ✔；
+       1440 档面板 left=22 ⇒ 右缘 ≈202 ≪ 中心 720 ✔。 */
+    width: 180px; max-width: calc(100vw - 90px);
+    height: 26px; padding: 0 2px; box-sizing: border-box;
+  }
+  #env.expanded #env-groups{ display:flex; }
+  #env-groups span{
+    font-size:11px; letter-spacing:.2em; text-indent:.2em; opacity:.7;
+    color: var(--ui-ink); cursor:pointer; user-select:none; white-space:nowrap;
+    padding: 2px 1px; border-radius: 3px;
+    transition: opacity .2s ease;
+  }
+  #env-groups span:hover{ opacity:.92; }
+  #env-groups span.on{ opacity:1; box-shadow: inset 0 -1px 0 #B23A2E; }
+  #env-groups span:focus-visible{ outline:2px solid var(--ui-line); outline-offset:2px; }
+
   /* 面板下沿的小尖角，指向方印开关 */
   #env .drawer-content::after{
     content:""; position:absolute; left:16px; bottom:-6px;
-    width:10px; height:10px; background:var(--江南-米白);
-    border-right:1px solid rgba(96,72,48,.55);
-    border-bottom:1px solid rgba(96,72,48,.55);
+    width:10px; height:10px; background:var(--ui-surface);
+    border-right:1px solid var(--ui-line-soft);
+    border-bottom:1px solid var(--ui-line-soft);
     transform:rotate(45deg);
   }
 
@@ -178,12 +228,32 @@
     gap: 7px;
   }
 
+  /* ── 分组视觉（polish11 · T2）：8 行按 data-group 分成 6 组，
+     组内连续行之间不加线；**组与组的第一行**上沿加 6px 间距 + 一条 1px 渐隐分隔线。
+     实现只靠相邻选择器 `.row + .row[data-group="X"]::before`，不新增任何 DOM 节点，
+     也不碰行高（::before 是绝对定位，不占流内高度 —— mobile-panel-guard 的
+     「1440 下没有一行 >56px」「手机一屏放得下」两条都不受影响）。
+     ⚠️ env 组有三行（时段/季节/天气），所以只有 **scene / q / view / flower / out**
+        这五个"新组的首行"带分隔线；out 之前的 flower 是独立组，同样有。
+     2026-12-08 原方案想用 margin-top:6px，实测会把每行推高 ⇒ mobile-panel-guard
+     的「一屏放得下」在 390 档只剩 13px 余量，6px×5 组直接吃光 ⇒ 分隔线改为纯视觉、零占位。 */
+  #env .row{ position: relative; }
+  #env .row + .row[data-group="scene"]::before,
+  #env .row + .row[data-group="q"]::before,
+  #env .row + .row[data-group="view"]::before,
+  #env .row + .row[data-group="flower"]::before,
+  #env .row + .row[data-group="out"]::before{
+    content:""; position:absolute; left:0; right:0; top:-4px; height:1px;
+    background: linear-gradient(90deg, transparent, var(--ui-line), transparent);
+    opacity: .45; pointer-events: none;
+  }
+
   /* 标签 */
   #env .lbl {
     width: 3.5em;
     font-size: 13px;
     letter-spacing: .18em;
-    color: var(--江南-墨黑);
+    color: var(--ui-ink);
     font-weight: 600;
     text-shadow: 0 1px 0 rgba(255,255,255,0.8);
   }
@@ -194,27 +264,27 @@
     font-size: 12.5px;
     letter-spacing: .06em;
     padding: 5px 12px;
-    border: 1px solid var(--江南-木褐);
+    border: 1px solid var(--ui-line);
     border-radius: 4px;
     cursor: pointer;
-    background: var(--江南-米白);
-    color: var(--江南-墨黑);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    background: var(--ui-surface-2);
+    color: var(--ui-ink);
+    box-shadow: none;
     transition: background 0.25s, color 0.25s, border-color 0.25s, transform 0.2s;
     font-family: inherit;
   }
 
   #env button:hover:not(:disabled) {
-    background: var(--江南-木褐);
-    color: var(--江南-米白);
+    background: var(--ui-line);
+    color: var(--ui-surface-2);
     transform: translateY(-1px);
   }
 
   #env button.on {
-    background: var(--江南-墨黑);
-    color: var(--江南-米白);
+    background: var(--ui-on-bg);
+    color: var(--ui-on-fg);
     border-color: rgba(240,228,200,.45);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.4);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.4);
     font-weight: 600;
   }
 
@@ -228,7 +298,7 @@
   #env .hint {
     font-size: 10.5px;
     letter-spacing: .08em;
-    color: var(--江南-木褐);
+    color: var(--ui-ink-dim);
     opacity: .8;
     margin-left: 4px;
     font-family: inherit;
@@ -247,10 +317,10 @@
   /* 快捷键提示开关（画质行末尾）：与按钮同族的圆角小标签，无边框干扰 */
   #env .hint-toggle{
     display: inline-flex; align-items: center; gap: 4px;
-    font-size: 11px; color: var(--江南-木褐); opacity: .85;
+    font-size: 11px; color: var(--ui-ink-dim); opacity: .85;
     cursor: pointer; user-select: none; padding: 0 4px;
   }
-  #env .hint-toggle input{ width: 13px; height: 13px; accent-color: var(--江南-木褐); cursor: pointer; }
+  #env .hint-toggle input{ width: 13px; height: 13px; accent-color: var(--ui-line); cursor: pointer; }
 
   /* ══ 按钮图标（2026-10-06 老黄："所有按钮都学灯会一样，文字+中式小图标来呈现，
      形成统一的格式和布景"；2026-10-07："按钮图标做成彩色的"）══
@@ -421,8 +491,8 @@
   #env .time-ticks i{
     position: absolute; top: 50%; width: 5px; height: 5px; border-radius: 50%;
     transform: translate(-50%, -50%);
-    background: var(--江南-木褐);
-    box-shadow: 0 0 0 1.5px rgba(246,246,243,.82);
+    background: var(--ui-line);
+    box-shadow: 0 0 0 1.5px var(--ui-surface);
   }
   /* 锚点标签：沉到轨道下方，小一号、无框、暗字 —— 与圆球拉开层次 */
   #env .time-marks{ position: absolute; inset: 0; pointer-events: none; }
@@ -431,7 +501,7 @@
     pointer-events: auto; padding: 1px 7px; line-height: 1.30;
     font-size: 10.5px; letter-spacing: .16em; text-indent: .16em; font-weight: 600;
     background: transparent; border-color: transparent; border-radius: 5px;
-    color: var(--江南-木褐); opacity: .78;
+    color: var(--ui-ink-dim); opacity: .78;
     transition: opacity .2s, color .2s, background .2s, border-color .2s;
   }
   /* ⚠️ hover 规则必须①带上 :not(:disabled)、②**重写 transform**：
@@ -440,13 +510,13 @@
      居中当场失效（标签整体右移半个宽度）。同为 (1,3,1)，靠"后置"取胜。 */
   #env .time-marks button:hover:not(:disabled){
     transform: translateX(-50%);
-    opacity: 1; color: var(--江南-墨黑);
-    background: rgba(96,72,48,.12);
+    opacity: 1; color: var(--ui-ink);
+    background: var(--ui-line-wash);
   }
   #env .time-marks button.on{
-    background: var(--江南-木褐);
-    border-color: var(--江南-木褐);
-    color: #F0E4C8; opacity: 1;
+    background: var(--ui-line);
+    border-color: var(--ui-line);
+    color: var(--ui-bubble-fg); opacity: 1;
   }
   /* 读数气泡：钉在圆球正上方。18px = 圆球直径（与 thumb width 同一常量），
      --r 由 syncEnvUI / placeHourTip 写入 —— ⚠️ 不要再写 inline left 覆盖它
@@ -459,7 +529,7 @@
        气泡整体右推 4px（实测气泡中心比圆球中心恒偏 +4px）—— 对跟随气泡来说这是错位。 */
     margin-left: 0;
     transform: translateX(-50%); text-align: center; pointer-events: none;
-    background: var(--江南-墨黑); color: #F0E4C8; padding: 2px 7px;
+    background: var(--ui-bubble-bg); color: var(--ui-bubble-fg); padding: 2px 7px;
     border-radius: 5px; white-space: nowrap;
     font-variant-numeric: tabular-nums; font-family: inherit;
   }
@@ -665,9 +735,9 @@
       content:""; position:absolute; left:0; right:0; bottom:0; height:30px;
       border-radius:5px; background:transparent; transition:background .2s;
     }
-    #env .time-marks button.on::before{ background: var(--江南-木褐); }
+    #env .time-marks button.on::before{ background: var(--ui-line); }
     #env .time-marks button:hover:not(:disabled){ background: transparent; }
-    #env .time-marks button:hover:not(:disabled)::before{ background: rgba(96,72,48,.12); }
+    #env .time-marks button:hover:not(:disabled)::before{ background: var(--ui-line-wash); }
   }
   /* ── Loading：水墨封面（2026-09-20 · B4）──
      原来是纯灰底 + 一行小字，首屏 6 秒盯着一块 #D8DCDA。改用 docs/cover.jpg 做底：
@@ -752,6 +822,9 @@
     #loading .ld-bar,#loading .ld-text{animation:ldBgIn .4s ease both}
     #loading .ld-bar i{display:none}
     #env .drawer-toggle,#caption,#hover-label{transition:none}
+    /* polish11 新增动效一并归零：面板入场 / 方印 ✦ 旋转 / 组导航高亮 */
+    #env .drawer-content,#env .drawer-toggle::before,
+    #env-groups span{transition:none}
   }
   /* ── 移动端/窄屏（P1-8 专项）──
      触控设备：面板收进视口内（原 left:22px 会让面板右缘顶出 320px 屏外）、
@@ -836,7 +909,7 @@
     <!-- 时段行（2026-10-06 老黄第 6 条反馈重排）：本行只剩"一根条 + 四个锚点"——
          「灯会🏮」挪去陈设行、「流转▸ / 偶得」挪去导览行（与那两行的按钮同组）。
          结构一个字没丢：滑块 #hourSlider + 四个可点锚点标签 + 跟随气泡 #hourReadout。 -->
-    <div class="row">
+    <div class="row" data-group="env">
       <span class="lbl">时段</span>
       <div class="time-track" id="timeTrack">
         <input id="hourSlider" type="range" min="0" max="24" step="0.1" value="12.5" aria-label="时段拖动条：一天 0~24 时">
@@ -865,7 +938,7 @@
            track 是滑杆自身的容器，塞进去按钮会被压成 58×51 并压在轨道上（2026-10-17 实测）。 -->
       <button data-act="reel" aria-label="时光自动流转" title="时光自动流转（L）">流转▸</button>
     </div>
-    <div class="row row-season">
+    <div class="row row-season" data-group="env">
       <span class="lbl">季节</span>
       <button data-axis="season" data-v="spring">春</button>
       <button data-axis="season" data-v="summer">夏</button>
@@ -883,7 +956,7 @@
       </label>
       <span class="hint">Q W E R / Y 四季</span>
     </div>
-    <div class="row">
+    <div class="row" data-group="env">
       <span class="lbl">天气</span>
       <button data-axis="weather" data-v="clear">风和日丽</button>
       <button data-axis="weather" data-v="storm">狂风暴雨</button>
@@ -899,7 +972,7 @@
          单独一行而不是塞进"时段"那一行：那行已经有拖动条，再加按钮会挤窄它。
          2026-10-06 老黄第 6 条反馈：把「灯会🏮」（原在时段行末）与「看烟花」（原在导览行）
          都并到本行，与「卷帘/放帘」同行（截图里两个红框 + 两支红箭头都指向这一行）。 -->
-    <div class="row">
+    <div class="row" data-group="scene">
       <span class="lbl">陈设</span>
       <button data-act="blind" aria-label="竹帘卷起或放下" aria-pressed="false"
               title="珠帘：卷起 / 放下（C）">珠帘</button>
@@ -934,7 +1007,7 @@
       <button data-act="meteor" aria-label="看流星雨" title="看流星雨：夜 + 晴，四季各有一场（一键开/关；可与灯会、烟花同时开）（;）">流星雨</button>
       <span class="hint">C D V B N ;</span>
     </div>
-    <div class="row">
+    <div class="row" data-group="q">
       <span class="lbl">画质</span>
       <button data-quality="auto" aria-label="自动画质">自动</button>
       <button data-quality="high" aria-label="锁定高画质">高</button>
@@ -951,7 +1024,7 @@
     <!-- 导览行（2026-10-06 重排）：「看烟花」挪去陈设行；
          「流转▸ / 偶得」（原在时段行末）并到本行末尾、紧邻快捷键提示 —— 截图里两个蓝框
          框住这两个按钮、蓝箭头指向这段提示。提示文字仍在行末（其余各行的约定一致）。 -->
-    <div class="row">
+    <div class="row" data-group="view">
       <span class="lbl">导览</span>
       <button data-view="hero">立峰·云根</button>
       <button data-view="stele">云根近观</button>
@@ -983,7 +1056,7 @@
          （mobile-panel-guard 宽屏对照门报「1/7 行换行」）。拆开后导览行 14 枚
          （余 145+ 三枚宽度 ≈ 400px）、新行 3 枚 —— 两行都不换行。
          语义也更清楚：这些是什么时候去看什么花，与主景点不是一类。 -->
-    <div class="row row-flower">
+    <div class="row row-flower" data-group="flower">
       <span class="lbl">花木</span>
       <button data-view="plumRed">红梅</button>
       <button data-view="plumYellow">腊梅</button>
@@ -992,7 +1065,7 @@
       <button data-view="stableNear" aria-label="进马厩院近距离观察" title="厩内：站院门口看院场，可一路推到马与马车跟前">厩内</button>
       <span class="hint">季节花木 · 墙外马厩</span>
     </div>
-    <div class="row">
+    <div class="row" data-group="out">
       <span class="lbl">留影</span>
       <button data-act="shot" aria-label="保存明信片">明信片</button>
       <button data-act="long" aria-label="长曝光合成一张拖尾的明信片" title="长曝光：星轨·萤火·雨丝拖尾合成">长曝▽</button>

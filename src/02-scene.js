@@ -1,6 +1,6 @@
 // 02-scene: from index.html inline 615..854
 import { THREE, OrbitControls } from '../vendor.js';
-import { CFG, bootMark } from './00-config.js';
+import { CFG, bootMark, HOOKS } from './00-config.js';
 import { pickTier } from './00a-quality.js';
 import { createEnvCache } from './02a-env-cache.js';
 import { ctxRestoreHere } from './00d-ctx.js';   // 2026-11-28：上下文恢复由 11-loop 的协调者统一调度（?ctxrestore=0 回旧接线）
@@ -185,6 +185,13 @@ renderer.domElement.addEventListener('dblclick', (e) => {
     if (!vis) continue;
     controls.target.set(h.point.x, Math.max(0.4, Math.min(16, h.point.y)), h.point.z);
     controls.update();
+    /* 聚焦回执（polish11 · T3.7）：只走 feedback，不去写 #hover-label ——
+       11-loop 的 _tickHover 每 6 帧就重写它的 textContent/left/top/show（鼠标一动就覆盖），
+       在事件里闪一下只会被下一帧抹掉，白写。中文名反问 HOOKS.focusLabel（悬停同一张表，
+       在 11-loop 里）；问不到就兜底「此处」，绝不把内部英文对象名显示给用户。 */
+    let nm = '';
+    try { nm = HOOKS.focusLabel?.(h.object) || ''; } catch {}
+    try { HOOKS.feedback?.('已聚焦：' + (nm || '此处')); } catch {}
     return;
   }
 }, { passive: true });

@@ -181,6 +181,20 @@ export const PRECIP_INDOOR = [
   /* 水榭（荷风四面亭）：屋顶世界半宽 x5.1 / z5.6 @ (14.2, 6.4)，檐口高 4.47。 */
   { x0: 9.3,   x1: 19.1,  z0: 1.0,    z1: 11.8,   yTop: 4.55 },
 ];
+/* polish11 · HOT-6（2026-12-08）：禁区并集的**保守外包**（模块加载时算一次）。
+   粗判用它，失败即跳过整组比较 —— 它只许"多放进来"，绝不许漏掉真命中，
+   所以取各盒 x0/z0 的最小与 x1/z1/yTop 的最大。上面的表一增删，这里自动跟上。 */
+const IB = (() => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, yTop = -Infinity;
+  for (const B of PRECIP_INDOOR){
+    if (B.x0 < x0) x0 = B.x0;
+    if (B.x1 > x1) x1 = B.x1;
+    if (B.z0 < z0) z0 = B.z0;
+    if (B.z1 > z1) z1 = B.z1;
+    if (B.yTop > yTop) yTop = B.yTop;
+  }
+  return { x0, x1, z0, z1, yTop };
+})();
 export function updatePrecip(dt, t){
   const p = ENV.cur;
   const rainOn = (p.rainAmount || 0) > 0.01;
@@ -244,11 +258,17 @@ export function updatePrecip(dt, t){
       if (a[j+2] - cam.z >  X) a[j+2] -= 2 * X;
       else if (cam.z - a[j+2] >  X) a[j+2] += 2 * X;
       /* 室内禁区即死（见 PRECIP_INDOOR）：一进屋就按"落回顶部"重生到体积里别处，
-         每粒子只是一条比较链，1.4 万点/帧的开销量级不变。 */
-      for (const B of PRECIP_INDOOR){
-        if (a[j+1] < B.yTop && a[j] > B.x0 && a[j] < B.x1 && a[j+2] > B.z0 && a[j+2] < B.z1){
-          a[j+1] = YT; a[j] = cam.x + (Math.random() * 2 - 1) * X; a[j+2] = cam.z + (Math.random() * 2 - 1) * X;
-          break;
+         每粒子只是一条比较链，1.4 万点/帧的开销量级不变。
+         polish11 · HOT-6（2026-12-08）：先做一次**整组粗判**。五个禁区的并集在 XZ 上
+         是一块矩形（上面的 IB，模块加载时算一次），绝大多数雨雪粒子落在它外面，
+         一次比较链就能跳过整组 —— 暴雨档每帧少约 4~5 万次重复比较。
+         ⚠️ 粗判只在**保守包住并集**时才成立：IB 必须覆盖全部盒子的 x0..x1 / z0..z1。 */
+      if (a[j] > IB.x0 && a[j] < IB.x1 && a[j+2] > IB.z0 && a[j+2] < IB.z1 && a[j+1] < IB.yTop){
+        for (const B of PRECIP_INDOOR){
+          if (a[j+1] < B.yTop && a[j] > B.x0 && a[j] < B.x1 && a[j+2] > B.z0 && a[j+2] < B.z1){
+            a[j+1] = YT; a[j] = cam.x + (Math.random() * 2 - 1) * X; a[j+2] = cam.z + (Math.random() * 2 - 1) * X;
+            break;
+          }
         }
       }
     }

@@ -570,6 +570,18 @@ export function applyEnv(p){
   uiRoot.style.setProperty('--ui-sh',      dark ? '0 1px 3px rgba(0,0,0,.85)' : '0 1px 0 rgba(255,255,255,.75)');
   uiRoot.style.setProperty('--ui-on-bg',   dark ? 'rgba(240,236,226,.95)' : 'rgba(30,34,40,.92)');
   uiRoot.style.setProperty('--ui-on-fg',   dark ? '#14171c' : '#ffffff');
+  /* ── polish11 · T1 面板表面令牌（index.html:root 里定义的白天值由 CSS 兜底）──
+     只有 5+3 条，与上面那组按同一"翻身才写"的节流：夜↔昼各写一次，过渡帧不重写。
+     暗色取"深玻璃"而不是纯黑：宣纸风格里纯黑会像挖了个洞（与既有 --ui-panel .62 同族）。 */
+  uiRoot.style.setProperty('--ui-surface',      dark ? 'rgba(22,26,32,.80)'  : 'rgba(246, 246, 243, .94)');
+  uiRoot.style.setProperty('--ui-surface-2',    dark ? 'rgba(38,44,54,.78)'  : 'rgba(246, 246, 243, .94)');
+  uiRoot.style.setProperty('--ui-line',         dark ? 'rgba(214,202,178,.34)' : 'rgba(96, 72, 48, .85)');
+  uiRoot.style.setProperty('--ui-line-soft',    dark ? 'rgba(214,202,178,.22)' : 'rgba(96, 72, 48, .55)');
+  uiRoot.style.setProperty('--ui-ink',          dark ? 'rgba(240,236,226,.94)' : 'rgba(30, 32, 28, .92)');
+  uiRoot.style.setProperty('--ui-ink-dim',      dark ? 'rgba(206,198,182,.80)' : 'rgba(96, 72, 48, .85)');
+  uiRoot.style.setProperty('--ui-bubble-bg',    dark ? 'rgba(240,236,226,.95)' : 'rgba(30, 32, 28, .92)');
+  uiRoot.style.setProperty('--ui-bubble-fg',    dark ? '#14171c' : '#F0E4C8');
+  uiRoot.style.setProperty('--ui-line-wash',    dark ? 'rgba(214,202,178,.14)' : 'rgba(96, 72, 48, .12)');
   }
   /* PMREM 排队的那张在过渡落地那一帧换上（见 syncEnvMap）：反射与光照同步到位。 */
   if (_envMapPending && ENV.t >= 1) flushEnvMap();
@@ -852,6 +864,15 @@ export function applyState(next = {}, opts = {}){
   renderer.shadowMap.needsUpdate = true;
   /* ⑧ UI */
   syncEnvUI();
+  /* ⑨ 季节回执（polish11 · T3）：换季会让部分天气按钮变灰（如冬季的暴雨/雪霁），
+     而灰按钮在触屏上点了**毫无反应**（只有原生 title，hover 又不存在）⇒ 这里主动说一声。
+     只在本季确实有被禁的天气时提示，文案按实际被禁项拼；非换季路径（只拨时辰等）不触发。 */
+  if ((hasSeason || hasDoy) && ENV.season !== before.season){
+    const off = Object.keys(ENV_WEATHER)
+      .filter(w => !ENV_WEATHER[w].hidden && weatherMutexReason(w, ENV.season) !== null)
+      .map(w => ENV_WEATHER[w].weatherLabel);
+    if (off.length) HOOKS.feedback?.(`${ENV_SEASON[ENV.season]?.label || ENV.season}：${off.join(' / ')}不可用`);
+  }
   return true;
 }
 const _hourDiff = (a, b) => { let d = (a - b) % 24; if (d > 12) d -= 24; if (d < -12) d += 24; return d; };
@@ -1146,7 +1167,9 @@ export function toggleMeteorScene(){
 envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
-  if (b.dataset.quality){ HOOKS.setQuality?.(b.dataset.quality); return; }
+  /* polish11 · T3 接口：B 线在 QOS.setMode(mode, opts) 里按 opts.via === 'ui' 决定要不要 toast
+     「画质：均衡」。不传这一项，那条反馈永远不出现（且可选链会静默吞掉，不报错）。 */
+  if (b.dataset.quality){ HOOKS.setQuality?.(b.dataset.quality, { via: 'ui' }); return; }
   /* 动作按钮（明信片/音景）没有 data-axis，先于环境轴处理，避免落进 setEnv 的非法告警 */
   if (b.dataset.act === 'walk'){ HOOKS.walk?.(); return; }
   /* 复制链接（第 4 批）：排在"导览类按钮先退步行"之前 —— 步行中复制的就是步行视角，不该被这一下踢出步行 */
@@ -1170,6 +1193,10 @@ envEl.addEventListener('click', (e)=>{
   if (b.dataset.act === 'fish'){
     const a = Math.random() * Math.PI * 2, r = 1.6 + Math.random() * 2.0;
     HOOKS.feedBait?.(Math.cos(a) * r, 3.0 + Math.sin(a) * r);
+    /* 回执（polish11 · T3）：点水面撒饵本来就有 toast（11-loop 的 pointerdown 分支），
+       按钮这条路一直没有 ⇒ 触屏用户点了毫无动静。契约 HOOKS.feedback(msg, kind)，
+       kind 缺省 'info'；11c-ux 未接线时可选链静默跳过（两条并行线不互相阻塞）。 */
+    HOOKS.feedback?.('投饵惊鲤 · 水波漾开');
     return;
   }
   if (b.dataset.act === 'season-demo'){ toggleSeasonDemo(); return; }
@@ -1244,6 +1271,84 @@ hourSlider.addEventListener('change', ()=>{ ENV.dur = ENV_TRANS_DUR; });
       apply(sk.checked);
       try { localStorage.setItem('garden.showKeys', sk.checked ? '1' : '0'); } catch (e) { /* 同上 */ }
     });
+  }
+}
+
+/* ══ 面板组导航（polish11 · T2）════════════════════════════════════════════════
+   4 枚「环境 / 景致 / 导览 / 留影」，点了把面板滚到该组第一行。
+   ⚠️ 三条硬约束（都是被门禁逼出来的，改前先读）：
+   ① **不进内容流**：节点 append 到 `#env`（48×48 的 fixed 锚点），不是 `.drawer-content`。
+      进内容流会让 390×844 的 `scrollH-clientH` 从 0 变成 +26 ⇒ mobile-panel-guard
+      「一屏放得下（≤2px）」直接红（该档只有 13px 余量，且注释里写明"别再往回收"）。
+   ② **必须在 `#env` 内**：main.js 的"点面板外收起"判据是 `!envEl.contains(e.target)`；
+      挂到 body 上一点导航就把面板关了。
+   ③ **不许挡住门禁的点击点**：mobile-panel-guard 在「面板顶边 -20px、视口中心 x」处点一下
+      验收起。导航高 26px、贴面板顶 6px ⇒ 纵向正好覆盖那一点 ⇒ 横向必须避开：
+      宽度上限 180px、左缘对齐面板左缘（见 index.html 的 #env-groups 注释）。
+   节点用 `<span role="button">` 而不是 `<button>`：smoke 断言 `#env button` 全员 aria-pressed，
+   panel-icons-guard 数 `[data-ic]` —— span 两条都不进（也不给 aria-pressed，它不是开关）。 */
+{
+  const host = document.getElementById('env');
+  const panel = document.getElementById('drawer-content');
+  const GROUPS = [
+    ['env', '环境'], ['scene', '景致'], ['view', '导览'], ['out', '留影'],
+  ];
+  if (host && panel && !document.getElementById('env-groups')){
+    const nav = document.createElement('nav');
+    nav.id = 'env-groups';
+    nav.setAttribute('role', 'tablist');
+    nav.setAttribute('aria-label', '面板分组跳转');
+    for (const [key, label] of GROUPS){
+      const sp = document.createElement('span');
+      sp.setAttribute('role', 'button');
+      sp.setAttribute('tabindex', '0');
+      sp.dataset.g = key;
+      sp.textContent = label;
+      nav.appendChild(sp);
+    }
+    /* 导航贴在面板顶边之上 6px：#env 是 48px 的锚点、面板向上弹出，
+       所以 left 对齐面板左缘、bottom = (env 底 - 面板顶) + 6。展开会改面板高度
+       （窄屏滚动区高度随内容），所以每次展开与 resize 都重量一次。 */
+    const place = () => {
+      /* ⚠️ 必须读**布局值**，不能读 getBoundingClientRect()：面板入场有
+         `transform:translateY(10px) scale(.985)`，rect 给的是缩放/位移过的盒子
+         （实测过渡期算出的 bottom 比末态小 12px，导航下沿压进面板 6px、盖住「时段」行）。
+         offsetLeft / offsetHeight / getComputedStyle(...).bottom 都是已用值，不吃 transform。
+         #env 是 fixed 的包含块，面板 bottom:calc(100% + 10px)（窄屏 +12px）——
+         getComputedStyle 会把这个 calc 直接给成 px，两种版式不用分支。 */
+      const pb = parseFloat(getComputedStyle(panel).bottom) || 58;
+      nav.style.left = Math.max(0, panel.offsetLeft) + 'px';
+      nav.style.bottom = Math.round(pb + panel.offsetHeight + 6) + 'px';
+    };
+    const go = (sp) => {
+      const row = document.querySelector(`#env .row[data-group="${sp.dataset.g}"]`);
+      if (!row) return;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      row.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+      for (const el of nav.children) el.classList.remove('on');
+      sp.classList.add('on');
+      clearTimeout(go.timer);
+      go.timer = setTimeout(() => sp.classList.remove('on'), 1200);
+    };
+    nav.addEventListener('click', (e) => {
+      const sp = e.target.closest('span[role="button"]');
+      if (sp) go(sp);
+    });
+    nav.addEventListener('keydown', (e) => {
+      /* span 不是原生按钮 ⇒ Enter/Space 必须自己接（无障碍键盘可达） */
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const sp = e.target.closest('span[role="button"]');
+      if (!sp) return;
+      e.preventDefault();
+      go(sp);
+    });
+    host.appendChild(nav);
+    /* 面板每次展开后重量一次：展开态才有 rect（收起态也有，但窄屏展开会启用滚动、
+       高度可能被 max-height 夹住，place 两者都覆盖）。用 MutationObserver 而不是
+       改 main.js 的 setOpen —— 那是别的文件的写域。 */
+    new MutationObserver(() => { if (host.classList.contains('expanded')) place(); })
+      .observe(host, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('resize', () => { if (host.classList.contains('expanded')) place(); });
   }
 }
 

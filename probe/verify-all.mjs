@@ -193,6 +193,9 @@ const SUITES = [
   ['季节与物候状态 env-state-unit', 'probe/env-state-unit.mjs'],
   ['巡游驻留与随机标签 gate-coverage-unit', 'probe/gate-coverage-unit.mjs'],
   ['大雁季节转向过渡 geese-transition-unit', 'probe/geese-transition-unit.mjs'],
+  /* 2026-12-08（polish11）面板主题令牌：:root 白天值 = 旧硬编码（数值等价）、规则里无裸品牌色、
+     12-env 写入暗值且亮度关系成立。纯 node 读文本，<10ms。 */
+  ['主题令牌 theme-tokens-unit', 'probe/theme-tokens-unit.mjs'],
   ['生产与启动边界 runtime-edge-guard', 'probe/runtime-edge-guard.mjs'],
   /* vendor 新鲜度 vendor-fresh（2026-10-15）：vendor.js 入库但为构建产物，
      build-entry.js/依赖版本变而 vendor 未重打时红。修：build + --record。 */
@@ -298,6 +301,13 @@ const SUITES = [
   /* 按钮图标配色（2026-10-07 建，~20s，纯样式读、零像素）：老黄"按钮图标做成彩色的"。
      守"30/34 上色、≥12 种颜色、字形不进 textContent、选中态提亮、禁用态去色压暗"。 */
   ['面板图标 panel-icons', 'probe/panel-icons-guard.mjs'],
+  /* 2026-12-08（polish11）面板分组视觉 + 组导航：8 行 data-group、4 枚 span 导航、
+     导航不进内容流（弹窗高度不变）、不挡 mobile-panel-guard 的"点面板外收起"验收点、
+     白天描边/行高与改动前逐项相等。纯浏览器，无像素阈值 ⇒ logic。 */
+  ['面板分组 panel-groups', 'probe/panel-groups-guard.mjs'],
+  /* 2026-12-08（polish11）交互回执：明信片/长曝/四联的忙碌与完成 toast、画质切档回执，
+     以及 ?feedback=0 负例。只读 DOM 文本，不吃像素 ⇒ logic。 */
+  ['交互回执 feedback', 'probe/feedback-guard.mjs'],
   /* 相机可达性（2026-10-08 建，~33s）：老黄"我始终无法有效地观察到院子四个角落的细节"。
      守：全局最近可推到 ≤2m、两个看梅机位一键到位且**点它就真的看得到花**（季节自动设冬）、
      到机位后能继续推近到单朵 ≥60px、双击任意物体=聚焦、注视点能到院角（钳制不拦）。 */
@@ -760,6 +770,7 @@ const QUICK = new Set([
   'probe/release-unit.mjs',            // 纯 node <0.3s（2026-11-29 发版脚本）
   'probe/selftest-unit.mjs', 'probe/perf-budget-unit.mjs',   // 纯 node <0.5s（2026-11-29 真机自测 / 帧时间预算）
   'probe/corridor-support-unit.mjs', 'probe/env-state-unit.mjs', 'probe/gate-coverage-unit.mjs', 'probe/geese-transition-unit.mjs',   // 纯 node <0.3s（2026-12-01 P2-P3 补强）
+  'probe/theme-tokens-unit.mjs',       // 纯 node <10ms（2026-12-08 polish11 面板主题令牌）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）

@@ -72,9 +72,13 @@ const r2 = n => Math.round(n * 100) / 100;
   const envRect2 = await rect('#env');
   const tgRect2  = await rect('#env .drawer-toggle');
   const panel    = await rect('#env .drawer-content');
+  /* polish11 · T2：面板原有 6 行，2026-12-07「花木」行拆出后变成 **8 行**；按“恰好 6 行”硬写
+     的断言早已过时。改成按 `data-group` 计数：凡带 data-group 的行都算产品行（≥6），
+     这样以后再加行/再拆行不用改探针，同时仍能抓住"行被隐藏/塌成 0 高"的回归。 */
   const rows     = await page.evaluate(() => {
     const rs = [...document.querySelectorAll('#env .row')];
-    return rs.map(r => { const b = r.getBoundingClientRect(); return { t: Math.round(b.top), h: Math.round(b.height), w: Math.round(b.width) }; });
+    return rs.map(r => ({ t: Math.round(r.getBoundingClientRect().top), h: Math.round(r.getBoundingClientRect().height),
+                           w: Math.round(r.getBoundingClientRect().width), g: r.dataset.group || null }));
   });
   await page.screenshot({ path: path.join(OUT, '02-expanded.png') });
 
@@ -85,9 +89,10 @@ const r2 = n => Math.round(n * 100) / 100;
   check('展开态：方印位置未被面板推走（仍钉在左下角）',
         Math.abs(envRect2.l - envRect.l) < 1 && Math.abs(envRect2.b - envRect.b) < 1,
         `left ${r2(envRect.l)}→${r2(envRect2.l)}`);
-  check('展开态：6 行全部铺开且不发生纵向重叠',
-        rows.length === 6 && rows.every((r, i) => i === 0 || r.t >= rows[i-1].t + rows[i-1].h - 1),
-        `rows=${rows.length}`);
+  check('展开态：带 data-group 的行 ≥6 且全部铺开、无纵向重叠',
+        rows.filter(r => r.g).length >= 6 && rows.every(r => r.h > 0) &&
+        rows.every((r, i) => i === 0 || r.t >= rows[i-1].t + rows[i-1].h - 1),
+        `rows=${rows.length}（带 data-group ${rows.filter(r => r.g).length}）`);
   check('展开态：面板整体收在视口内（无横向溢出）',
         panel.l >= 0 && panel.r <= 1180 && panel.t >= 0,
         `l=${r2(panel.l)} r=${r2(panel.r)} t=${r2(panel.t)}`);

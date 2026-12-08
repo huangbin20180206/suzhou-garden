@@ -42,7 +42,19 @@ export function sealLayout(text){
   return [];
 }
 
-export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState, getSeal }){
+export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState, getSeal, feedback }){
+  /* 反馈出口（polish11 · T3.3）：本模块零 import 是硬约束（probe/postcard-module-unit.mjs ①），
+     所以 HOOKS.feedback 由 11-loop 注入，而不是在这里 import。没注入（单测替身）⇒ 静默。 */
+  const fb = (msg, kind) => { try { if (typeof feedback === 'function') feedback(msg, kind); } catch {} };
+  /* 计算期间按钮忙碌态。按 data-act 找按钮：不新造 DOM，只动 aria-busy 与 .busy 类（样式在 11c-ux 注入）。 */
+  const markBusy = (act, on) => {
+    try {
+      const b = document.querySelector('#env [data-act="' + act + '"]');
+      if (!b) return;
+      if (on){ b.setAttribute('aria-busy', 'true'); b.classList.add('busy'); }
+      else { b.removeAttribute('aria-busy'); b.classList.remove('busy'); }
+    } catch { /* 单测替身无 DOM：静默 */ }
+  };
   /* 闲章：白文（朱砂底 + 阴刻白字，默认，即改版前的样子）/ 朱文（白底 + 红字 + 红边），斑驳做旧。
      印章是明信片"作品感"的关键一笔 —— 没有它，一张截图就只是截图；
      钤上印才像一幅被收藏过的画。
@@ -173,13 +185,19 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     decoratePostcard(c);
     return c.toDataURL('image/png');
   }
+  /* ⚠️ 同步完成语义不许改（polish11 · T3.3）：probe 在同一次 evaluate 里等同步结果。
+     所以忙碌态只是"先把 toast 文本写进 DOM 再同步干"，长曝那 ~0.5s 里浏览器画不到它；
+     确定能看到的是**完成回执**（本帧末尾合成时已在 DOM 上）。不要对外宣称"有进度条"。 */
   function takePostcard(){
+    fb('正在钤印…', 'busy'); markBusy('shot', true);
     try {
       const a = document.createElement('a');
       a.download = `远香堂-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
       a.href = postcardData();
       a.click();
-    } catch (e){ console.warn('[明信片] 生成失败：', e); }
+      fb('已存为明信片', 'done');
+    } catch (e){ console.warn('[明信片] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    finally { markBusy('shot', false); }
   }
 
   /* ══ 长曝光明信片（2026-09-21）══
@@ -246,12 +264,15 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     return c.toDataURL('image/png');
   }
   function queueLongExposurePostcard(){
+    fb('正在钤印…', 'busy'); markBusy('long', true);
     try {
       const a = document.createElement('a');
       a.download = `远香堂长曝-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
       a.href = longExposureData();
       a.click();
-    } catch (e){ console.warn('[长曝] 生成失败：', e); }
+      fb('已存为长曝明信片', 'done');
+    } catch (e){ console.warn('[长曝] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    finally { markBusy('long', false); }
   }
 
   /* ══ 四季四联明信片（2026-11-16）════════════════════════════════════════
@@ -350,13 +371,16 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
   }
 
   function takeSeasonsPostcard(){
+    fb('正在钤印…', 'busy'); markBusy('seasons', true);
     try {
       const d = new Date();
       const a = document.createElement('a');
       a.download = `远香堂-四季四联-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.png`;
       a.href = seasonsPostcardData();
       a.click();
-    } catch (e){ console.warn('[四季四联] 生成失败：', e); }
+      fb('已存为四季四联', 'done');
+    } catch (e){ console.warn('[四季四联] 生成失败：', e); fb('明信片生成失败', 'info'); }
+    finally { markBusy('seasons', false); }
   }
   return {
     postcardData, takePostcard, longExposureData, queueLongExposurePostcard,

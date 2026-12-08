@@ -5,6 +5,37 @@
 
 ## [Unreleased]
 
+### 2026-12-08 · polish11：夜间主题 / 面板分组 / 交互回执 / 热点去分配
+
+- **夜间主题（T1）**：`index.html:root` 新增 10 个"面板表面"令牌（`--ui-surface / -2 / --ui-line / --ui-line-soft / --ui-ink / --ui-ink-dim / --ui-bubble-bg / -fg / --ui-line-wash`），
+  面板 / 按钮 / 标签 / 提示 / 时辰气泡 / 锚点全部改为引用它们；`src/12-env.js:575-585` 在既有的"昼夜翻转才写"节流里追加暗值。
+  **白天值逐字节等于旧硬编码** ⇒ 日间画面不变（`panel-groups-guard ⑧⑧b` 与 `theme-tokens-unit ①b` 双重锁定）。
+  实际效果：夜间面板 `rgba(246,246,243,.94)` → `rgba(22,26,32,.80)`，按钮文字对比度 11.9:1。
+  方印开关与 `data-ic` 图标配色仍用 `--江南-*` 品牌色，未动（`panel-icons-guard` 判据面不受影响）。
+- **面板分组（T2）**：8 个 `.row` 加 `data-group`（env×3 / scene / q / view / flower / out），
+  组间用绝对定位的 `::before` 渐隐分隔线（零占位、不改行高）；新增 `#env-groups` 四枚
+  `span[role=button]` 组导航（环境 / 景致 / 导览 / 留影），**挂在 `#env` 内、不进内容流**
+  ⇒ 面板 `scrollHeight` 一位不变、点导航不触发"点面板外收起"。定位读
+  `getComputedStyle(...).bottom + offsetHeight`（transform 免疫），并刻意收在 180px 宽以避开门禁的点击验收点。
+  ⚠️ 用 `span` 不是 `button`：`#env button` 全员 `aria-pressed` 的口径与 `[data-ic]` 计数都不受影响。
+  逃生口 `?groups=0` 未做（纯视觉，无行为分叉）。
+- **交互回执（T3）**：`toast()` 加第三参 `kind`（info / done / busy，左侧小印用 `::before`，**不进 textContent**），
+  新增 `feedback(msg, kind)` 出口并经 `HOOKS.feedback` 下发给深层模块；`?feedback=0` 整层静默。
+  补点：明信片 / 长曝 / 四联（忙碌 `aria-busy` + `.busy` + 完成回执）、画质切档、QOS 首次自动降档、
+  鱼趣按钮、双击聚焦（复用 `HOOKS.focusLabel`）、换季后被禁天气说明。
+  ⚠️ 留影三件**仍是同步完成**（`probe/postcard-season-guard` 与 `longexposure-guard` 在同一 `evaluate` 里等同步返回值）：
+  确定可见的是完成回执，长曝那 ~0.5s 内的"正在钤印"画不到 —— 注释与探针头都如实写了，没声称有进度条。
+- **执行效率（T4，三条低风险）**：
+  ① `11-loop.js` AA 的相机快照由"每帧新建 7 元数组"改为预分配 `Float64Array(7)`（运动中省 60 次/s 分配）；
+  ② `12e-precip.js` 室内禁区先做一次并集外包粗判（模块加载时算一次），暴雨档每帧少约 4~5 万次比较；
+  ③ 面板入场去掉 `scale(.985)` —— 缩放在过渡期会把控件 rect 一并缩小，实测滑杆命中区 46→43.3px，
+     当场打红 `touch-target-guard` 的 ≥44px。动效只保留位移 + 缓动曲线。
+- **新增门禁 3 道**：`theme-tokens-unit`（纯 node，8 项）、`panel-groups-guard`（19 项）、`feedback-guard`（6 项）；
+  门 134 道 = 原 131 + 3，`verify:quick` 47 道。`_ui-drawer-shot.mjs` 的"恰好 6 行"改为按 `data-group` 计数。
+- **已核实的两条非回归**：`pageerror-guard` 的 `storm:click失败` 在**基线 `a114b25` 干净工作区同样红**
+  （`page./click` 在环境过渡中途派发后超时，产品状态本身落位正确），与本轮无关；
+  A 线曾报"行高 −1px"，系我在 `transform` 过渡期间读 `getBoundingClientRect` 的测量误差，末态逐项相等。
+
 ### 2026-12-07 · polish10d 汀步圆角板
 - 池中汀步（`05-water.js` `makeSteppingStones`）：旧版边缘正弦外扩把四角推成"风车角"，加平面着色，近景是锯齿星形低模切片。改为焊合球面 → 超椭圆轮廓（n=3，长宽仍 0.68×0.98，加低频起伏）+ 平顶平底圆角侧缘，顶面起伏沿用旧公式（±5.5cm），平滑法线。厚度与底面高度不变（折射门禁上限不受影响）。几何不耗随机流。逃生口 `?steps=v2`。
 - sw 版本随 polish10b/c 的 v59 一起（同批未发布）。

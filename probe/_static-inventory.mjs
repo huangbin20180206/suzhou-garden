@@ -18,6 +18,8 @@ export const STATIC_CLASSES = {
   NATIVE: [
     'context-restore-guard.mjs', 'mobile-lifecycle-guard.mjs', 'perf-ab.mjs', 'postcard-season-guard.mjs', 'runtime-edge-guard.mjs',
     'stable-regression-guard.mjs', 'static-server-unit.mjs', 'walk-guard.mjs', 'walk-real-guard.mjs',
+    // 2026-12-08（polish11）生来就走 makeStaticServer
+    'panel-groups-guard.mjs', 'feedback-guard.mjs',
   ],
   MIGRATED: [
     // polish3（2026-11-28）第一批

@@ -33,6 +33,7 @@ export const GATE_TAGS = {
   'probe/selftest-unit.mjs': N(), 'probe/perf-budget-unit.mjs': N(),
   'probe/corridor-support-unit.mjs': N(), 'probe/env-state-unit.mjs': N(),
   'probe/gate-coverage-unit.mjs': N(), 'probe/geese-transition-unit.mjs': N(),
+  'probe/theme-tokens-unit.mjs': N(),
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
   'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
   'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
@@ -43,6 +44,8 @@ export const GATE_TAGS = {
   'probe/stable-regression-guard.mjs': L(), 'probe/gl-warning-guard.mjs': L(),
   'probe/mobile-panel-guard.mjs': L(), 'probe/touch-target-guard.mjs': L(), 'probe/safe-area-guard.mjs': L(),
   'probe/mobile-lifecycle-guard.mjs': L(), 'probe/panel-icons-guard.mjs': L(),
+  // 2026-12-08（polish11）面板分组 / 交互回执：只读 DOM 状态与文本，不吃像素
+  'probe/panel-groups-guard.mjs': L(), 'probe/feedback-guard.mjs': L(),
   'probe/camera-reach-guard.mjs': L(), 'probe/pageerror-guard.mjs': L(),   // 像素只用于"同状态两帧是否全同"的活性判据
   'probe/sound-guard.mjs': L(), 'probe/guide-guard.mjs': L(), 'probe/wind-audit.mjs': L(),
   'probe/koi-orbit.mjs': L(), 'probe/perch-dragonfly.mjs': L(), 'probe/figure-foot-guard.mjs': L(),
