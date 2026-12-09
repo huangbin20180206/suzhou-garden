@@ -196,7 +196,9 @@ test('④b 深底上的描边/字/气泡底：暗值亮度 > 白天 160%', () =>
 test('⑤ panel-icons-guard 的判据面没被本轮改动（::before 色与 filter）', () => {
   assert.ok(CSS.includes('#env button.on[data-ic]::before{ opacity: 1; filter: brightness(1.34) saturate(1.08); }'),
     '选中态图标的 brightness 提亮规则必须原样保留');
-  assert.ok(CSS.includes('#env button:disabled[data-ic]::before{ filter: grayscale(.75); opacity: .45; }'),
+  /* polish12：源码一直是 :disabled 与 [aria-disabled] 两行选择器列表，旧断言找单行写法，HEAD 上就是红的。
+     改成正则，允许两个选择器之间有逗号 + 任意换行/空白 */
+  assert.ok(/#env button:disabled\[data-ic\]::before,\s*#env button\[aria-disabled="true"\]\[data-ic\]::before\{ filter: grayscale\(\.75\); opacity: \.45; \}/.test(CSS),
     '禁用态图标的 grayscale + 半透明规则必须原样保留');
   assert.ok(CSS.includes('#env button[data-ic]::before{'), '[data-ic]::before 基础规则应仍在');
 });
@@ -206,4 +208,51 @@ test('⑥ 方印开关（品牌色）有意保留 --江南-* —— 这是允许
   assert.ok(a > 0 && b > a, '应能切出方印段');
   const seal = s.slice(a, b);
   assert.ok(/var\(--江南-木褐\)/.test(seal), '方印仍是品牌木褐（昼夜同色，不随主题走）');
+});
+
+/* ══ ⑦ polish12 · A1：--ui-ink-mute 淡字的 WCAG 对比度 ≥ 4.5 ══════════════
+   色值全部从源码解析（白天读 index.html 的 <style>，夜间读 12-env 翻转分支），不写死。
+   ⚠️ 背景的 alpha 被忽略：按不透明底色算。半透明面板实际会混进后面的场景色，
+   这里量的是"令牌本身配得对不对"，不是某一帧的真实像素。
+   EXPECT 只用于交叉核对（与 12-env.js:585 注释 / polish12 计划里手算的数对齐），容差 ±0.02。 */
+function rgbOf(str){
+  const s = String(str).trim();
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex){
+    const h = hex[1].length === 3 ? hex[1].split('').map(c => c + c).join('') : hex[1];
+    return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  }
+  const m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  assert.ok(m, `无法解析颜色：${s}`);
+  return [+m[1], +m[2], +m[3]];
+}
+/* WCAG 2.x 相对亮度：先把 sRGB 线性化，再按 0.2126/0.7152/0.0722 加权 */
+export function relLum(str){
+  const [r, g, b] = rgbOf(str).map(v => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function contrast(a, b){
+  const x = relLum(a), y = relLum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+test('⑦ --ui-ink-mute 昼夜四组对比度 ≥ 4.5（色值从源码解析）', () => {
+  const dv = darkValues();
+  const dayMute = tokenValue(CSS, 'ui-ink-mute');
+  const pairs = [
+    ['白天 ink-mute / --ui-panel',      dayMute,          tokenValue(CSS, 'ui-panel'), 6.85],
+    ['白天 ink-mute / --ui-bg',         dayMute,          tokenValue(CSS, 'ui-bg'),    7.41],
+    ['夜间 ink-mute / 深玻璃 --ui-surface', dv.get('ui-ink-mute'), dv.get('ui-surface'),   7.96],
+    ['夜间 ink-mute / 按钮底 --ui-surface-2', dv.get('ui-ink-mute'), dv.get('ui-surface-2'), 6.40],
+  ];
+  for (const [name, fg, bg, expect] of pairs){
+    assert.ok(fg && bg, `${name}：源码里没解析到色值（fg=${fg} bg=${bg}）`);
+    const c = contrast(fg, bg);
+    assert.ok(c >= 4.5, `${name}：${fg} 对 ${bg} = ${c.toFixed(2)}:1，低于 WCAG AA 4.5`);
+    assert.ok(Math.abs(c - expect) <= 0.02,
+      `${name}：算出 ${c.toFixed(2)}，与交叉核对值 ${expect} 不符（源码色值可能被改过，先核实再更新 EXPECT）`);
+  }
 });

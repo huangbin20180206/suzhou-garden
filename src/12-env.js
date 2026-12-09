@@ -582,6 +582,10 @@ export function applyEnv(p){
   uiRoot.style.setProperty('--ui-bubble-bg',    dark ? 'rgba(240,236,226,.95)' : 'rgba(30, 32, 28, .92)');
   uiRoot.style.setProperty('--ui-bubble-fg',    dark ? '#14171c' : '#F0E4C8');
   uiRoot.style.setProperty('--ui-line-wash',    dark ? 'rgba(214,202,178,.14)' : 'rgba(96, 72, 48, .12)');
+  /* polish12 · A1：不透明淡字。夜间 #B8AE9C 对深玻璃 #161A20 = 7.96:1、对按钮底 #262C36 = 6.40:1；白天值同 index.html:root */
+  uiRoot.style.setProperty('--ui-ink-mute',     dark ? '#B8AE9C' : '#5E5446');
+  /* polish12 · A4 追加：hint 色条。夜里提亮一档，免得淡赭在深玻璃上发闷 */
+  uiRoot.style.setProperty('--ui-hint',         dark ? '#D6B58A' : '#C49A6C');
   }
   /* PMREM 排队的那张在过渡落地那一帧换上（见 syncEnvMap）：反射与光照同步到位。 */
   if (_envMapPending && ENV.t >= 1) flushEnvMap();
@@ -1180,7 +1184,7 @@ envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   /* polish12 · A4：灰天气按钮（aria-disabled）点击/回车/空格 ⇒ 不切天气，只说原因 */
-  if (b.getAttribute('aria-disabled') === 'true'){ if (b.title) HOOKS.feedback?.(b.title); return; }
+  if (b.getAttribute('aria-disabled') === 'true'){ if (b.title) HOOKS.feedback?.(b.title, 'hint'); return; }
   /* polish11 · T3 接口：B 线在 QOS.setMode(mode, opts) 里按 opts.via === 'ui' 决定要不要 toast
      「画质：均衡」。不传这一项，那条反馈永远不出现（且可选链会静默吞掉，不报错）。 */
   if (b.dataset.quality){ HOOKS.setQuality?.(b.dataset.quality, { via: 'ui' }); return; }
@@ -1697,7 +1701,7 @@ if (e.key === '!' || e.key === '@' || e.key === '#' || e.key === '$'){
   else if (weatherAllowed(hit)){
     if (hit === 'storm' && !HOOKS.soundState?.()){ HOOKS.sound?.(); HOOKS.feedback?.('暴雨带雷声 · 已自动打开音景'); }   // 同点击：选暴雨自动开音景（它带雷声）
     applyState({ weather: hit }, { via: 'key' });
-  } else HOOKS.feedback?.(weatherMutexReason(hit, ENV.season) || '此季不宜此天气');   // polish12 · A4：键盘按到非法组合也说原因                                          // 非法组合不走键盘这条捷径
+  } else HOOKS.feedback?.(weatherMutexReason(hit, ENV.season) || '此季不宜此天气', 'hint');   // polish12 · A4：键盘按到非法组合也说原因                                          // 非法组合不走键盘这条捷径
 });
 
 /* ── 装配阶段收尾（2026-09-20 · 拆模块时从本模块顶层移出）──

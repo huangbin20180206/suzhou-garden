@@ -43,12 +43,27 @@ export function currentSeal(){
    保持原样（既有 toast 文案与任何按文本断言的写法都不受影响）。
    ms<=0 = 常驻，直到下一次 toast（busy 用）。旧两参数调用逐字等价。 */
 let _toastEl = null, _toastTimer = 0, _feedbackCss = null;
+/* polish12 逃生口：?toastfx=0 ⇒ toast 样式回到旧版（serif 字体、z-index 14、无色条、无 6px 入场位移）。
+   只管外观；排队逻辑另由 ?toastq=0 控制，两个开关互不牵连。 */
+const TOASTFX = !/[?&]toastfx=0(?:&|#|$)/.test((() => { try { return location.search; } catch { return ''; } })());
+/* 隐藏态位置：开关关闭或 reduced 时与定格位置相同 ⇒ 不位移 */
+const TOAST_OFF = (!TOASTFX || MOTION.reduced) ? 'translateX(-50%)' : 'translate(-50%,-6px)';
 const FEEDBACK_CSS =
   '#ux-toast::before{content:"·";margin-right:7px;color:#8A7A5F}' +
   '#ux-toast[data-kind="done"]::before{content:"✓";color:#2E7D5B;font-weight:600}' +
   '#ux-toast[data-kind="busy"]::before{content:"…";color:#A67F4C}' +
   /* polish12 · A2：error 用朱红小印，跟 done 的绿、busy 的褐区分开；只动伪元素，底色不变 */
   '#ux-toast[data-kind="error"]::before{content:"!";color:#B23A2E;font-weight:700}' +
+  /* polish12 · A2 追加：error/done 左侧 3px 色条。用 ::after 而不是 border-left/box-shadow ——
+     那两个写在内联样式里，样式表盖不过；info/busy 不画，白天常见的 info 像素不变 */
+  /* ?toastfx=0 时整组色条规则不注入 */
+  (TOASTFX ?
+  '#ux-toast[data-kind="error"]::after,#ux-toast[data-kind="done"]::after{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:0 2px 2px 0}' +
+  '#ux-toast[data-kind="error"]::after{background:var(--ui-red,#B23A2E)}' +
+  '#ux-toast[data-kind="done"]::after{background:#2E7D5B}' +
+  /* polish12 · A4 追加：hint（灰按钮/非法组合的原因提示）只加淡赭色条，不加"!"小印 —— 它是说明，不是报错。
+     色值走令牌 --ui-hint：白天值在这里兜底，夜间由 12-env 主题段改写 */
+  '#ux-toast[data-kind="hint"]::after{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:0 2px 2px 0;background:var(--ui-hint,#C49A6C)}' : '') +
   /* 计算中的按钮：轻微呼吸光（不做进度条 —— 同步阻塞下根本没有可画的进度） */
   '#env button.busy{animation:ux-busy 1.1s ease-in-out infinite}' +
   '@keyframes ux-busy{0%,100%{opacity:.55}50%{opacity:1}}' +
@@ -70,13 +85,15 @@ export function toast(msg, ms = 3200, kind = 'info'){
     _toastEl.id = 'ux-toast';
     _toastEl.setAttribute('role', 'status');
     _toastEl.setAttribute('aria-live', 'polite');
-    _toastEl.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);max-width:min(520px,86vw);' +
+    /* polish12 · A2 追加：入场从上方 6px 落下；MOTION.reduced 时不位移。定格位置仍是 translateX(-50%)，跟原来一样 */
+    _toastEl.style.cssText = 'position:fixed;top:16px;left:50%;transform:' + TOAST_OFF + ';max-width:min(520px,86vw);' +
       /* polish11 · T1：跟面板同一套主题令牌（白天值 = 旧硬编码，夜间由 12-env 翻成深玻璃）。
          用 var() 而不是重复写死，是为了夜里 toast 不再闪一块亮米白。 */
       'padding:8px 16px;background:var(--ui-surface,rgba(252,248,238,.93));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
-      'color:var(--ui-ink,#302c25);border:1px solid var(--ui-line-soft,rgba(138,122,95,.32));border-radius:6px;z-index:14;pointer-events:none;' +
-      'font:13px/1.6 serif;box-shadow:0 8px 24px rgba(24,20,14,.22);' +
-      (MOTION.reduced ? 'opacity:0' : 'transition:opacity .3s;opacity:0');
+      'color:var(--ui-ink,#302c25);border:1px solid var(--ui-line-soft,rgba(138,122,95,.32));border-radius:6px;' + (TOASTFX ? 'z-index:var(--z-toast,14);' : 'z-index:14;') + 'pointer-events:none;' +
+      /* 字体跟面板同一套宋体栈（继承 body），不再单独写通用 serif；?toastfx=0 回旧的 font:13px/1.6 serif */
+      (TOASTFX ? 'font-size:13px;line-height:1.6;font-family:inherit;' : 'font:13px/1.6 serif;') + 'box-shadow:0 8px 24px rgba(24,20,14,.22);' +
+      (MOTION.reduced ? 'opacity:0' : (TOASTFX ? 'transition:opacity .3s,transform .3s;opacity:0' : 'transition:opacity .3s;opacity:0'));
     document.body.appendChild(_toastEl);
   }
   if (!TOASTQ){ showToast(msg, ms, kind); return; }   // ?toastq=0：逐字回到旧的"后来者直接覆盖"
@@ -91,8 +108,10 @@ export function toast(msg, ms = 3200, kind = 'info'){
   const now = performance.now();
   const live = _cur && _toastEl.style.opacity === '1';
   if (live && _cur.msg === msg && _cur.kind === kind){ armHide(ms); return; }
-  if (live && (_cur.kind === 'busy' || _cur.kind === 'error') && kind === 'info'){ enqueue(msg, ms, kind); return; }
-  if (live && kind === 'info' && now - _cur.at < TOAST_MIN){ enqueue(msg, ms, kind); return; }
+  /* hint 的排队优先级与 info 相同 */
+  const soft = kind === 'info' || kind === 'hint';
+  if (live && (_cur.kind === 'busy' || _cur.kind === 'error') && soft){ enqueue(msg, ms, kind); return; }
+  if (live && soft && now - _cur.at < TOAST_MIN){ enqueue(msg, ms, kind); return; }
   showToast(msg, ms, kind);
 }
 const TOASTQ = !/[?&]toastq=0(?:&|#|$)/.test((() => { try { return location.search; } catch { return ''; } })());
@@ -115,7 +134,7 @@ function drain(){
 function armHide(ms){
   clearTimeout(_toastTimer);
   _toastTimer = ms > 0 ? setTimeout(() => {
-    if (_toastEl) _toastEl.style.opacity = '0';
+    if (_toastEl){ _toastEl.style.opacity = '0'; _toastEl.style.transform = TOAST_OFF; }   // 复位，下次入场才有位移
     if (TOASTQ && _queue.length) drain();
   }, ms) : 0;
 }
@@ -123,7 +142,12 @@ function showToast(msg, ms, kind){
   clearTimeout(_qTimer); _qTimer = 0;
   _toastEl.textContent = msg;
   _toastEl.dataset.kind = kind;
+  /* polish12 · 修首条无入场动画：元素刚 append、起始值(opacity:0/上移 6px)还没被浏览器算过，
+     同一帧直接写定格值 ⇒ 过渡没有"起点"，直接跳到终点。读一次 offsetHeight 逼它先排一次版。
+     reduced 时 TOAST_OFF 本就等于定格位置，不会产生位移 */
+  void _toastEl.offsetHeight;
   _toastEl.style.opacity = '1';
+  _toastEl.style.transform = 'translateX(-50%)';
   _cur = { msg, kind, at: performance.now() };
   armHide(ms);
   if (TOASTQ && _queue.length && kind !== 'busy' && kind !== 'error') _qTimer = setTimeout(drain, TOAST_MIN);
