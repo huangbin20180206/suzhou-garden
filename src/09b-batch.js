@@ -77,6 +77,21 @@ export function sameGeometry(a, b){
   return true;
 }
 
+/* 确定性洗牌（HOT-12 竹叶分区合并用）：mulberry32 固定种子 + Fisher-Yates，原地打乱并返回。
+   为什么不用 Math.random：季节缩叶只保留 count 前缀，叶序每次加载都不同 ⇒ 探针指纹不可复现；
+   为什么要跨丛洗：合并后按丛首尾相接，不洗的话缩 count 会把排在后面的竹丛整丛削秃。 */
+export function seededShuffle(arr, seed){
+  let a = seed >>> 0;
+  const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  for (let i = arr.length - 1; i > 0; i--){
+    const j = (rnd() * (i + 1)) | 0;
+    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
 /* ── 合批规划 ──
    descs[i] = { blocked: null|'原因', geoKey: string|null, matKey, cast, recv, layers, name,
                 renderOrder, hasColor, count, verts }

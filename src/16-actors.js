@@ -4322,6 +4322,39 @@ export function prewarmActors(){
   return changed;
 }
 
+/* 暖机彩排帧专用（2026-12-08 · 第二步）：advance() 里没有懒建对象，首帧卡顿来自道具/blob
+   首次 visible=true 和 castShadow 翻转引出的新 program。这里在彩排帧前把它们临时全开，
+   让彩排帧的 composer.render 一并编到（不能用 renderer.compile，见 11-loop 暖机段注释）。
+   ⚠️ 不调 advance()、不推进 _t、不碰 det()/随机数；返回 restore()，调用方须在 finally 里调，
+   visible 与 castShadow 逐个原样还回。RITE.bucket 是 3071 行懒建的，暖机时可能为 null。
+   renderer / camera 由 11-loop 传入（camera 目前只做接口预留）。 */
+export function prewarmActorProps(rdr, cam){
+  void cam;
+  const objs = [];
+  for (const a of ACTORS){
+    for (const o of [a.blob, a.riteCup, a.cup, a.brush, a.scroll, a.hay, a.riteBucket]) if (o) objs.push(o);
+  }
+  if (RITE.bucket) objs.push(RITE.bucket);
+  const savedVis = objs.map(o => o.visible);
+  const savedCast = ACTORS.map(a => (a.meshes || []).map(m => m.castShadow));
+  try {
+    for (const o of objs) o.visible = true;
+    for (const a of ACTORS) for (const m of (a.meshes || [])) m.castShadow = true;
+    markCasterBoxDirty();
+    if (rdr) rdr.shadowMap.needsUpdate = true;
+  } catch (e){
+    restore();
+    throw e;
+  }
+  function restore(){
+    for (let i = 0; i < objs.length; i++) objs[i].visible = savedVis[i];
+    ACTORS.forEach((a, i) => (a.meshes || []).forEach((m, j) => { m.castShadow = savedCast[i][j]; }));
+    markCasterBoxDirty();
+    if (rdr) rdr.shadowMap.needsUpdate = true;
+  }
+  return restore;
+}
+
 /* 马夫杂役的三个小工具（2026-11-24 · 第 5 批）：原是 advance() 里每帧新建的闭包（捕获 a / dt / H3），
    改成模块函数，参数经 _grA / _grDt / _grH 传入 —— 只在马夫那一轮演员迭代里设、用，无嵌套。 */
 let _grA = null, _grDt = 0, _grH = null;

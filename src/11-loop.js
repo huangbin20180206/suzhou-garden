@@ -40,7 +40,7 @@ import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } f
 import { tickStableLife, horseLifeState, horseLifeDebug, stableTravel, travelCarriagePlace, travelCarriagePark,
          travelCarriageVisible, travelCarriageTied } from './15-stable.js';
 /* P1 半写实人物（2026-10-21）：加载成功后每帧只写骨骼的呼吸/转头。 */
-import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors } from './16-actors.js';
+import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors, prewarmActorProps } from './16-actors.js';
 /* 马夫"递草料"的摆臂（2026-10-11 · 老黄："人喂马"）：肩枢轴组住在 08-assemble（人物几何是
    那边建的），本模块每帧只推一个角度。 */
 import { tickGroomFeed } from './08-assemble.js';
@@ -1983,11 +1983,19 @@ async function warmBoot(){
     /* 彩排帧前先按当前时段把人物显隐摆好（只写 holder.visible + 标脏阴影盒，不推进 _t），
        让彩排帧编到的 program 与 animate 首帧一致。?firstwarm=0 可关掉，用于对照。 */
     if (!/[?&]firstwarm=0(?:&|#|$)/.test(location.search)) prewarmActors();
-    renderer.shadowMap.needsUpdate = true;
-    setWarmUI(buckets.length - 1, buckets.length);
-    await _warmRaf2();
-    composer.render(0.016);
-    renderRefraction();
+    /* 2026-12-08：道具/blob/castShadow 临时全开，让彩排帧一并编到它们的 program；
+       finally 里原样还回 visible 与 castShadow。?actorwarm=0 关掉，用于对照。 */
+    const _propRestore = /[?&]actorwarm=0(?:&|#|$)/.test(location.search)
+      ? null : prewarmActorProps(renderer, camera);
+    try {
+      renderer.shadowMap.needsUpdate = true;
+      setWarmUI(buckets.length - 1, buckets.length);
+      await _warmRaf2();
+      composer.render(0.016);
+      renderRefraction();
+    } finally {
+      if (_propRestore) _propRestore();
+    }
     setWarmUI(buckets.length, buckets.length);
     await _warmRaf2();
     bootMark('暖机');

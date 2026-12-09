@@ -116,6 +116,10 @@ const lanternSpots = [
   [13.2, 2.30, -6.0, 3.18], [18.2, 2.30, -1.8, 3.18], [24.0, 2.30, 6.5, 3.18],  // 游廊下（额枋底实测 3.20）
   [-6.2, 4.85, -7.1, 6.32], [ 6.2, 4.85, -7.1, 6.32],                            // 远香堂前檐下（额枋底实测 6.34）
 ];
+/* HOT-11：每盏灯的 c1/c2/knob 三件 woodDark 在 grp 局部坐标里合成 1 个 Mesh（每盏省 2 次 draw）。
+   cord 单独保留：wind-audit 按「CylinderGeometry + scale.y=绳长」认吊绳，烘进几何会让门禁失明。
+   ?lanternmerge=0 回退为原来的四件独立 Mesh。 */
+const LANTERN_MERGE = !/[?&]lanternmerge=0(&|$)/.test(location.search);
 export const worldLights = []; // 定义灯笼点光源数组
 export let _lampVol = null;     // 体积光材质（applyEnv 同步 uLamp / uRain；白天 uLamp=0 → alpha 0，等效空 mesh）
 export let _groundSplashMat = null, _groundSplashGeo = null;   // 灯下地面光斑材质/几何（与 _lampVol 同理）
@@ -282,16 +286,27 @@ export function makeLanterns(){
   _groundSplashGeo = new THREE.CircleGeometry(1, 22);
   const volGeo = new THREE.SphereGeometry(1, 24, 16);   // 弥散光团：以灯芯为源的各向同性散射，非向下聚光锥
   const WITH_VOL = ACTIVE_QUALITY.volume;
+  let capsGeo = null;   // HOT-11 合并后的 c1+c2+knob（懒建、五盏共享）
   for (const [x, y, z, hang] of lanternSpots){
     const pivot = new THREE.Group();          // 摆动支点 = 挂点
     const grp = new THREE.Group();            // 灯笼本体（含吊绳），相对挂点偏移
     grp.position.y = y - hang;                // 挂点在灯笼上方，故为负
     grp.add(new THREE.Mesh(bodyGeo, lanternMat));
-    const c1 = new THREE.Mesh(capGeo, MAT.woodDark); c1.position.y =  0.178;
-    const c2 = new THREE.Mesh(capGeo, MAT.woodDark); c2.position.y = -0.178;
-    const knob = new THREE.Mesh(knobGeo, MAT.woodDark); knob.position.y = 0.225;
     const tas  = new THREE.Mesh(tasselGeo, MAT.woodRed); tas.position.y = -0.235;
-    grp.add(c1, c2, knob, tas);
+    if (LANTERN_MERGE){
+      // 三件位置五盏灯都一样 → 几何只建一次、各灯共享；合并仅限单盏灯内，不跨灯
+      if (!capsGeo) capsGeo = mergeGeometries([
+        capGeo.clone().translate(0,  0.178, 0),
+        capGeo.clone().translate(0, -0.178, 0),
+        knobGeo.clone().translate(0, 0.225, 0),
+      ], false);
+      grp.add(new THREE.Mesh(capsGeo, MAT.woodDark), tas);
+    } else {
+      const c1 = new THREE.Mesh(capGeo, MAT.woodDark); c1.position.y =  0.178;
+      const c2 = new THREE.Mesh(capGeo, MAT.woodDark); c2.position.y = -0.178;
+      const knob = new THREE.Mesh(knobGeo, MAT.woodDark); knob.position.y = 0.225;
+      grp.add(c1, c2, knob, tas);
+    }
     // 吊绳：从顶珠顶部（y≈0.257）拉到挂点
     const cordLen = Math.max(0.1, hang - y - 0.25);
     const cord = new THREE.Mesh(cordGeo, MAT.woodDark);

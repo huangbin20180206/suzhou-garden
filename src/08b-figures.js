@@ -12,6 +12,8 @@ import { ENV } from './12-env.js';
 import { PROP_SPOTS, makeWoodBucket, BUCKET_HANDLE_H, setGoPiecesVisible } from './14-props.js';
 import { makeFeedBale } from './15-stable.js';
 
+const _SIDES = [-1, 1];   // 左右两侧；模块常量，免得每帧新建数组
+
 /* ── 布局专用抖动流（2026-09-23 · T0）：从 08-assemble.js:9-17 原样搬入。
    本模块两处用途：人物呼吸相位（建场）与看烟花一家的相位/跳跃（建场）。
    ⚠️ 08-assemble 的假山补石仍在用 jr ⇒ 那边 import { jr } 回去，流对象还是同一枚，顺序不变。 */
@@ -1871,7 +1873,7 @@ export function tickFigureAction(f, dt){
     if (sp) sp.rotation.x = 0.30 * w;
     if (hd) hd.rotation.x = a.headBase + 0.12 * w;      // 头再低一点，不与躯干同角（同角=僵）
     if (arms){
-      for (const s of [-1, 1]){
+      for (const s of _SIDES){
         const pv = s > 0 ? arms.R : arms.L;
         if (!pv) continue;
         pv.rotation.z = -s * 0.38 * w;                  // 两侧向中线合

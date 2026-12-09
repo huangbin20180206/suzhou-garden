@@ -11,7 +11,7 @@ import { ACTIVE_QUALITY, SHADOW_CAP, scene, renderer, world } from './02-scene.j
 /* 合批规则（纯函数，node 可测）+ 季节/停栖等"不能动"的判据来源 */
 import { MAT } from './01-materials.js';
 import { perchingAnchors } from './06d-corridor.js';
-import { geometrySignature, sameGeometry, planInstanceBatches } from './09b-batch.js';
+import { geometrySignature, sameGeometry, planInstanceBatches, seededShuffle } from './09b-batch.js';
 /* ══════════════════════════════════════════════════════════════
    9 · 灯光
    ══════════════════════════════════════════════════════════════ */
@@ -65,18 +65,34 @@ const INSTANCE_MERGE_SKIP_MATS = new Set([
 /* 祖先 userData 里允许出现的"惰性"键（只在建模期用、运行期没人读）：屋面高度场。 */
 const INERT_ANCESTOR_KEYS = new Set(['heightAt']);
 
+/* HOT-12 竹叶分区合并：18 丛竹叶几何逐字节相同、风相位按世界坐标取，竹丛 group 只有平移
+   ⇒ 预乘 matrixWorld 后风摆不变。分三区（西北/东北/南侧各 6 丛）⇒ 18→3 draw。
+   只认 userData 里**仅有** seasonBambooLeaf 的竹叶；芦苇/桃叶/荷莲等其他风摆件一律不放行。
+   ?bamboomerge=0 回退（原样 18 个）。 */
+const BAMBOO_MERGE = (() => { try { return new URLSearchParams(location.search).get('bamboomerge') !== '0'; } catch { return true; } })();
+function isMergeableBambooLeaf(o){
+  return BAMBOO_MERGE && o.userData.seasonBambooLeaf === true && Object.keys(o.userData).length === 1;
+}
+/* 区号按竹丛世界坐标：z>0 南侧；其余 x<0 西北、x>0 东北（对照 08-assemble 竹丛表正好 6/6/6）。 */
+const BAMBOO_ZONE_SEED = { NW: 0x9e3779b1, NE: 0x85ebca6b, S: 0xc2b2ae35 };
+function bambooZone(o){
+  const e = o.matrixWorld.elements, x = e[12], z = e[14];
+  return z > 0 ? 'S' : (x < 0 ? 'NW' : 'NE');
+}
+
 /* 一个 InstancedMesh 能不能动：返回 null = 可以；否则返回原因（进统计，便于排查"为什么没合"）。 */
 function instanceBlockReason(o, root, anchorSet){
   if (Array.isArray(o.material) || !o.material) return 'array-material';
   if (o.isSkinnedMesh || o.isBatchedMesh) return 'special';
   if (!o.visible) return 'invisible';
   if (o.userData.noMerge) return 'noMerge';
-  if (Object.keys(o.userData).length) return 'userData';              // aoSkip / 季节标记 / fullCount …
+  const bamboo = isMergeableBambooLeaf(o);                             // HOT-12：仅竹叶例外，下面三道拦截跳过
+  if (!bamboo && Object.keys(o.userData).length) return 'userData';   // aoSkip / 季节标记 / fullCount …
   if (o.frustumCulled === false) return 'dynamic';                     // 动态件的惯例：包围球不可靠
   if (o.instanceMatrix.usage !== THREE.StaticDrawUsage) return 'dynamic';
   if (o.count === 0 || o.count !== o.instanceMatrix.count) return 'partial-count';   // 之后会被填/被截
-  if (o.material.userData && o.material.userData.windParams) return 'wind';
-  if (INSTANCE_MERGE_SKIP_MATS.has(o.material)) return 'season-count';
+  if (!bamboo && o.material.userData && o.material.userData.windParams) return 'wind';
+  if (!bamboo && INSTANCE_MERGE_SKIP_MATS.has(o.material)) return 'season-count';
   if (anchorSet.has(o)) return 'perch-anchor';                         // 06d 蜻蜓停栖锚点按 (object, instanceId) 引用
   if (o.customDepthMaterial || o.customDistanceMaterial) return 'custom-depth';
   if (o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return 'custom-render';
@@ -148,7 +164,9 @@ export function mergeStatics(root){
     const blocked = instanceBlockReason(o, root, anchorSet);
     return {
       blocked,
-      geoKey: blocked ? null : geometrySignature(o.geometry),
+      /* 竹叶的键带区号后缀 ⇒ 只在同区内成组（不跨区拼成一个大包围球，视锥剔除还能按区生效）。 */
+      geoKey: blocked ? null : (geometrySignature(o.geometry) +
+              (o.userData.seasonBambooLeaf ? '|bamboo:' + bambooZone(o) : '')),
       matKey: o.material && o.material.uuid,
       cast: o.castShadow, recv: o.receiveShadow, layers: o.layers.mask,
       name: o.name, renderOrder: o.renderOrder, hasColor: !!o.instanceColor,
@@ -172,13 +190,20 @@ export function mergeStatics(root){
     im.layers.mask = rep.layers.mask; im.renderOrder = rep.renderOrder;
     im.name = rep.name || 'mergedInstances';
     im.userData.mergedFrom = members.length;          // 探针抓手：这是合批产物（季节/挂点代码不认这个键）
+    /* 竹叶：保留季节标记（12f collectSeasonCaches 在收尾里排在合批之后，会按新 count 重收 max），
+       并把组内叶序跨丛确定性洗匀 ⇒ 按比例缩 count = 三区均匀变稀，不会整丛削秃。 */
+    const isBamboo = !!rep.userData.seasonBambooLeaf;
+    if (isBamboo){ im.userData.seasonBambooLeaf = true; im.frustumCulled = rep.frustumCulled; }
+    const order = isBamboo ? seededShuffle(Array.from({ length: total }, (_, n) => n), BAMBOO_ZONE_SEED[bambooZone(rep)])
+                           : null;
     let k = 0;
     for (const o of members){
       _mw.multiplyMatrices(rootInv, o.matrixWorld);
       for (let i = 0; i < o.count; i++, k++){
+        const slot = order ? order[k] : k;
         o.getMatrixAt(i, _mi);
-        im.setMatrixAt(k, _mi.premultiply(_mw));
-        if (o.instanceColor){ o.getColorAt(i, _col); im.setColorAt(k, _col); }
+        im.setMatrixAt(slot, _mi.premultiply(_mw));
+        if (o.instanceColor){ o.getColorAt(i, _col); im.setColorAt(slot, _col); }
       }
     }
     im.instanceMatrix.needsUpdate = true;
@@ -210,6 +235,7 @@ export function mergeStatics(root){
   const bakeItems = [];
   for (const i of plan.bakes){
     const o = ims[i];
+    if (o.userData.seasonBambooLeaf) continue;   // HOT-12：落单竹叶不准展开成普通网格（会丢季节标记），原样保留
     /* 台账：这件 InstancedMesh 的全部实例世界矩阵（合批后原件会被 remove，
        门禁再想按几何参数找它就找不到了 —— 见 MERGE_LEDGER 的注释）。 */
     const worlds = [];

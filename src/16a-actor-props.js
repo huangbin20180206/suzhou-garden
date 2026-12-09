@@ -6,6 +6,9 @@
 //   · 草料捆（makeHayHandful + 秸秆贴图）与喂草手臂表 HAY_ARM
 // 这些常量由 16-actors 的 advance() 逐帧读取；道具本体的摆放也在那边（跟着手骨走）。
 import { THREE } from '../vendor.js';
+/* 命名空间导入：actor-sim 的 vendor 替身（probe/_actor-sim/stubs/vendor.mjs）不导出 mergeGeometries，
+   具名导入会在加载期直接 SyntaxError；这样写缺了只得到 undefined → 水桶退回逐件网格。 */
+import * as VENDOR from '../vendor.js';
 import { MAT } from './01-materials.js';
 import { mulberry32 } from './00-config.js';
 export const TEA_ARM = {
@@ -103,18 +106,27 @@ export function makeWaterBucket(parent){
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.125, 0.26, 14, 1, true), MAT.wood);
   body.position.y = 0.13;
   g.add(body);
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.125, 14).rotateX(-Math.PI / 2), MAT.woodDark);
-  bottom.position.y = 0.01;
-  g.add(bottom);
-  for (const y of [0.05, 0.21]){
+  /* HOT-13 同材质静态件合并：桶底+提梁（woodDark）→ 1 个，两道箍（harness）→ 1 个，每桶 6→4 个网格。
+     每帧只写组 g 的 position/rotation（16-actors 的 riteBucket 段），子节点无名字引用、无逐帧写入，可安全合。
+     高度先 translate 烘进几何（合并后子网格位于原点）。?propmerge=0 → 退回逐件网格，便于对比排查。 */
+  const noPropMerge = typeof location !== 'undefined' && new URLSearchParams(location.search).get('propmerge') === '0';
+  const darkGeos = [
+    new THREE.CircleGeometry(0.125, 14).rotateX(-Math.PI / 2).translate(0, 0.01, 0),
+    new THREE.TorusGeometry(0.15, 0.007, 4, 12, Math.PI).translate(0, 0.26, 0),
+  ];
+  const hoopGeos = [0.05, 0.21].map(y => {
     const r = 0.128 + (0.15 - 0.125) * (y / 0.26);
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r + 0.004, 0.006, 4, 16).rotateX(Math.PI / 2), MAT.harness);
-    hoop.position.y = y;
-    g.add(hoop);
-  }
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.007, 4, 12, Math.PI), MAT.woodDark);
-  handle.position.y = 0.26;
-  g.add(handle);
+    return new THREE.TorusGeometry(r + 0.004, 0.006, 4, 16).rotateX(Math.PI / 2).translate(0, y, 0);
+  });
+  const addMerged = (geos, mat) => {
+    let mg = null;
+    const merge = VENDOR.mergeGeometries;
+    if (!noPropMerge && merge){ try { mg = merge(geos, false); } catch (e){ mg = null; } }
+    if (mg){ g.add(new THREE.Mesh(mg, mat)); geos.forEach(x => x.dispose()); }
+    else geos.forEach(x => g.add(new THREE.Mesh(x, mat)));   // 合并失败或逃生口：逐件挂，画面不变
+  };
+  addMerged(darkGeos, MAT.woodDark);
+  addMerged(hoopGeos, MAT.harness);
   const water = new THREE.Mesh(new THREE.CircleGeometry(0.142, 14).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0x3E5A63, roughness: 0.18, metalness: 0.0 }));
   water.position.y = 0.22;

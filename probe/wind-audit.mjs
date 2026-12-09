@@ -41,7 +41,10 @@ const check = (name, ok, detail = '') => {
   page.on('pageerror', e => errs.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 
-  await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'load', timeout: scaleMs(90000) });
+  /* WIND_QS（2026-12-09）：追加查询串，用于验逃生路径（如 WIND_QS='?lanternmerge=0'）。
+     默认空串 ⇒ 地址与旧版逐字相同，现有门禁口径不变。 */
+  const QS = process.env.WIND_QS || '';
+  await page.goto(`http://127.0.0.1:${port}/index.html${QS}`, { waitUntil: 'load', timeout: scaleMs(90000) });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'),
     null, { timeout: scaleMs(90000) });
   /* ⚠️ 必须**等 GLB 到齐**再审计，不能固定 sleep：软渲染下首帧要 12~16 秒，
