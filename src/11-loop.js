@@ -568,7 +568,7 @@ const QOS = (()=>{
     if (st.low >= 6 && st.level < LEVELS.length - 1){
       queue(st.level + 1); st.low = 0; st.cool = 10; st.changes++;
       console.log('[QOS] 降档 → L' + (st.level + 1) + '（fps ' + fps + '）');
-      if (!_qosTold){ _qosTold = true; HOOKS.feedback?.('帧率不足，已自动降到较低画质'); }
+      if (!_qosTold){ _qosTold = true; HOOKS.feedback?.(VIEWER_OFF ? '帧率不足，已自动降到较低画质' : '画面有点卡，已调成更流畅的画质'); }   // V6：白话化；"画质"二字被 feedback-guard ③⑧ 断言，必须保留
     } else if (st.high >= 12 && st.level > 0){
       queue(st.level - 1); st.high = 0; st.cool = 10; st.changes++;
       console.log('[QOS] 升档 → L' + (st.level - 1) + '（fps ' + fps + '）');
@@ -1578,6 +1578,7 @@ function frameWork(){
     controls.update();
     VISTA.hide();
   }
+  afterIntroTick();   // V2/V4：放在分支外 —— 运镜中途进入步行也算"被打断"，不能漏判
   /* 自适应改档在这里落地（不是在上帧渲染完之后）：画布与 RT 的重建必须发生在
      本帧 composer.render() **之前**，否则浏览器会合成一张刚清空、还没画过的缓冲 ——
      那就是老黄 2026-11-02 报的"左键拖动出现黑框/黑屏闪烁"。 */
@@ -2054,7 +2055,10 @@ function startAfterWarm(){
             /* 首次引导：首帧之后才弹（早于此时画布还是白的，教人转视角没有意义）。
                ⚠️ 探针每次都是全新的 localStorage → 引导**一定会**出现。它非模态且首次交互即消失，
                  所以不会挡住任何门禁的点击。 */
-            guideMaybeAuto();
+            /* V2：运镜在播 ⇒ 交给主循环的 afterIntroTick 等它结束再弹；没放运镜（自动化 / 减弱动效 /
+               ?intro=0 / 分享链接）⇒ 照旧立刻弹，否则引导永远出不来。?viewer=0 走原路径。 */
+            if (!VIEWER_OFF && introActive()) _afterIntroPending = true;
+            else { guideMaybeAuto(); poolInviteOnce(); }
             /* 用户真正能动手的时刻（延迟批的着色器编译都在这之前付清）。
                ⚠️ 不往 BOOT.marks 里塞新刻度：warmboot-guard 断言"末刻度=首帧"，
                  那是对"暖机→首帧"这条链的契约，不该为了日志好看去改它。 */
@@ -2376,7 +2380,20 @@ if (GARDEN_DEBUG){
       用户已经会用了就别再教，顺带保证引导层**不可能**卡在探针的点击路径上。
    ⚠️ 气泡的按钮刻意**不放进 #env**：smoke 的「aria-pressed 齐全 / 触控命中区 ≥44px」
       只查 `#env button`，放进去会立刻红。 */
-const GUIDE_STEPS = [
+/* polish14 · 小白视角总开关：?viewer=0 一键退回 polish13 的口径（文案 / 引导时机 / 邀请 toast 全部还原）。
+   写法与全仓一致：URLSearchParams + try（隐私沙箱里 location 可能读不了）。 */
+const VIEWER_OFF = (() => { try { return new URLSearchParams(location.search).get('viewer') === '0'; } catch { return false; } })();
+/* V3：引导三步改白话。为什么：小白读不懂「1.6m」「四根轴」这种工程口吻；
+   触屏上没有鼠标，所以 textTouch 里绝不出现「右键」。旧文案原样留作 GUIDE_STEPS_OLD 给逃生口用。 */
+const GUIDE_STEPS_NEW = [
+  { sel:null,                   title:'壹 · 转一转',   text:'拖一拖转视角，滚轮推近拉远；双击某个东西，镜头就对准它；右键拖动可以平移。',
+    textTouch:'拖一拖转视角，双指捏合推近拉远；双击某个东西，镜头就对准它。' },
+  { sel:'#env .drawer-toggle',  title:'贰 · 换天时',   text:'点这里打开「游园设置」：换个时辰、季节、天气，园子跟着变。',
+    textTouch:'点左下角写着「游园设置」的方印：换个时辰、季节、天气，园子跟着变。' },   // 必须含"方印"：mobile-panel-guard 断言触屏文案指明点哪里
+  { sel:'button[data-act="tour"]', title:'叁 · 有人带', text:'点「巡游」，有人带你走一圈；「明信片」把这一刻存成一张画。',
+    textTouch:'点开左下的方印，再点「巡游」，有人带你走一圈；「明信片」把这一刻存成一张画。' },
+];
+const GUIDE_STEPS_OLD = [
   { sel:null,                   title:'壹 · 转一转',   text:'按住画布拖动，绕着园子转；滚轮推近拉远（能一路推到 1.6m 看细节）；双击某个东西＝把镜头对准它；右键拖动＝平移，走到院角去。',
     textTouch:'单指拖动绕着园子转；两指捏合推近拉远（能一路推到 1.6m 看细节）；双击某个东西＝把镜头对准它；两指拖动＝平移，走到院角去。' },
   { sel:'#env .drawer-toggle',  title:'贰 · 换天时',   text:'这里展开四根轴：时段 / 季节 / 天气 / 时辰 —— 随便换，园子跟着变。',
@@ -2384,6 +2401,23 @@ const GUIDE_STEPS = [
   { sel:'button[data-act="tour"]', title:'叁 · 有人带', text:'「巡游」自动带你逛一圈并讲解；「明信片」把这一刻存成一张画。',
     textTouch:'点开左下的方印，面板里除了四根轴，还有「巡游」和「明信片」：一个带你逛一圈并讲解，一个把这一刻存成一张画。' },
 ];
+const GUIDE_STEPS = VIEWER_OFF ? GUIDE_STEPS_OLD : GUIDE_STEPS_NEW;
+/* V2/V4：开场运镜在播时先记一笔，等它结束（走完或被打断，两者最终都是 INTRO.on→false）再弹。
+   为什么：原来引导和 5.4s 运镜同时出现，用户一边看飞行一边被要求读字，两头都没看进去。 */
+let _afterIntroPending = false;
+const POOL_INVITE_KEY = 'garden.poolInvite.v1';
+function poolInviteOnce(){
+  /* V4：只邀请一次（localStorage 记账）；自动化下不弹 —— feedback-guard 等门禁会数 toast，别给它们添噪声 */
+  if (VIEWER_OFF || PROBE_DRIVEN) return;
+  try { if (localStorage.getItem(POOL_INVITE_KEY) === '1') return; localStorage.setItem(POOL_INVITE_KEY, '1'); } catch { return; }
+  HOOKS.feedback?.('点一下池水试试', 'hint');
+}
+function afterIntroTick(){
+  if (!_afterIntroPending || introActive()) return;
+  _afterIntroPending = false;
+  guideMaybeAuto();
+  poolInviteOnce();
+}
 const GUIDE_KEY = 'garden.guided.v1';
 /* ?guide=1 强制弹出：给门禁（以及想预览引导的人）一条绕过"自动化下不自动弹"的路。
    没有它，guide-guard 就只能测 `guideStart()`，测不到真实用户会走的那条自动弹路径。 */

@@ -1179,11 +1179,14 @@ export function toggleMeteorScene(){
   syncEnvUI();
   syncEnvSoon();
 }
+/* polish14 逃生口（与 11-loop 的 VIEWER_OFF 同一判据；12 不反向 import 11，避免成环，故本地再读一次） */
+const VIEWER_OFF_ENV = (() => { try { return new URLSearchParams(location.search).get('viewer') === '0'; } catch { return false; } })();
 envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   /* polish12 · A4：灰天气按钮（aria-disabled）点击/回车/空格 ⇒ 不切天气，只说原因 */
-  if (b.getAttribute('aria-disabled') === 'true'){ if (b.title) HOOKS.feedback?.(b.title, 'hint'); return; }
+  /* polish14 · V6：原因后补一句出路（只说"不行"小白会卡住）；?viewer=0 退回只说原因 */
+  if (b.getAttribute('aria-disabled') === 'true'){ if (b.title) HOOKS.feedback?.(b.title + (VIEWER_OFF_ENV ? '' : '，试试别的天气'), 'hint'); return; }
   /* polish11 · T3 接口：B 线在 QOS.setMode(mode, opts) 里按 opts.via === 'ui' 决定要不要 toast
      「画质：均衡」。不传这一项，那条反馈永远不出现（且可选链会静默吞掉，不报错）。 */
   if (b.dataset.quality){ HOOKS.setQuality?.(b.dataset.quality, { via: 'ui' }); return; }

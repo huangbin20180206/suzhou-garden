@@ -28,6 +28,78 @@ import {
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };   // 隐私模式：读不到当没有
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式：写不进静默 */ } };
 
+/* ── polish14 · M 线（记得住、带得走）── 总逃生口 ?viewer=0 ⇒ 下面全部不装 */
+const VIEWER_ON = (() => { try { return new URLSearchParams(location.search).get('viewer') !== '0'; } catch { return true; } })();
+const TODAY_KEY = 'garden.today.v1';            // 与 11e-postcard 同名键：{ d: 本机日期, e: [事件…] }，只存本机
+const HINT_SHOT_KEY = 'garden.hint.shot.v1', HINT_SND_KEY = 'garden.hint.sound.v1';
+const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/* M4：记一条「今日所遇」（同日去重、最多留 6 条，明信片只取前 3） */
+function logToday(label){
+  if (!VIEWER_ON) return;
+  const d = localYmd(new Date());
+  let o = null;
+  try { o = JSON.parse(lsGet(TODAY_KEY) || 'null'); } catch { o = null; }
+  if (!o || o.d !== d || !Array.isArray(o.e)) o = { d, e: [] };
+  if (o.e.includes(label) || o.e.length >= 6) return;
+  o.e.push(label);
+  lsSet(TODAY_KEY, JSON.stringify(o));
+}
+/* M3 字幕表：只挑小白看得懂的四个节点，其余阶段不出声 */
+const VISIT_CAPTION = { carIn: '客至，门房通报', serve: '奉茶待客', tour: '主客同游园中', wave: '送客出门' };
+
+function initViewerM({ Snd }){
+  if (!VIEWER_ON) return;
+  /* M3 + M4：2Hz 轮询（不进渲染循环）。actorVisit 走动态 import —— 复用 11-loop 已求值的同一模块实例，
+     不改 ESM 求值顺序（静态 import 可能把 16-actors 提前求值，动到 actor-replay 的随机数基线）。只读，不写任何演员状态。 */
+  let lastPhase = null, actorVisit = null;
+  import('./16-actors.js').then(m => { actorVisit = m.actorVisit; }).catch(() => {});
+  setInterval(() => {
+    if (document.hidden) return;
+    try {
+      if (actorVisit){
+        const ph = actorVisit().phase;
+        if (ph !== lastPhase){
+          lastPhase = ph;
+          /* 门禁（webdriver）不弹字幕：免得盖掉 feedback-guard 等在等的回执文本 */
+          if (VISIT_CAPTION[ph] && !PROBE_DRIVEN) feedback(VISIT_CAPTION[ph], 'info');
+          if (ph === 'offer' || ph === 'tea') logToday('见奉茶');
+          if (ph === 'carIn') logToday('迎宾客');
+        }
+      }
+      if (fireworksState().on) logToday('看烟花');
+      const w = String(ENV.weather || '');
+      if (/rain/.test(w)) logToday('听雨');
+      else if (/snow/.test(w)) logToday('赏雪');
+    } catch { /* 读不到就当没发生 */ }
+  }, 500);
+  if (PROBE_DRIVEN) return;   // M2 / M5 是定时首次提示：门禁下不弹，免得干扰时序
+  /* M2：停留约 25s 后一次性提示明信片 */
+  if (!lsGet(HINT_SHOT_KEY)){
+    setTimeout(() => {
+      if (lsGet(HINT_SHOT_KEY)) return;
+      lsSet(HINT_SHOT_KEY, '1');
+      HOOKS.feedback?.('按 P 或点📷，留一张明信片', 'hint');
+    }, 25000);
+  }
+  /* M5：首次交互时音景没开 ⇒ 轻提示一次。延 400ms：让音景存档的"首手势兑现"先跑完；点的就是音景/按 M 则不提示 */
+  if (!lsGet(HINT_SND_KEY)){
+    const arm = (e) => {
+      removeEventListener('pointerup', arm, true);
+      removeEventListener('keydown', arm, true);
+      const onSoundBtn = e.target && e.target.closest && e.target.closest('[data-act="sound"]');
+      const isM = e.type === 'keydown' && (e.key === 'm' || e.key === 'M');
+      if (onSoundBtn || isM) return;
+      setTimeout(() => {
+        if (Snd && Snd.on) return;
+        lsSet(HINT_SND_KEY, '1');
+        HOOKS.feedback?.('按 M 或点🔊听园', 'hint');
+      }, 400);
+    };
+    addEventListener('pointerup', arm, true);
+    addEventListener('keydown', arm, true);
+  }
+}
+
 /* ── 明信片闲章（2026-12-07）── 每次钤印时现读（URL > 存档 > 「云根」），不缓存：
    用户在浮层里改完印文，下一张明信片立刻生效；判定与清洗全在 00c-ux §14。 */
 export function currentSeal(){
@@ -688,11 +760,13 @@ export function initUx({ Snd, QOS }){
   if (!PROBE_DRIVEN){
     let fedHintShown = false;
     HOOKS.onPondClick = () => {
+      logToday('喂锦鲤');   // M4（?viewer=0 时 logToday 自己不写）
       if (fedHintShown) return;
       fedHintShown = true;
       toast('投饵惊鲤 · 水波漾开，锦鲤循声而来');
     };
   }
   addEventListener('hashchange', () => { if (applySharedView(location.hash)) toast('已按链接换到分享的景色'); });
+  initViewerM({ Snd });
   return { saveSound };
 }

@@ -9,6 +9,27 @@
    · 2026-12-07 闲章可自定：印文 / 朱白由注入的 getSeal() 在钤印时取；排版是本文件导出的纯函数 sealLayout。
    · 11-loop 保留同名导出包装（queuePostcard / longExposureData / seasonsLayout …），HOOKS 与门禁入口不变。 */
 
+/* polish14 · M1/M4：唯一的例外 import —— 12j 是纯函数模块（只依赖零依赖的 12h-solar，不碰 THREE/DOM、
+   不消耗 Math.random），提前求值不改变任何场景状态。逃生口 ?viewer=0 ⇒ 题款与「今日所遇」都不画。 */
+import { solarTermOf, parseRealSeasonParam } from './12j-solarterm.js';
+const VIEWER_ON = (() => { try { return new URLSearchParams(location.search).get('viewer') !== '0'; } catch { return true; } })();
+/* 「今日所遇」由 11c-ux 写入（键名两边一致）；只认本机当天，跨日即作废 */
+const TODAY_KEY = 'garden.today.v1';
+const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function todayEvents(){
+  try {
+    const o = JSON.parse(localStorage.getItem(TODAY_KEY) || 'null');
+    return o && o.d === localYmd(new Date()) && Array.isArray(o.e) ? o.e.slice(0, 3) : [];
+  } catch { return []; }
+}
+function termLine(){
+  try {
+    const { date } = parseRealSeasonParam(location.search);   // ?jieqiDate= 钉日（复现用），否则今天
+    const st = solarTermOf(date || new Date());
+    return `${st.name} · ${st.houText}`;
+  } catch { return ''; }
+}
+
 /* ══ 明信片 ══
    渲染画布本来就不含 DOM 覆盖层（面板/统计都是 HTML 元素），无需隐藏界面。
    ⚠️ 画布没有 preserveDrawingBuffer：缓冲在合成后随时可能失底。
@@ -147,6 +168,19 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     g2.fillText(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
                  c.width - pad, c.height - pad);
     g2.textAlign = 'left';
+    if (VIEWER_ON){
+      /* M1：节气 · 候名落在「远香堂」之上一行（不改原有两行文字，门禁/样张口径不变） */
+      const tl = termLine();
+      if (tl) g2.fillText(tl, pad, c.height - pad - px * 3.3);
+      /* M4：左上角「今日所遇」≤3 条；起点在装裱框内（避开 season 门的 2,2 角点） */
+      const ev = todayEvents();
+      if (ev.length){
+        g2.font = `${px * 0.6}px "Songti SC","SimSun",serif`;
+        let y = pad * 2.2;
+        g2.fillText('今日所遇', pad * 1.6, y);
+        for (const e of ev){ y += px * 0.85; g2.fillText('· ' + e, pad * 1.6, y); }
+      }
+    }
 
     /* ── 装裱：内缩一圈留白细框，宣纸镶边的观感（画框先画，别盖住字）── */
     g2.shadowBlur = 0;

@@ -184,6 +184,13 @@
   }
   /* 展开时 ✦ 转 45°（视觉上从"星"读成"开"，与面板弹出的动作同向） */
   #env.expanded .drawer-toggle::before{ transform:rotate(45deg); }
+  /* polish14 · V1：方印竖排「✦ + 游园设置」。为什么：无字翻盖小白找不到入口；不加宽不加按钮，触控尺寸不变。 */
+  #env .drawer-toggle .dt-label{ display:none; }
+  html:not(.viewer-off) #env .drawer-toggle{ flex-direction:column; gap:2px; }
+  html:not(.viewer-off) #env .drawer-toggle::before{ font-size:18px; }
+  html:not(.viewer-off) #env .drawer-toggle .dt-label{ display:block; font-size:10px; line-height:1; color:var(--江南-米白); white-space:nowrap; pointer-events:none; }
+  /* polish14 · V5：触屏没有键盘，快捷键字母串是噪声 ⇒ 即便勾了「快捷键」也不显示（时辰气泡除外） */
+  @media (hover:none){ html:not(.viewer-off) body.show-keys #env .hint:not(#hourReadout){ display:none; } }
   #env.expanded .drawer-toggle, #env.expanded .drawer-toggle:hover{
     background:linear-gradient(145deg, var(--江南-木褐), var(--江南-墨黑));
   }
@@ -658,6 +665,8 @@
     }
     #env .drawer-toggle:hover:not(:disabled){ transform:none; box-shadow:0 3px 10px rgba(0,0,0,.40); }
     #env .drawer-toggle::before{ font-size:27px; }
+    html:not(.viewer-off) #env .drawer-toggle::before{ font-size:20px; }       /* V1：窄屏留字，图标让位 */
+    html:not(.viewer-off) #env .drawer-toggle .dt-label{ font-size:11px; }
     #env .drawer-content{
       width: calc(100vw - 22px);
       max-width: calc(100vw - 22px);
@@ -967,7 +976,9 @@
 <!-- 端午节文物 · 抽屉式控制面板 -->
 <div id="env">
   <!-- 抽屉翻盖开关 -->
-  <button type="button" class="drawer-toggle" aria-label="展开/收起控制面板" aria-expanded="false" aria-controls="drawer-content"></button>
+  <!-- polish14 · V1：方印下加可见小字。aria-label 不动（读屏口径不变）；?viewer=0 由下方脚本打 html.viewer-off 隐藏。 -->
+  <button type="button" class="drawer-toggle" aria-label="展开/收起控制面板" aria-expanded="false" aria-controls="drawer-content"><span class="dt-label" aria-hidden="true">游园设置</span></button>
+  <script>try{if(new URLSearchParams(location.search).get('viewer')==='0')document.documentElement.classList.add('viewer-off')}catch(e){}</script>
 
   <!-- 抽屉展开内容区 -->
   <div class="drawer-content" id="drawer-content">
@@ -1069,7 +1080,7 @@
            夜间设计一场壮丽的流星雨"）：与「看烟花」同款的**一键情境**按钮 —— 流星雨只在
            **晴朗的夜**出现（门控在 12b-sky 的 _mtOn），点它先设 夜+晴（**季节不动**：老黄要
            四季都有，流星自身按季节换辐射点），再飞到「流星雨」机位（默认俯视机位看不到天）。 -->
-      <button data-act="meteor" aria-label="看流星雨" title="看流星雨：夜 + 晴，四季各有一场（一键开/关；可与灯会、烟花同时开）（;）">流星雨</button>
+      <button data-act="meteor" aria-label="看流星雨" title="看流星雨：夜 + 晴，四季各有一场（一键开/关；可与灯会、烟花同时开）">流星雨</button>
       <span class="hint">C D V B N ;</span>
     </div>
     <div class="row" data-group="q">

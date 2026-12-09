@@ -386,7 +386,10 @@ export function slowNotice(){
   if (dt < 1) return null;                     // 窗口太短，速率没意义
   const bps = (last.bytes - first.bytes) / dt;
   if (bps >= CFG_PRELOAD.slowBps) return null;
-  return { bps, text: '网络较慢 · 可下载离线版 ' + OFFLINE_URL };
+  /* polish14 · V5：提示里不放长网址（小白看着像报错，手机上还会撑破一行）；OFFLINE_URL 常量保留给 __garden 诊断。 */
+  let viewerOff = false;
+  try { viewerOff = new URLSearchParams(location.search).get('viewer') === '0'; } catch { /* 读不了按新口径 */ }
+  return { bps, text: viewerOff ? '网络较慢 · 可下载离线版 ' + OFFLINE_URL : '网络较慢，请稍候' };
 }
 
 /* ── 进度文案：下载段与暖编译段说**两件不同的事**，文案必须能分开 ────────────
