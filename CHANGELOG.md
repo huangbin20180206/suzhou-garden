@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+### 2026-12-09 · fix：游廊地面夜里发白光（材质键静默缺失）
+
+- **现象**：上元灯夜等夜景下，游廊四段廊道地面变成四块发光白板。全光源关掉、后处理关掉、光斑光团全隐藏，
+  画面都毫无变化 —— 因为它根本不是光照。
+- **根因**：`src/04-buildings.js` 的 `makeCorridor` 写的是 `mesh(box(...), MAT.paving, …)`，
+  而 **`MAT` 里从来没有 `paving` 这个键**（全项目也只有这一处引用它）。
+  `new THREE.Mesh(geo, undefined)` 被 three **静默兜底**成纯白 `MeshBasicMaterial`（不吃光照），
+  于是白天混在强光里看不出来，入夜就是白板。
+- **修法**：不往 `MAT` 加键，改成就地按廊段建材质 —— 铺地贴图的 `repeat` 必须随廊段尺寸走，
+  共享一个 `MAT` 键做不到。四段各自 clone 一份 `pavingTex` / `pavingNormalTex` 并设 repeat，
+  登记雪/湿天气角色（与 `07-ground` 的 `makePaving` 同一口径）。
+  廊道地面从纯白变成青砖铺装，雨天变亮、雪天积雪。
+- **新增门禁 `probe/mat-key-guard.mjs`**（并入 `npm run audit`）：扫描全部 `src/*.js` 的 `MAT.<键>` 引用，
+  逐个比对 `01-materials.js` 的 MAT 字面量与静态可判定的 `MAT.x =` 赋值；动态建键走白名单且白名单不许过期。
+  已做负例自检：注入 `MAT.pavingBOGUS` 当场报红。
+- **`sw.js` CACHE 不变**：本批只改 `src/*.js`（network-first），未动 SHELL / GLBS 成员。
+
+#### 逃生口（本批新增）
+
+| 开关 | 回退内容 |
+|---|---|
+| （无） | 这是修 bug，没有可回退的旧行为 —— 旧行为就是白板 |
+
 ### 2026-12-09 · polish14：小白视角（看得懂、找得到、记得住、带得走）
 
 - **入口**：方印翻盖按钮下加小字「游园设置」，窄屏也显示（✦ 27 → 20px，按钮仍为 56×56）。

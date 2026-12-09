@@ -2,7 +2,7 @@
 import { THREE } from '../vendor.js';
 import { makeWisteria } from './06j-herbs.js';
 import { mesh, box, makeQueTu, makeGuaLuo, makeLatticePanel, makeChangChuang, makeJiangnanWindow, makeChineseRoof, makeCeiling, instancedBoxes, instancedRoundRafters, DOUGONG_H, instancedGeo, makeDougongGeo, makeColumn, makeCorrugatedSlab } from './03-factory.js';
-import { MAT, HALL_GLOW, makeInkWashTex, makePlaqueTex, makePlaqueMaterial } from './01-materials.js';
+import { MAT, HALL_GLOW, makeInkWashTex, makePlaqueTex, makePlaqueMaterial, pavingTex, pavingNormalTex, registerWeatherRoles } from './01-materials.js';
 import { bootMark } from './00-config.js';
 /* 匾额文字取自景点名常量（主堂/凉亭以后改名只改 03a-names 一处） */
 import { SITE_LABELS, HALL_COUPLET } from './03a-names.js';
@@ -743,7 +743,22 @@ export function makeCorridor(points, width = 3.0){
     });
 
     // 廊道铺面：青石板落地，避免廊柱/美人靠悬空在草地上
-    const deck = mesh(box(len + 0.18, deckTh, width + 0.18), MAT.paving, { name:'corridorDeck' });
+    /* ⚠️ 2026-12-09：这里原来写的是 `MAT.paving`，而 **MAT 里从来没有这个键** ——
+       `mesh(geo, undefined)` 被 three 兜底成纯白 MeshBasicMaterial（不吃光照），
+       白天混在强光里看不出来，入夜四段廊道变成四块发光白板（上元灯夜被老黄拍到）。
+       ⇒ 就地按段建材质，不往 MAT 里加键：铺地贴图的 repeat 必须随廊段尺寸走，
+         共享一个 MAT 键做不到（那样要么拉花、要么四段被迫同一比例）。
+       同形状的静默失败已由 probe/mat-key-guard.mjs 钉住。 */
+    const deckTex = pavingTex.clone();
+    deckTex.needsUpdate = true;
+    deckTex.repeat.set(len / 2.6, (width + 0.18) / 2.6);
+    const deckNormal = pavingNormalTex.clone();
+    deckNormal.needsUpdate = true;
+    deckNormal.repeat.copy(deckTex.repeat);
+    const deckMat = registerWeatherRoles(
+      new THREE.MeshStandardMaterial({ map: deckTex, normalMap: deckNormal,
+        roughness: 0.82, metalness: 0.02, envMapIntensity: 0.5 }), { snow: 1, wet: 1 });
+    const deck = mesh(box(len + 0.18, deckTh, width + 0.18), deckMat, { name:'corridorDeck' });
     deck.position.set(0, deckY, 0);
     deck.receiveShadow = true;
     seg.add(deck);
