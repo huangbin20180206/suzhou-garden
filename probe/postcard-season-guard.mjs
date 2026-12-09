@@ -25,7 +25,11 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 
-const OUT_DIR = 'docs/gate-evidence/2026-11-16-seasons-postcard';
+/* 证据图落点（2026-12-09 · polish15 改）：原来直接覆盖 docs/gate-evidence/…/01-seasons-quad.png，
+   而那张图是**入库的归档证据**（478ddae 提交）—— 每跑一次门禁就把它改脏，得手动 git checkout 还原
+   （HANDOFF-polish14 §5.1）。门禁的产物本来就该是临时文件：落到 outputs/_diag/（已 gitignore），
+   归档图只在"要更新证据"时由人显式重新生成并提交。 */
+const OUT_DIR = 'outputs/_diag';
 const MIN_PAIR_DIFF = 2.5;    // 逐像素平均差下限：噪声底 0.00、实测最小一对 5.04（春↔夏），取一半余量
 
 const server = makeStaticServer(path.resolve(fileURLToPath(new URL('../', import.meta.url))));
@@ -126,7 +130,7 @@ try {
   fs.writeFileSync(path.join(OUT_DIR, '01-seasons-quad.png'), png);
   fs.mkdirSync('outputs/_diag', { recursive: true });
   fs.writeFileSync('outputs/_diag/seasons-quad-20261117.png', png);
-  console.log('SAVED', path.join(OUT_DIR, '01-seasons-quad.png'), png.length + 'B');
+  console.log('SAVED', path.join(OUT_DIR, '01-seasons-quad.png'), png.length + 'B', '（临时目录，不入库；要更新归档证据请手动复制到 docs/gate-evidence/）');
 
   assert.deepEqual(errors, [], 'no page errors');
   console.log('ALL PASS: seasons button / settleEnv lands instantly / four quadrants differ / paper margin / season restored / page errors');

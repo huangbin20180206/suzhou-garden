@@ -23,14 +23,14 @@ import {
   SEEN_KEY, parseSeen, serializeSeen, encodeView, decodeView,
   MOTION, isHelpToggleKey, isZenToggleKey, CURATED_SCENES, findCuratedScene,
   SEAL_KEY, SEAL_DEFAULT, SEAL_MAX, sanitizeSealText, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
+  VIEWER_ON, TODAY_KEY, HINT_FORCE, HINT_SHOT_MS,
 } from './00c-ux.js';
 
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };   // 隐私模式：读不到当没有
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式：写不进静默 */ } };
 
-/* ── polish14 · M 线（记得住、带得走）── 总逃生口 ?viewer=0 ⇒ 下面全部不装 */
-const VIEWER_ON = (() => { try { return new URLSearchParams(location.search).get('viewer') !== '0'; } catch { return true; } })();
-const TODAY_KEY = 'garden.today.v1';            // 与 11e-postcard 同名键：{ d: 本机日期, e: [事件…] }，只存本机
+/* ── polish14 · M 线（记得住、带得走）── 总逃生口 ?viewer=0 ⇒ 下面全部不装
+   VIEWER_ON / TODAY_KEY 自 polish15 起在 00c-ux（跨模块同名键只留一份） */
 const HINT_SHOT_KEY = 'garden.hint.shot.v1', HINT_SND_KEY = 'garden.hint.sound.v1';
 const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /* M4：记一条「今日所遇」（同日去重、最多留 6 条，明信片只取前 3） */
@@ -60,8 +60,9 @@ function initViewerM({ Snd }){
         const ph = actorVisit().phase;
         if (ph !== lastPhase){
           lastPhase = ph;
-          /* 门禁（webdriver）不弹字幕：免得盖掉 feedback-guard 等在等的回执文本 */
-          if (VISIT_CAPTION[ph] && !PROBE_DRIVEN) feedback(VISIT_CAPTION[ph], 'info');
+          /* 门禁（webdriver）不弹字幕：免得盖掉 feedback-guard 等在等的回执文本。
+             `?hint=1` 强制放行（polish15）—— 见 00c-ux 的 HINT_FORCE 注释。 */
+          if (VISIT_CAPTION[ph] && (!PROBE_DRIVEN || HINT_FORCE)) feedback(VISIT_CAPTION[ph], 'info');
           if (ph === 'offer' || ph === 'tea') logToday('见奉茶');
           if (ph === 'carIn') logToday('迎宾客');
         }
@@ -72,14 +73,16 @@ function initViewerM({ Snd }){
       else if (/snow/.test(w)) logToday('赏雪');
     } catch { /* 读不到就当没发生 */ }
   }, 500);
-  if (PROBE_DRIVEN) return;   // M2 / M5 是定时首次提示：门禁下不弹，免得干扰时序
-  /* M2：停留约 25s 后一次性提示明信片 */
+  /* M2 / M5 是定时首次提示：门禁下不弹，免得干扰时序。
+     `?hint=1` 强制放行（polish15）：否则这两条在全部门禁里零自动覆盖，坏了没人知道。 */
+  if (PROBE_DRIVEN && !HINT_FORCE) return;
+  /* M2：停留约 25s 后一次性提示明信片（?hintshoot=<ms> 给门禁压时间，见 00c-ux） */
   if (!lsGet(HINT_SHOT_KEY)){
     setTimeout(() => {
       if (lsGet(HINT_SHOT_KEY)) return;
       lsSet(HINT_SHOT_KEY, '1');
       HOOKS.feedback?.('按 P 或点📷，留一张明信片', 'hint');
-    }, 25000);
+    }, HINT_SHOT_MS);
   }
   /* M5：首次交互时音景没开 ⇒ 轻提示一次。延 400ms：让音景存档的"首手势兑现"先跑完；点的就是音景/按 M 则不提示 */
   if (!lsGet(HINT_SND_KEY)){

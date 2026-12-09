@@ -12,21 +12,30 @@
 /* polish14 · M1/M4：唯一的例外 import —— 12j 是纯函数模块（只依赖零依赖的 12h-solar，不碰 THREE/DOM、
    不消耗 Math.random），提前求值不改变任何场景状态。逃生口 ?viewer=0 ⇒ 题款与「今日所遇」都不画。 */
 import { solarTermOf, parseRealSeasonParam } from './12j-solarterm.js';
-const VIEWER_ON = (() => { try { return new URLSearchParams(location.search).get('viewer') !== '0'; } catch { return true; } })();
-/* 「今日所遇」由 11c-ux 写入（键名两边一致）；只认本机当天，跨日即作废 */
-const TODAY_KEY = 'garden.today.v1';
+import { VIEWER_ON, TODAY_KEY } from './00c-ux.js';
+/* 「今日所遇」由 11c-ux 写入（键名两边一致）；只认本机当天，跨日即作废。VIEWER_ON / TODAY_KEY 见 00c-ux */
 const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function todayEvents(){
+/* 两个纯函数导出（2026-12-09 · polish15）：此前它们只以内联形式存在 ⇒ 只有像素门禁看得见，
+   文本断言为零。抽成带参数的纯函数后 node 单测可以直接钉住"题款一行写什么"。
+   ⚠️ 不读模块外的可变状态：date / 原始串 / 已解析对象都从参数进，浏览器里由下面两个包装补上。 */
+export function termLineOf(date){
   try {
-    const o = JSON.parse(localStorage.getItem(TODAY_KEY) || 'null');
-    return o && o.d === localYmd(new Date()) && Array.isArray(o.e) ? o.e.slice(0, 3) : [];
-  } catch { return []; }
+    const st = solarTermOf(date);
+    return `${st.name} · ${st.houText}`;
+  } catch { return ''; }
+}
+export function todayEventsOf(parsed, todayYmd){
+  /* parsed = JSON.parse(localStorage[TODAY_KEY]) 的结果；跨日 / 坏值 ⇒ 空数组 */
+  return parsed && parsed.d === todayYmd && Array.isArray(parsed.e) ? parsed.e.slice(0, 3) : [];
+}
+function todayEvents(){
+  try { return todayEventsOf(JSON.parse(localStorage.getItem(TODAY_KEY) || 'null'), localYmd(new Date())); }
+  catch { return []; }
 }
 function termLine(){
   try {
     const { date } = parseRealSeasonParam(location.search);   // ?jieqiDate= 钉日（复现用），否则今天
-    const st = solarTermOf(date || new Date());
-    return `${st.name} · ${st.houText}`;
+    return termLineOf(date || new Date());
   } catch { return ''; }
 }
 

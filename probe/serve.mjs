@@ -29,7 +29,36 @@ const MIME = {
   '.svg':  'image/svg+xml',
 };
 
-http.createServer((req, res) => {
+/* ── 空闲退出（2026-12-09 · polish15）──
+   老问题：`npm run serve` 有时不退出，一直占着 8935 —— 下次起预览就绑不上端口，
+   还得去 PowerShell 用 Get-CimInstance 查 PID 再结束（HANDOFF-polish14 §5.4）。
+   为什么会有"有时不退出"：命令行窗口被关掉时，某些 shell（尤其 Git Bash 里 Ctrl+C 后
+   父进程先走）不会把信号传到 node 子进程，它就变成孤儿继续监听。
+   判据不用信号，用**有没有人在访问**：连续 IDLE_MS 没有请求就自己收工。
+   不影响正常使用 —— 开着页面看园子时每几秒就有请求（SW / 资产），不会误杀；
+   真要长时间挂着，`SERVE_IDLE=0 npm run serve` 关掉这条。 */
+const IDLE_MS = (() => {
+  const v = Number(process.env.SERVE_IDLE);
+  return Number.isFinite(v) && v >= 0 ? v : 30 * 60 * 1000;   // 默认 30 分钟；0 = 永不退出
+})();
+let _lastHit = Date.now();
+const touch = () => { _lastHit = Date.now(); };
+if (IDLE_MS > 0){
+  /* 检查粒度取 min(60s, IDLE_MS/4)：默认 30 分钟时每 60s 看一眼（够省），
+     SERVE_IDLE 设成几秒做验证时也能在两三秒内响应 —— 否则要干等 60s 才第一次检查。 */
+  const iv = setInterval(() => {
+    if (Date.now() - _lastHit < IDLE_MS) return;
+    const idleTxt = IDLE_MS >= 60000 ? `${Math.round(IDLE_MS / 60000)} 分钟` : `${Math.round(IDLE_MS / 1000)} 秒`;
+    console.log(`\n[serve] 已经 ${idleTxt}没有任何请求，自动退出（SERVE_IDLE=0 可关掉）。`);
+    clearInterval(iv);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();      // 有长连接挂着时 2s 后强退
+  }, Math.max(250, Math.min(60 * 1000, IDLE_MS / 4)));
+  iv.unref();
+}
+
+const server = http.createServer((req, res) => {
+  touch();
   const resolved = resolveStaticPath(ROOT, req.url);
   if (resolved.status !== 200) { res.writeHead(resolved.status); res.end(); return; }
   const { pathname: p, file } = resolved;

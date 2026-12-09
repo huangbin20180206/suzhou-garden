@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createPostcards, sealLayout } from '../src/11e-postcard.js';
+import { createPostcards, sealLayout, termLineOf, todayEventsOf } from '../src/11e-postcard.js';
 
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -35,8 +35,14 @@ function deps(){
   return { d, seen, ws, clock: () => clock };
 }
 
-test('① 零 import，工厂调用零 Math.random', () => {
-  assert.ok(!/^\s*import\s/m.test(strip(read('src/11e-postcard.js'))), '叶子模块不得 import');
+test('① 零非纯函数 import，工厂调用零 Math.random', () => {
+  /* 2026-12-09（polish15）：本条原为"零 import"，但 polish14 起本模块已有两条例外 import ——
+     12j-solarterm（纯函数，不碰 THREE/DOM、不耗随机）与 00c-ux（零依赖常量表）。
+     原断言从那时起就是**红的**，一直没人发现（本单测不在日常三连里跑）。
+     现在校验的才是真正要守的性质：只许从这两个纯/零依赖模块 import。 */
+  const imports = [...strip(read('src/11e-postcard.js')).matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
+  const ALLOWED = new Set(['./12j-solarterm.js', './00c-ux.js']);
+  assert.deepEqual(imports.filter(p => !ALLOWED.has(p)), [], '叶子模块只许 import 纯函数/零依赖模块');
   const orig = Math.random; let n = 0;
   Math.random = () => { n++; return orig(); };
   try { createPostcards(deps().d); } finally { Math.random = orig; }
@@ -124,4 +130,28 @@ test('④′ 钤印时取注入的 getSeal；未注入回落「云根」', () =>
     createPostcards(d2).postcardData();
     assert.ok(texts.includes('云') && texts.includes('根'), '未注入 ⇒ 云根');
   } finally { globalThis.document = g0; }
+});
+
+/* ── ⑤ 题款节气 / 今日所遇的**字符串**断言（2026-12-09 · polish15）──
+   此前这两处只有像素门禁（postcard-guard 比四个季节格子的平均色），
+   文字到底是什么没有任何测试看着 —— 改一个错字、把节气名换成邻节气、把「今日所遇」
+   截断到 4 条，全部门禁都不会红。抽成纯函数后在这里钉死。 */
+test('⑤ 题款节气：钉日 → 稳定字符串（名称 · 候）', () => {
+  /* 北京正午的 UTC 表示（parseRealSeasonParam 的算法：Date.UTC(y, m-1, d, 4)） */
+  assert.equal(termLineOf(new Date(Date.UTC(2026, 11, 9, 4))), '大雪 · 鹖鴠不鸣');
+  assert.equal(termLineOf(new Date(Date.UTC(2026, 5, 21, 4))), '夏至 · 鹿角解');
+  /* 格式契约：中文名 · 空格 · 中文字 · 中间那个间隔号是 U+00B7 */
+  assert.match(termLineOf(new Date(Date.UTC(2026, 11, 9, 4))), /^[\u4e00-\u9fa5]{2} · [\u4e00-\u9fa5]+$/);
+  /* 坏输入不许抛：明信片不能因为题款算不出来就整张画不出来 */
+  assert.equal(termLineOf(new Date('not a date')), '');
+});
+
+test('⑤′ 今日所遇：同日取前 3 条，跨日/坏值全空', () => {
+  const today = '2026-12-09';
+  assert.deepEqual(todayEventsOf({ d: today, e: ['迎宾客', '见奉茶', '听雨', '看烟花'] }, today),
+    ['迎宾客', '见奉茶', '听雨'], '最多 3 条，按写入顺序');
+  assert.deepEqual(todayEventsOf({ d: '2026-12-08', e: ['迎宾客'] }, today), [], '跨日作废');
+  assert.deepEqual(todayEventsOf(null, today), [], '没存过');
+  assert.deepEqual(todayEventsOf({ d: today, e: 'not-an-array' }, today), [], '坏值当空');
+  assert.deepEqual(todayEventsOf({ d: today, e: [] }, today), [], '空数组');
 });

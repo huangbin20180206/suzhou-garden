@@ -59,6 +59,17 @@ eq('局部绑定收形参',
    localBindings('function f(x, y){ const z = 1; }').has('z'), true);
 eq('局部绑定收解构',
    localBindings('const { p, q } = o;').has('q'), true);
+/* 逗号多声明（2026-12-09 · polish15 修 import-audit 假红）：
+   `let lastPhase = null, actorVisit = null;` —— 旧写法只收第一个名字，逗号后面的被当成
+   "用了别人导出的同名符号却没 import"。11c-ux 的 actorVisit 就是这样被误报了几个月。 */
+eq('局部绑定收逗号多声明（第二个）',
+   localBindings('let lastPhase = null, actorVisit = null;').has('actorVisit'), true);
+eq('局部绑定收逗号多声明（第三个）',
+   localBindings('const a = 1, b = 2, c = 3;').has('c'), true);
+eq('逗号多声明不误收函数调用实参',
+   localBindings('const x = f(p, q);').has('q'), false);
+eq('逗号多声明不误收对象字面量里的键',
+   localBindings('let o = { a: 1, b: 2 };').has('b'), false);
 eq('identsOf 含 $ 名字',
    identsOf('let y = $foo + 1;').has('$foo'), true);
 eq('identsOf 排除属性名',

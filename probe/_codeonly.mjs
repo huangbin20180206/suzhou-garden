@@ -154,6 +154,14 @@ export function localBindings(src){
   const s = new Set();
   const add = txt => { for (const m of String(txt).matchAll(/[A-Za-z_$][\w$]*/g)) s.add(m[0]); };
   for (const m of src.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g)) s.add(m[1]);
+  /* 逗号多声明（2026-12-09 · polish15 修假红）：`let lastPhase = null, actorVisit = null;`
+     上面那条正则只收**第一个**名字，逗号后面的 actorVisit 既不在 top 也不在 loc ⇒
+     11c-ux 被判"用了 actorVisit（16-actors 导出）但没 import"，而它其实是本地变量
+     （从动态 `import('./16-actors.js')` 拿到函数后赋进去的）。
+     只认 `名字 =` 形态，避开 `f(a, b)` 这类调用实参被误收。 */
+  for (const m of src.matchAll(/\b(?:const|let|var)\s+([^\n;]*)/g)){
+    for (const d of m[1].matchAll(/(?:^|,)\s*([A-Za-z_$][\w$]*)\s*=/g)) s.add(d[1]);
+  }
   for (const m of src.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}/g)) add(m[1]);
   for (const m of src.matchAll(/\b(?:const|let|var)\s*\[([^\]]*)\]/g)) add(m[1]);
   for (const m of src.matchAll(/\bcatch\s*\(\s*([A-Za-z_$][\w$]*)/g)) s.add(m[1]);

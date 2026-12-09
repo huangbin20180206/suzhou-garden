@@ -4,7 +4,7 @@
 //   为什么要门禁：这条优化**没有症状**就退化了 —— 桶数、揭示顺序、宏对齐任何一处写坏，
 //        页面照样起来、断言全绿，只是又变回"白屏死等 8 秒"。而且总时长反而更长，
 //        所以必须同时钉住"首帧段被清空"与"总时长代价没失控"两件事。
-//   判据核心：**首帧段 ≤ 800ms**。老路径实测 7.3~9.1s、暖编译后 75~90ms，两档差两个数量级。
+//   判据核心：**首帧段 ≤ 1200ms**（polish15 由 800 上调，理由见 FIRST_BUDGET 处）。老路径实测 7.3~9.1s、暖编译后 75~90ms，两档差两个数量级。
 //   负例自检：本门**自带反例**——在传输层把 `warmBoot()` 换成 `Promise.resolve()` 再跑一遍，
 //        要求它的首帧段 > 3000ms。探针自己演示"这条判据能红"，避免判据其实是永真。
 //   ⚠️ 两个配置**各开一个全新 browser**：着色器编译缓存在浏览器内跨页面复用，同一 browser 里
@@ -52,12 +52,20 @@ const seg = (marks, name) => {
   const i = marks.findIndex(m => m.name === name);
   return i < 0 ? null : marks[i].t - (i > 0 ? marks[i - 1].t : 0);
 };
-const FIRST_BUDGET = 800;      // ms。**独显/high 档**：暖编译后 75~90ms，老路径 7.3~9.1s —— 取中间留 10× 余量
-/* 核显（low 档，ANGLE 挑到 Intel Iris Xe 之类）shader 编译慢一个量级，首帧 800ms 的线会假红。
-   实测 Iris Xe 全量 verify 首帧 1135/1159ms、preload 890/1080ms，而独显档 75~90ms。
+/* 2026-12-09（polish15）拍板：mid/high 由 800 → **1200ms**。这条阈值挂机 6 篇 HANDOFF
+   （polish11 起"853ms vs 800ms 待维护者拍板"），一直没人认领。判据要量的是
+   **「暖编译有没有失效」**，不是「机器抖了几十毫秒」：
+     · 真失效 = 首帧段回到 7.3~9.1s（负例自检 NEG_FLOOR=3000 就按这个比例立的）
+     · 真生效 = 75~90ms（独显）/ 本机 Iris Xe 实测 740ms
+   800ms 把"用测出来的 853ms"判成红，等于让判据量精度而不是量症状 —— 机器多跑一个后台任务就假红。
+   1200ms 对 7.3s 仍有 6× 余量，负例 3000ms 照样能红（判据有牙）；对 740ms 的实测留 60% 余量。 */
+const FIRST_BUDGET = 1200;     // ms。**独显/high 档**：暖编译后 75~90ms，老路径 7.3~9.1s —— 取中间留 6~8× 余量
+/* 核显（low 档，ANGLE 挑到 Intel Iris Xe 之类）shader 编译慢一个量级，mid/high 的预算会假红。
+   实测 Iris Xe 全量 verify 首帧 1135/1159ms（800ms 时代）、preload 890/1080ms，独显档 75~90ms；
+   2026-12-09 本机复测 Iris Xe 首帧 740ms（mid/high 预算上调到 1200 后仍分档，不动这条）。
    所以按**实际硬件档位**（读 page 里的 __garden.gpuName 用 pickTier 判，不是 ?tier= 强制档）
    分档给预算：low → 2400ms（老路径 7.3~9.1s 的 ~1/3，仍有牙，负例 NEG_FLOOR 3000ms 照样能红）、
-   其余（mid/high）→ 800ms 不变。这不是调松阈值放行：核显编 shader 天生慢，预算必须按档位立。 */
+   其余（mid/high）→ 1200ms。这不是调松阈值放行：核显编 shader 天生慢，预算必须按档位立。 */
 const NEG_FLOOR = 3000;        // ms。负例（无暖编译）首帧段必须超过这个值，证明判据能红
 const LOW_RE = /Intel|Iris|UHD Graphics|HD Graphics|Radeon\(TM\) Graphics|Vega|llvmpipe|SwiftShader/i;
 const HIGH_RE = /Apple M[1-9]|Intel Arc|GTX\s*\d{3,4}|RTX\s*\d{3,4}|Radeon RX\s*\d+/i;

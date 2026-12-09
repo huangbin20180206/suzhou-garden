@@ -15,6 +15,7 @@ import { skyMesh, rainbowMesh, scene, lumOf, ENV_BAKE_LUM, resetCamera, camera, 
 import { bloom, gtaoPass, gradePass } from './10-post.js';
 import { gust } from './2b-wind.js';
 import { TAU, HOOKS, ENV_REF } from './00-config.js';
+import { VIEWER_OFF } from './00c-ux.js';
 import { spawnRipple, rainRippleActive } from './06f-ripple.js';
 /* 2026-10-05 拆分：电闪雷鸣 + 春节烟花已搬进 12b-sky.js（那边**不能** import 本模块，故由本模块注入状态机）。
    ⚠️ 这里的 import 是**必须**的，不要图省事改写成 `export { ... } from './12b-sky.js'`：
@@ -1179,8 +1180,8 @@ export function toggleMeteorScene(){
   syncEnvUI();
   syncEnvSoon();
 }
-/* polish14 逃生口（与 11-loop 的 VIEWER_OFF 同一判据；12 不反向 import 11，避免成环，故本地再读一次） */
-const VIEWER_OFF_ENV = (() => { try { return new URLSearchParams(location.search).get('viewer') === '0'; } catch { return false; } })();
+/* polish14 逃生口（polish15 起判据统一在 00c-ux，见 VIEWER_OFF）；12 不反向 import 11，故从这里取。 */
+const VIEWER_OFF_ENV = VIEWER_OFF;
 envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;

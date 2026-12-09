@@ -20,6 +20,8 @@ export const STATIC_CLASSES = {
     'stable-regression-guard.mjs', 'static-server-unit.mjs', 'walk-guard.mjs', 'walk-real-guard.mjs',
     // 2026-12-08（polish11）生来就走 makeStaticServer
     'panel-groups-guard.mjs', 'feedback-guard.mjs',
+    // 2026-12-09（polish15）
+    'hint-guard.mjs',
   ],
   MIGRATED: [
     // polish3（2026-11-28）第一批

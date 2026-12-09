@@ -11,7 +11,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeOnly, referencesName, topLevelDecls, localBindings, shadowCoversAll, enclosingBlock } from './_codeonly.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/* 根目录可覆盖（2026-12-09 · polish15）：`IMPORT_AUDIT_ROOT=<dir> node probe/import-audit.mjs`
+   对**另一份源码树**跑同一套判据。给 _audit-selftest 的负例用 —— 那边在临时副本里注入错误，
+   不再往真 src/ 写坏代码再靠 finally 还原（中途被 kill 就会把 src 留在损坏状态）。 */
+const ROOT = process.env.IMPORT_AUDIT_ROOT
+  ? path.resolve(process.env.IMPORT_AUDIT_ROOT)
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* 入口：2026-10-31 起 index.html 只剩一行 `<script type="module" src="./src/main.js">`，
    原内联主模块的正文（含全部具名导入）在 src/main.js。入口 = ENTRY，下面的 ①④ 以它为"内联"一方。
    ⚠️ 入口在 index.html 里怎么写由 check.mjs 断言；这里只要求它还指向 ENTRY，否则本门审的不是真入口。 */

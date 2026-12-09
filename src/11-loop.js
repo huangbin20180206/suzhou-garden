@@ -3,7 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -1642,8 +1642,13 @@ function frameWork(){
       : '';
     statsEl.textContent =
       techOnly +
-      `按 0 复位视角 · 拖动旋转 / 滚轮缩放（可推到 1.6m）\n` +
-      `双击任意物体＝聚焦到它 · 右键拖动＝平移（走到院角看细节）`;
+      (guideTouchUI()
+        /* 触屏档（2026-12-09 · polish15）：手机上既没滚轮也没右键，写桌面操作等于教人做不到的事。
+           判据与引导文案同源（guideTouchUI 支持 ?touch=1/0 显式覆盖）。 */
+        ? `单指拖动转视角 · 双指捏合推近拉远（可推到 1.6m）\n` +
+          `双击任意物体＝聚焦到它 · 两指同向拖动＝平移（走到院角看细节）`
+        : `按 0 复位视角 · 拖动旋转 / 滚轮缩放（可推到 1.6m）\n` +
+          `双击任意物体＝聚焦到它 · 右键拖动＝平移（走到院角看细节）`);
     acc = 0; frames = 0;
   }
 
@@ -2381,8 +2386,8 @@ if (GARDEN_DEBUG){
    ⚠️ 气泡的按钮刻意**不放进 #env**：smoke 的「aria-pressed 齐全 / 触控命中区 ≥44px」
       只查 `#env button`，放进去会立刻红。 */
 /* polish14 · 小白视角总开关：?viewer=0 一键退回 polish13 的口径（文案 / 引导时机 / 邀请 toast 全部还原）。
-   写法与全仓一致：URLSearchParams + try（隐私沙箱里 location 可能读不了）。 */
-const VIEWER_OFF = (() => { try { return new URLSearchParams(location.search).get('viewer') === '0'; } catch { return false; } })();
+   polish15 起判据统一在 00c-ux（VIEWER_OFF），这里只保留本地名以免动到下面大量引用。 */
+const VIEWER_OFF = VIEWER_OFF_SHARED;
 /* V3：引导三步改白话。为什么：小白读不懂「1.6m」「四根轴」这种工程口吻；
    触屏上没有鼠标，所以 textTouch 里绝不出现「右键」。旧文案原样留作 GUIDE_STEPS_OLD 给逃生口用。 */
 const GUIDE_STEPS_NEW = [
@@ -2407,8 +2412,9 @@ const GUIDE_STEPS = VIEWER_OFF ? GUIDE_STEPS_OLD : GUIDE_STEPS_NEW;
 let _afterIntroPending = false;
 const POOL_INVITE_KEY = 'garden.poolInvite.v1';
 function poolInviteOnce(){
-  /* V4：只邀请一次（localStorage 记账）；自动化下不弹 —— feedback-guard 等门禁会数 toast，别给它们添噪声 */
-  if (VIEWER_OFF || PROBE_DRIVEN) return;
+  /* V4：只邀请一次（localStorage 记账）；自动化下不弹 —— feedback-guard 等门禁会数 toast，别给它们添噪声。
+     `?hint=1` 强制放行（polish15），让这条也能被自动覆盖。 */
+  if (VIEWER_OFF || (PROBE_DRIVEN && !HINT_FORCE)) return;
   try { if (localStorage.getItem(POOL_INVITE_KEY) === '1') return; localStorage.setItem(POOL_INVITE_KEY, '1'); } catch { return; }
   HOOKS.feedback?.('点一下池水试试', 'hint');
 }

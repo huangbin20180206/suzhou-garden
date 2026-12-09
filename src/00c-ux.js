@@ -137,6 +137,33 @@ export function vistaMayShow(name, { visited, idx, cooldown, now }){
    键名单独一条（不并进首访小红点 SEEN_ENTRIES：那张表的项目与面板按钮一一对应，见 11c）。 */
 export const WALK_HINT_KEY = 'garden.walkhint.v1';
 export const WALK_HINT = Object.freeze({ minMs: 4000, maxMs: 15000, steps: 40 });
+
+/* ── polish14/15 共用常量（2026-12-09 收口）──
+   以前 `?viewer=0` 的判据在 11-loop / 11c-ux / 11e-postcard / 12-env 各抄一份，极性还不一致
+   （两个叫 VIEWER_ON、一个叫 VIEWER_OFF、一个叫 VIEWER_OFF_ENV）；`garden.today.v1` 也在
+   11c-ux（写）与 11e-postcard（读）各写字面量。改一处漏一处就是静默不一致。
+   00c-ux 零依赖，任何模块引它都不会成环 —— 所以这类跨模块字面量统一放这里。
+   逃生口语义：`?viewer=0` ⇒ 退回 polish13 的量（文案 / 引导时机 / 邀请 toast / 题款 / 今日所遇全还原）。 */
+export const VIEWER_ON = (() => {
+  try { return new URLSearchParams(location.search).get('viewer') !== '0'; } catch { return true; }
+})();
+export const VIEWER_OFF = !VIEWER_ON;
+/* 今日所遇：{ d: 本机日期, e: [事件…] }，只存本机，不联网。11c-ux 写、11e-postcard 读。 */
+export const TODAY_KEY = 'garden.today.v1';
+/* `?hint=1` 旁路（2026-12-09 · polish15）：polish14 的三处"小白引导"（M2 明信片提示 / M5 音景提示 /
+   M3 到访字幕 / V4 池水邀请）都在 `PROBE_DRIVEN`（webdriver 门禁）下静默关掉，
+   于是它们在 58 道门禁里零自动覆盖 —— 坏了没人知道。
+   与 `?guide=1` 同一思路：给门禁（和想验证的人）一条绕过"自动化下不弹"的路。 */
+export const HINT_FORCE = (() => { try { return /[?&]hint=1(?:&|#|$)/.test(location.search); } catch { return false; } })();
+/* M2「停留 25s 后提示明信片」的等待时长。`?hintshoot=<ms>` 只给门禁把 25000 压到 1500 用 ——
+   否则验一条 toast 要干等 25 秒，没人愿意把它放进日常门禁。 */
+export const HINT_SHOT_MS = (() => {
+  try {
+    const v = Number(new URLSearchParams(location.search).get('hintshoot'));
+    if (Number.isFinite(v) && v > 0 && v <= 60000) return v;
+  } catch { /* 读不到走默认 */ }
+  return 25000;
+})();
 export function walkHintMode(stored, probe){
   if (probe) return 'sticky';
   return stored === '1' ? 'none' : 'first';

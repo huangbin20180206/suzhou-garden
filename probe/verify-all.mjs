@@ -330,6 +330,12 @@ const SUITES = [
   ['桃花四季与晴午波光 peach-guard','probe/peach-guard.mjs'],
   ['音景分层 sound-guard',   'probe/sound-guard.mjs'],
   ['首次引导 guide-guard',   'probe/guide-guard.mjs'],
+  /* 小白引导 hint-guard（2026-12-09 · polish15，4 个页面 ~40s）。polish14 的四条引导
+     （M2 停留提示 / M5 音景提示 / M3 到访字幕 / V4 池水邀请）此前在全部 58 道门禁里零覆盖：
+     全挂在 `if (PROBE_DRIVEN) return` 后面，而门禁恰恰就是 PROBE_DRIVEN。
+     本门用 `?hint=1` 旁路 + `?hintshoot=1500` 压时间，判据取它们自己写的 localStorage 键；
+     同时验反向对照（不带 ?hint=1 一条都不弹，否则会污染量像素/数 toast 的门）与 ?viewer=0 优先级。 */
+  ['小白引导 hint-guard',    'probe/hint-guard.mjs'],
   ['风场审计 wind-audit',    'probe/wind-audit.mjs'],
   ['紫藤配色 wisteria-color','probe/wisteria-color.mjs'],
   ['锦鲤轨道 koi-orbit',     'probe/koi-orbit.mjs'],
