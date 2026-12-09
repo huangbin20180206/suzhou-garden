@@ -374,6 +374,9 @@ export const bambooLeafInsts = [];
    count 停在 8026/7830/7983/8327 满值）。凡"延迟批会塞东西进来"的缓存，
    必须在延迟批收尾处再调一次；所以收成函数，而不是模块期一次性 traverse。 */
 export function collectSeasonCaches(){
+  /* polish13（2026-12-09 评审 #4）：网格重收后必须强制交一次 presence ——
+     否则开园后（warmDone 且无 GTAO）再调本函数，新进表的季节物件不会被写 visible，会一直显示。 */
+  _presDirty = true;
   willowLeafInsts.length = 0;
   bambooLeafInsts.length = 0;
   const presence = new Map();                     // SEASON_PRESENCE 的材质 → mesh 表（一次遍历全收）

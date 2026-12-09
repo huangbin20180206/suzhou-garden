@@ -119,7 +119,7 @@ const lanternSpots = [
 /* HOT-11：每盏灯的 c1/c2/knob 三件 woodDark 在 grp 局部坐标里合成 1 个 Mesh（每盏省 2 次 draw）。
    cord 单独保留：wind-audit 按「CylinderGeometry + scale.y=绳长」认吊绳，烘进几何会让门禁失明。
    ?lanternmerge=0 回退为原来的四件独立 Mesh。 */
-const LANTERN_MERGE = !/[?&]lanternmerge=0(&|$)/.test(location.search);
+const LANTERN_MERGE = (() => { try { return new URLSearchParams(location.search).get('lanternmerge') !== '0'; } catch { return true; } })();
 export const worldLights = []; // 定义灯笼点光源数组
 export let _lampVol = null;     // 体积光材质（applyEnv 同步 uLamp / uRain；白天 uLamp=0 → alpha 0，等效空 mesh）
 export let _groundSplashMat = null, _groundSplashGeo = null;   // 灯下地面光斑材质/几何（与 _lampVol 同理）

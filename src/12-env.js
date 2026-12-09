@@ -1040,7 +1040,6 @@ function syncEnvUI(){
       /* polish12 · A4 修：不用原生 disabled（Chromium 153 下 disabled 按钮收不到真实 pointer/click，原因提示发不出）。
          改用 aria-disabled：读屏仍知不可用；tabindex=-1 保持原 Tab 顺序不变（取舍：键盘不停留灰钮，键盘路径由快捷键 1697 行给原因）。 */
       b.disabled = false;
-      b.classList.toggle('is-disabled', !!why);
       if (why){ b.setAttribute('aria-disabled', 'true'); b.setAttribute('tabindex', '-1'); }
       else { b.removeAttribute('aria-disabled'); b.removeAttribute('tabindex'); }
       b.title = why || '';                       // 悬停给出原因（原生 tooltip，零成本）
@@ -1701,7 +1700,7 @@ if (e.key === '!' || e.key === '@' || e.key === '#' || e.key === '$'){
   else if (weatherAllowed(hit)){
     if (hit === 'storm' && !HOOKS.soundState?.()){ HOOKS.sound?.(); HOOKS.feedback?.('暴雨带雷声 · 已自动打开音景'); }   // 同点击：选暴雨自动开音景（它带雷声）
     applyState({ weather: hit }, { via: 'key' });
-  } else HOOKS.feedback?.(weatherMutexReason(hit, ENV.season) || '此季不宜此天气', 'hint');   // polish12 · A4：键盘按到非法组合也说原因                                          // 非法组合不走键盘这条捷径
+  } else HOOKS.feedback?.(weatherMutexReason(hit, ENV.season) || '此季不宜此天气', 'hint');   // polish12 · A4：键盘按到非法组合也说原因
 });
 
 /* ── 装配阶段收尾（2026-09-20 · 拆模块时从本模块顶层移出）──

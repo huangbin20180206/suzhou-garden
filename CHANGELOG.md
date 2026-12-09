@@ -5,6 +5,40 @@
 
 ## [Unreleased]
 
+### 2026-12-09 · polish13：评审收尾（不动画面）
+
+- **HOT-3 隐患修复**：`12f-season.js` 的 `collectSeasonCaches()` 重收网格后置 `_presDirty = true`。
+  原先若开园后再调一次，低档机（无 GTAO）会跳过 presence 写入，新进表的季节物件（如冬季紫藤）一直显示。
+- **`sw.js` CACHE v59 → v60**：polish11 / 11b / 12 三批改了 src 但未升版本，一次补齐。
+- **清理**：删掉 12-env 未被使用的 `is-disabled` 类（样式走 `[aria-disabled]`）；`?lanternmerge` 改用
+  `URLSearchParams` 加 try，与全仓写法一致（原正则漏了 `#`）；12-env 键盘非法天气那行去掉行尾残留注释。
+- **注释**：`prewarmActorProps` 注明局限：不在场人物下的道具编不到。
+
+### 2026-12-08 · polish12：小字可读性 / toast 队列 / 首帧预编译 / 竹叶与灯笼合批
+
+- **界面**：小字去掉 opacity 叠加，改用实色 `--ui-ink-mute`（日夜对比度 6.40~7.96:1）；时段选中态改成气泡配色，
+  色块退到字后面（`isolation` + `z-index:-1`）；灰天气按钮改用 `aria-disabled`，点击或用键盘操作时用 `hint` 说明原因。
+- **反馈**：toast 加队列，busy/error 不会被 info 顶掉，busy 8s 兜底，同文案去重，新增 `hint` 类型（淡赭色左条）；
+  首条 toast 的入场动画修好。`#hover-label` 去掉 `role=status`。
+- **效率**：暖机彩排帧前调 `prewarmActorProps` 临时打开道具和阴影，首帧 638 → 约 351ms；竹叶分三区合并（18 → 3 draw），
+  灯笼盖和钮合并（每盏省 2），主 pass 483 → 458；`QOS.peek()` 零分配。
+- **门禁**：`wind-audit` 支持 `WIND_QS` 环境变量追加查询串，用来验逃生路径；`theme-tokens-unit` 新增 ink-mute 对比度一项。
+
+#### 逃生口（polish11~12 新增）
+
+| 开关 | 回退内容 |
+|---|---|
+| `?uipolish=0` | 小字/灰按钮/选中态的新样式 |
+| `?toastq=0` | toast 队列（回到单槽） |
+| `?toastfx=0` | toast 入场位移和 hint 色条 |
+| `?zlayers=0` | 浮层层级令牌 |
+| `?feedback=0` | 全部回执静默 |
+| `?firstwarm=0` | 彩排前 `prewarmActors` |
+| `?actorwarm=0` | 彩排前 `prewarmActorProps` |
+| `?bamboomerge=0` | 竹叶分区合并（回到 18 个） |
+| `?lanternmerge=0` | 灯笼部件合并 |
+| `?propmerge=0` | 水桶部件合并 |
+
 ### 2026-12-08 · polish11b：门禁偶发红修复 + 5 条效率项
 
 - **`pageerror-guard` 的 `storm:click失败`**：原为硬编码 `timeout: 8000`，与"等待上限一律走 `scaleMs`"

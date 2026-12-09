@@ -4327,7 +4327,9 @@ export function prewarmActors(){
    让彩排帧的 composer.render 一并编到（不能用 renderer.compile，见 11-loop 暖机段注释）。
    ⚠️ 不调 advance()、不推进 _t、不碰 det()/随机数；返回 restore()，调用方须在 finally 里调，
    visible 与 castShadow 逐个原样还回。RITE.bucket 是 3071 行懒建的，暖机时可能为 null。
-   renderer / camera 由 11-loop 传入（camera 目前只做接口预留）。 */
+   renderer / camera 由 11-loop 传入（camera 目前只做接口预留）。
+   ⚠️ 局限（2026-12-09 评审 #5）：只开道具自身 visible；当时段不在场的人物（holder 隐藏）下的道具
+   仍编不到 ⇒ 实际收益小于"全部道具预编译"。刻意不临时开 holder：会让不在场人物进彩排帧、改阴影包围盒。 */
 export function prewarmActorProps(rdr, cam){
   void cam;
   const objs = [];
