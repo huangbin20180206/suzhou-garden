@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-10 六改：键盘用户的面板被抽走 / 生产构建改原子替换）
+- **键盘取消待收起失效**：polish17 的「选完机位 220ms 后收面板」在延时窗口里靠 `pointerdown`
+  取消（"用户还在用面板就别抽走"）。但**键盘不产生 pointerdown** —— Tab 聚焦 + Enter/Space
+  只派发 click ⇒ 键盘用户点完机位再按一下，面板照样 220ms 后收走
+  （`runtime-edge-guard` 的「键盘 Enter/Space 继续面板操作取消待收起」两条实测红）。
+  修法：同一把手 `click` 捕获监听也取消计时器。鼠标路径不变（pointerdown 先到，仍然是它生效）。
+- **`tools/build-prod.mjs` 改原子替换**：原实现先 `rmSync(out)` 再逐模块编译，中途失败
+  （esbuild 报错、磁盘满）会把上一版 `dist/` 直接删没。改为先写同父目录下的临时目录，
+  全部成功后才 `rename` 替换；替换本身失败时把旧目录搬回去。`probe/build-prod-unit.mjs` 新增一条
+  单测守这个（编译中途失败 ⇒ 旧输出逐字节不变 + 临时目录清干净 + 修好后能重建）。
+- **文档对齐实现**：README 的「P0-1 人物资产路线」原写着"已拍板走剪影路线、不再引入外部 3D 人物模型"，
+  但实际早就是程序化形体 + 五个 `fig-*.glb` 并存（`fig-child/guest/laborer/lady/scholar`，与 `assets/` 和
+  `src/` 的引用逐一核对过）。改成"历史决策 / 当前实现"两段，历史记录保留不改写。
+  `docs/SCENE-GUIDE.md` 补上到访中途"天变"的复位规则（暴雨/雷雨/大雪/雨夹雪或天黑透持续 1.5s ⇒ 整场复位；
+  细雨与黄昏余晖不触发；客人离园进听琴等收尾阶段也不受这条影响），与 `visitMustAbort()` 逐字对过。
+- 门禁：runtime-edge-guard 93/93、season-demo 23、mobile-panel 68、panel-fold 17、panel-groups 19、
+  build-prod-unit 12/12、`npm run build:prod` 端到端跑通（无临时目录残留）、check / audit 全绿。
+
 ### 修复（2026-12-10 五改：起身时手臂瞬跳 — 复核 branch hark/detail-fix 时发现）
 - 复核上游四改时实测：`sit`→`rise` 那一帧四只手腕同时跳 6~8cm（`outputs/_diag/rise-arm-pop-20261210.mjs`）。
 - 真因：`hallArmIK` 的启用条件是 `a.seatY !== undefined`，而起身那一帧 `tickVisit` 会清空 `seatY`

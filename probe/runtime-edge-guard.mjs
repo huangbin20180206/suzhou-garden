@@ -219,7 +219,67 @@ try {
     await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
     check('Escape 收起键盘打开的面板',await drawer.getAttribute('aria-expanded') === 'false');
   }
+  const closeviewRoute = await page.evaluate(() => ({ param:new URLSearchParams(location.search).has('closeview'), webdriver:navigator.webdriver }));
+  check('closeview 回归走默认真实用户分支', !closeviewRoute.param && closeviewRoute.webdriver === false, JSON.stringify(closeviewRoute));
   await attachRuntime(page);
+  await page.evaluate(() => {
+    window.__runtimeEdgeCloseViewPickedAt = 0;
+    window.__runtimeEdgeCloseViewDelay = null;
+    const env = document.getElementById('env');
+    env.addEventListener('click', e => {
+      if (e.target.closest('button[data-view]')) window.__runtimeEdgeCloseViewPickedAt = performance.now();
+      else if (e.target.closest('.drawer-toggle') && window.__runtimeEdgeCloseViewPickedAt){
+        window.__runtimeEdgeCloseViewDelay = performance.now() - window.__runtimeEdgeCloseViewPickedAt;
+        window.__runtimeEdgeCloseViewPickedAt = 0;
+      }
+    }, true);
+  });
+  const viewTab = page.locator('#env-groups span[data-g="view"]');
+  const envTab = page.locator('#env-groups span[data-g="env"]');
+  const hallView = page.locator('#env button[data-view="hall"]');
+  const drawerState = async () => page.evaluate(() => ({
+    expanded:document.getElementById('env').classList.contains('expanded'),
+    aria:document.querySelector('#env .drawer-toggle').getAttribute('aria-expanded'),
+  }));
+
+  await drawer.click();
+  await viewTab.click();
+  await hallView.click();
+  const closeImmediate = await drawerState();
+  check('机位选择后先保留面板供镜头起飞', closeImmediate.expanded && closeImmediate.aria === 'true', JSON.stringify(closeImmediate));
+  await waitCheck(page, '机位选择后约220ms自动收起并同步 aria', () => {
+    const env = document.getElementById('env'), toggle = env?.querySelector('.drawer-toggle');
+    return !env?.classList.contains('expanded') && toggle?.getAttribute('aria-expanded') === 'false';
+  }, null, 3000);
+  const closeDelay = await page.evaluate(() => window.__runtimeEdgeCloseViewDelay);
+  check('自动收起延时符合约220ms', closeDelay >= 200 && closeDelay < 3000, String(closeDelay));
+
+  for (const key of ['Enter', 'Space']){
+    const state = await drawerState();
+    if (!state.expanded) await drawer.click();
+    await viewTab.click();
+    await hallView.click();
+    const tourButton = page.locator('#env button[data-act="tour"]');
+    await tourButton.focus();
+    await page.keyboard.press(key);
+    await page.waitForTimeout(280);
+    const afterKeyboard = await drawerState();
+    check('键盘 ' + key + ' 继续面板操作取消待收起', afterKeyboard.expanded && afterKeyboard.aria === 'true', JSON.stringify(afterKeyboard));
+    await page.evaluate(() => window.__runtimeEdge.reset());
+    if (afterKeyboard.expanded) await drawer.click();
+  }
+
+  const stateBeforePointer = await drawerState();
+  if (!stateBeforePointer.expanded) await drawer.click();
+  await viewTab.click();
+  await hallView.click();
+  await envTab.click();
+  await page.waitForTimeout(280);
+  const afterPointer = await drawerState();
+  check('pointerdown 继续面板操作取消待收起', afterPointer.expanded && afterPointer.aria === 'true', JSON.stringify(afterPointer));
+  await page.evaluate(() => window.__runtimeEdge.reset());
+  if (afterPointer.expanded) await drawer.click();
+
   for (const mode of ['idle', 'intro', 'walk', 'season', 'tour']){
     const setup = await page.evaluate(mode => {
       const h = window.__runtimeEdge; h.reset();

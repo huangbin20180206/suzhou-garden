@@ -1218,8 +1218,16 @@ function closeDrawerSoon(){
 }
 /* 延时窗口里用户又动了面板（点方印 / 点任何面板内控件）= 他还在用面板，取消这次预定收起，
    别把面板从他手底下抽走。导览按钮自己的 pointerdown 早于 click，不会取消它自己排的那次。
-   总开关关掉时连这个监听都不挂（`?closeview=0` 下行为与改动前逐字一致）。 */
+   总开关关掉时连这个监听都不挂（`?closeview=0` 下行为与改动前逐字一致）。
+   ⚠️ 2026-12-10 补：**键盘操作不产生 pointerdown**。用 Tab 把焦点移到面板里的按钮、
+   Enter/Space 激活，只派发 click —— 只挂 pointerdown 时这条取消路径对键盘用户完全失效，
+   面板会在 220ms 后从键盘用户手底下收走（runtime-edge-guard 的「键盘 Enter/Space
+   继续面板操作取消待收起」两条就是这么红的）。所以 click 也要取消。
+   ⚠️ 顺序：本监听必须在下面那个 click 处理器**之前**注册，才能先清掉计时器再走按钮自己的逻辑。 */
 if (CLOSE_VIEW_AFTER_PICK) envEl?.addEventListener('pointerdown', () => {
+  if (_closeViewTimer){ clearTimeout(_closeViewTimer); _closeViewTimer = 0; }
+}, true);
+if (CLOSE_VIEW_AFTER_PICK) envEl?.addEventListener('click', () => {
   if (_closeViewTimer){ clearTimeout(_closeViewTimer); _closeViewTimer = 0; }
 }, true);
 envEl.addEventListener('click', (e)=>{

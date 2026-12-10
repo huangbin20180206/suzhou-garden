@@ -66,6 +66,41 @@ test('既有输出是普通文件时应报错并保留原文件', async () => {
   assert.equal(fs.readFileSync(outFile, 'utf8'), 'keep');
 });
 
+test('模块编译中途失败时保留旧输出并清理临时目录', async () => {
+  const root = path.join(tmp, 'failing-root');
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'vendor/draco'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html>');
+  fs.writeFileSync(path.join(root, 'src/first.js'), 'export const ready = true;');
+  fs.writeFileSync(path.join(root, 'src/broken.js'), 'export const = ;');
+  fs.writeFileSync(path.join(root, 'assets/manifest.json'), JSON.stringify({ assets: [] }));
+  fs.writeFileSync(path.join(root, 'sw.js'), [
+    'const SHELL = [', "  'index.html'", '];',
+    'const MODULES = [', "  './src/first.js',", "  './src/broken.js'", '];',
+    'const GLBS = [', '];',
+    "const CACHE = 'suzhou-garden-v1';",
+  ].join('\n'));
+
+  const out = path.join(tmp, 'preserved-output');
+  fs.mkdirSync(out);
+  fs.writeFileSync(path.join(out, 'sentinel.txt'), 'previous production build');
+  fs.writeFileSync(path.join(out, 'manifest.json'), '{"previous":true}\n');
+  const before = walk(out).map(p => [p, fs.readFileSync(path.join(out, p))]);
+
+  await assert.rejects(buildProd({ root, out }));
+
+  assert.deepEqual(walk(out).map(p => [p, fs.readFileSync(path.join(out, p))]), before);
+  assert.deepEqual(fs.readdirSync(tmp).filter(name => name.startsWith('.preserved-output.')), []);
+
+  fs.writeFileSync(path.join(root, 'src/broken.js'), 'export const fixed = true;');
+  const result = await buildProd({ root, out });
+  assert.deepEqual(walk(out).filter(p => p !== 'manifest.json'), Object.keys(result.manifest.files).sort());
+  assert.equal(fs.existsSync(path.join(out, 'sentinel.txt')), false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8')).buildHash, result.manifest.buildHash);
+  assert.deepEqual(fs.readdirSync(tmp).filter(name => name.startsWith('.preserved-output.')), []);
+});
+
 test('既有输出目录的符号链接祖先应在清理之前被拦截', async () => {
   const source = path.join(tmp, 'linked-source'), alias = path.join(tmp, 'linked-alias');
   const target = path.join(source, 'src', 'kept');

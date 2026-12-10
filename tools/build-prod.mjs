@@ -87,6 +87,40 @@ function realOutputPath(out){
   return path.resolve(fs.realpathSync(current), ...suffix);
 }
 
+// 临时目录与最终目录保持同一父目录，完成后只移动目录；编译失败时旧 dist 从未触碰。
+function reserveSibling(out, kind){
+  const parent = path.dirname(out);
+  fs.mkdirSync(parent, { recursive: true });
+  return fs.mkdtempSync(path.join(parent, '.' + path.basename(out) + '.' + kind + '-'));
+}
+
+function replaceOutput(temp, out){
+  let backupDir = null;
+  let backup = null;
+  let moved = false;
+  try {
+    if (fs.existsSync(out)){
+      if (fs.lstatSync(out).isSymbolicLink()) throw new Error('输出路径不能是符号链接：' + out);
+      backupDir = reserveSibling(out, 'backup');
+      backup = path.join(backupDir, 'previous');
+      fs.renameSync(out, backup);
+      moved = true;
+    }
+    fs.renameSync(temp, out);
+  } catch (error){
+    if (moved && !fs.existsSync(out) && backup && fs.existsSync(backup)){
+      try { fs.renameSync(backup, out); }
+      catch (restoreError){ error.message += '；恢复旧输出失败，备份保留于 ' + backup + '：' + restoreError.message; }
+    }
+    if (backupDir && (!backup || !fs.existsSync(backup))) fs.rmSync(backupDir, { recursive: true, force: true });
+    throw error;
+  }
+  if (backupDir){
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); }
+    catch (error){ console.warn('[build-prod] 新输出已发布，但旧输出备份清理失败：' + backupDir + ' (' + error.message + ')'); }
+  }
+}
+
 /** 执行构建。返回 { manifest, stats }。 */
 export async function buildProd({ root = ROOT, out = path.join(ROOT, 'dist') } = {}){
   root = path.resolve(root); out = path.resolve(out);
@@ -94,37 +128,43 @@ export async function buildProd({ root = ROOT, out = path.join(ROOT, 'dist') } =
   if (fs.existsSync(out) && !fs.statSync(out).isDirectory()) throw new Error('输出路径必须是目录：' + out);
   assertSafeOut(fs.realpathSync(root), realOutputPath(out));
   const { modules, copy, swSrc } = plan(root);
-  fs.rmSync(out, { recursive: true, force: true });
-  const files = {};
-  const write = (p, buf) => {
-    const dst = path.join(out, p);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.writeFileSync(dst, buf);
-    files[p] = { bytes: buf.length, sha256: sha256(buf) };
-  };
-  const stats = { modules: { count: 0, raw: 0, min: 0, rawGz: 0, minGz: 0 }, copied: { count: 0, bytes: 0 } };
-  for (const p of modules){
-    const src = fs.readFileSync(path.join(root, p));
-    const r = await transform(src.toString('utf8'), { ...ESBUILD_OPTS, sourcefile: p });
-    const buf = Buffer.from(r.code, 'utf8');
-    write(p, buf);
-    const s = stats.modules;
-    s.count++; s.raw += src.length; s.min += buf.length; s.rawGz += gz(src); s.minGz += gz(buf);
+  const temp = reserveSibling(out, 'tmp');
+  try {
+    const files = {};
+    const write = (p, buf) => {
+      const dst = path.join(temp, p);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.writeFileSync(dst, buf);
+      files[p] = { bytes: buf.length, sha256: sha256(buf) };
+    };
+    const stats = { modules: { count: 0, raw: 0, min: 0, rawGz: 0, minGz: 0 }, copied: { count: 0, bytes: 0 } };
+    for (const p of modules){
+      const src = fs.readFileSync(path.join(root, p));
+      const r = await transform(src.toString('utf8'), { ...ESBUILD_OPTS, sourcefile: p });
+      const buf = Buffer.from(r.code, 'utf8');
+      write(p, buf);
+      const s = stats.modules;
+      s.count++; s.raw += src.length; s.min += buf.length; s.rawGz += gz(src); s.minGz += gz(buf);
+    }
+    for (const p of copy){
+      const buf = fs.readFileSync(path.join(root, p));
+      write(p, buf);
+      stats.copied.count++; stats.copied.bytes += buf.length;
+    }
+    const buildHash = sha256(Object.keys(files).sort().map(p => p + '\0' + files[p].sha256).join('\n')).slice(0, 10);
+    const m = swSrc.match(CACHE_RE);
+    if (!m) throw new Error('sw.js 里找不到 CACHE 常量');
+    const cache = m[1] + '-' + buildHash;
+    const swOut = swSrc.replace(CACHE_RE, () => "const CACHE = '" + cache + "';  // build:prod 构建哈希后缀（源码 " + m[1] + '）');
+    write('sw.js', Buffer.from(swOut, 'utf8'));
+    const manifest = { version: 1, buildHash, cache, sourceCache: m[1], moduleCount: modules.length, files: Object.fromEntries(Object.keys(files).sort().map(p => [p, files[p]])) };
+    fs.writeFileSync(path.join(temp, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+    replaceOutput(temp, out);
+    return { manifest, stats };
+  } catch (error){
+    fs.rmSync(temp, { recursive: true, force: true });
+    throw error;
   }
-  for (const p of copy){
-    const buf = fs.readFileSync(path.join(root, p));
-    write(p, buf);
-    stats.copied.count++; stats.copied.bytes += buf.length;
-  }
-  const buildHash = sha256(Object.keys(files).sort().map(p => p + '\0' + files[p].sha256).join('\n')).slice(0, 10);
-  const m = swSrc.match(CACHE_RE);
-  if (!m) throw new Error('sw.js 里找不到 CACHE 常量');
-  const cache = m[1] + '-' + buildHash;
-  const swOut = swSrc.replace(CACHE_RE, () => "const CACHE = '" + cache + "';  // build:prod 构建哈希后缀（源码 " + m[1] + '）');
-  write('sw.js', Buffer.from(swOut, 'utf8'));
-  const manifest = { version: 1, buildHash, cache, sourceCache: m[1], moduleCount: modules.length, files: Object.fromEntries(Object.keys(files).sort().map(p => [p, files[p]])) };
-  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-  return { manifest, stats };
 }
 
 const kb = (n) => (n / 1024).toFixed(1) + ' KiB';
