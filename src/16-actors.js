@@ -5552,9 +5552,14 @@ function advance(dt){
         a.riteBucket.rotation.y = a.yaw;
       }
     }
-    /* 正堂端坐手臂 IK（见 hallArmIK）：只管主客在堂上坐着、手里没卷轴的时候 */
+    /* 正堂端坐手臂 IK（见 hallArmIK）：只管主客在堂上坐着、手里没卷轴的时候
+       ⚠️ 2026-12-10 复核修：原来还要求 `a.seatY !== undefined`，而 'sit'→'rise' 那一帧
+          seatY 被清空（见 tickVisit 的 rise 分支）⇒ IK 一刀切断，手臂从 IK 姿态瞬跳回
+          SIT_ARM 欧拉姿态，实测四只手腕同帧跳 6~8cm。而这个条件本来就是多余的：
+          hallArmIK 的权重 `wt = st2` 已经在做"坐→站"的 slerp 淡出，seatY 只是把淡出掐死。
+          （石桌对弈的 go1/go2 本来就靠 `!o.go` 排除，与 seatY 无关。） */
     a._hallIK = false;
-    if ((a.def.id === 'scholar' || a.def.id === 'guest') && !a.ride && !a.trip && a.seatY !== undefined && st2 > 1e-3
+    if ((a.def.id === 'scholar' || a.def.id === 'guest') && !a.ride && !a.trip && st2 > 1e-3
         && !(a.scrollW > 0.001) && !o.qin && !o.go){
       a.holder.updateMatrixWorld(true);
       const ow = a.offerW || 0, sipBusy = (a.sipW || 0) > 0.001 && ow < 1e-3;

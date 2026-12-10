@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-10 五改：起身时手臂瞬跳 — 复核 branch hark/detail-fix 时发现）
+- 复核上游四改时实测：`sit`→`rise` 那一帧四只手腕同时跳 6~8cm（`outputs/_diag/rise-arm-pop-20261210.mjs`）。
+- 真因：`hallArmIK` 的启用条件是 `a.seatY !== undefined`，而起身那一帧 `tickVisit` 会清空 `seatY`
+  （否则人被抬上椅面 45cm）⇒ IK 一刀切断，手臂从 IK 姿态瞬跳回 `SIT_ARM` 欧拉姿态。
+- 修法：去掉 `seatY` 这个条件。它本来就多余 —— `hallArmIK` 的权重 `wt = st2` 已经在做"坐→站"的
+  slerp 淡出，`seatY` 只是把这个淡出掐死。石桌对弈的 go1/go2 一直靠 `!o.go` 排除，与 seatY 无关。
+- 改后实测：起身最大单帧位移 **8.0cm → 2.5cm**（剩下的 2cm 是起身本身腿/躯干的正常位移）。
+- 门禁：actor-replay-unit 10/10 未需重录、visit-edge-unit 12/12、visit-carriage-guard 34/34、
+  figure-foot-guard 8/8、smoke 57/57、check / audit / unit:actor 17 全绿。sw 不用再升（v67 已有）。
+
 ### 修复（2026-12-10 四改：托盏穿模 / 客人无茶）
 - 老黄："手指和茶杯穿模；为什么只有主人有茶，客人就没有茶？"
 - 穿模真因：盏心落在"腕→指 7cm"＝正压指根，四指一卷就从盏身穿出。盏心退到掌心 5cm；四指改为托住盏底外沿（gripCurl 0.62/0.50）；每条指链做盏身碰撞检查（口径 + 1cm 指厚），穿则逐级放松；拇指扶盏腹外侧。
