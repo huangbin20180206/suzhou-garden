@@ -40,6 +40,8 @@ export const ACTOR_LATE_KEYS = Object.freeze([
   'arrived', 'faceTo', 'pairDrive', 'offerW', 'dir',
   '_goalKey', '_goalKeyStr', '_goalG0', '_goalG1', '_goalT', '_goalD', '_replanT',
   'riteBusy', 'riteBucket', 'riteBucketU', 'riteStoopW', 'riteBowW', 'riteCup', 'riteCupOn',
+  /* 2026-12-10 正堂端坐手臂 IK / 手型（16 hallArmIK / handOrient / fingerReset） */
+  '_hallIK', '_gripW', '_gripPos', '_fingerRest', '_fingerTouched',
 ]);
 /* 通用版：把 keys 里还没有的键按序补成 undefined（VISIT / VISCAR 也用，见 16-actors）。 */
 export function preshape(o, keys){

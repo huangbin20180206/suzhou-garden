@@ -4293,9 +4293,104 @@ const HALL_ARM_IK = {
   along: 0.62,     // 腕落在 髋→膝 的 62% 处（手掌再往前 ~8cm，指尖到膝盖上沿）
   up: 0.11,        // 大腿骨轴到大腿面 + 袍子厚度
   out: 0.035,      // 略偏大腿外侧（两手不并到腿缝里）
-  pole: [0.55, -0.65, -0.45],   // 肘尖朝向：外 / 后 / 下（人物自身坐标）
-  offer: [0.30, -0.12, 0.10],   // 奉茶右腕：肩前 0.30 / 下 0.12 / 往内 0.10
+  /* 2026-12-10 二改（老黄："手肘和手部形态有问题"）：外 0.55 太大 ⇒ 两肘张成"鸡翅"。
+     端坐时上臂应贴着身侧、肘尖朝后下 ⇒ 外 0.18 / 后 0.85 / 下 0.50。 */
+  pole: [0.18, -0.85, -0.50],   // 肘尖朝向：外 / 后 / 下（人物自身坐标）
+  offer: [0.28, -0.20, 0.12],   // 奉茶右腕：肩前 0.28 / 下 0.20 / 往内 0.12（盏在胸前、略低于下巴）
+  restCurl: [0.22, 0.30, 0.12],  // 搭腿：近节 / 中节 / 拇指 微屈（手指自然松弛，不是直板）
+  gripCurl: [1.05, 0.95, 0.55],  // 托盏：四指环住盏腹、拇指搭盏沿
 };
+/* 手掌在世界里摆正（2026-12-10 二改）：
+   一改只解了肩/肘/腕三点，手骨仍沿用站姿的局部角 ⇒ 前臂一转向，手腕就折成钩子、掌心乱朝。
+   这里同样不猜局部轴：指向 f = 腕→中指根，拇指侧 l = 中指根→食指根（食指总在拇指一侧）。
+   ① 最小旋转把 f 转到目标指向；② 绕 f 自转，把 l 转到目标拇指侧。
+   解剖关系（与左右无关）：掌心朝下 ⇔ 拇指朝内侧；掌心朝上 ⇔ 拇指朝外侧。
+   ⚠️ 实拍（detail-ik2）：按"食指根在拇指侧"摆出来四只手**掌心全朝上** ⇒ 这两件 glb 的
+      Index* 骨实际落在小指一侧（绑定命名与几何相反）。所以下面 l 取的是"小指侧"，
+      目标方向与上式相反：搭腿 l→外侧，托盏 l→内侧。
+   ③ 手指绕 (f × 掌心法线) 卷向掌心（右手定则，正角即卷向掌心，与骨骼局部轴无关）。 */
+const _hoM = new THREE.Vector3(), _hoI = new THREE.Vector3(), _hoF = new THREE.Vector3(), _hoL = new THREE.Vector3();
+const _hoX = new THREE.Vector3();
+/* 主人 fig-scholar 五指齐全（含 Ring/Little 与 Distal），客人 fig-guest 只有 Index/Middle/Thumb；缺的骨跳过。
+   ⚠️ 实拍（detail-ik4）：只卷食/中两指时，无名指/小指仍平伸，托盏手看上去整只是平的。 */
+const FINGER_CHAINS = ['Index', 'Middle', 'Ring', 'Little'];
+let thumbAim = null, thumbAimW = 0;
+const _thQ = new THREE.Quaternion();
+function handOrient(a, side, fDes, lDes, pn, curl, wt){
+  const B = a.bones, hd = B[side + 'Hand'], mp = B[side + 'MiddleProximal'], ip = B[side + 'IndexProximal'];
+  if (!hd || !mp || !ip || wt < 1e-3) return false;
+  _ikQ0.copy(hd.quaternion);
+  hd.getWorldPosition(_ikH); mp.getWorldPosition(_hoM);
+  _hoF.subVectors(_hoM, _ikH).normalize();
+  ikRotateWorld(hd, _ikQ.setFromUnitVectors(_hoF, fDes));
+  mp.getWorldPosition(_hoM); ip.getWorldPosition(_hoI);
+  _hoL.subVectors(_hoI, _hoM); _hoL.addScaledVector(fDes, -_hoL.dot(fDes));
+  _hoX.copy(lDes).addScaledVector(fDes, -lDes.dot(fDes));
+  if (_hoL.lengthSq() > 1e-10 && _hoX.lengthSq() > 1e-10){
+    _hoL.normalize(); _hoX.normalize();
+    ikRotateWorld(hd, _ikQ.setFromUnitVectors(_hoL, _hoX));
+  }
+  if (wt < 0.999){ hd.quaternion.copy(_ikQ0.slerp(hd.quaternion, wt)); hd.updateMatrixWorld(true); }
+  /* 手指先归位到绑定姿态（多数指骨不是每帧由 setS 重写的 —— 不归位，世界系增量旋转会逐帧累加、越卷越多） */
+  fingerReset(a, side);
+  /* 手指卷曲：轴 = f × 掌心法线 */
+  _hoX.crossVectors(fDes, pn);
+  if (_hoX.lengthSq() < 1e-10) return true;
+  _hoX.normalize();
+  /* ⚠️ 实拍（detail-ik3）：按右手定则卷，托盏的四指却是平伸 —— 这套绑定手指骨的子骨方向与
+     "腕→中指根"不完全共线，单靠轴向判正负靠不住。⇒ 每条指链先卷近节、量子骨到掌心法线的
+     投影是否变大，变小就反向（−2θ），中节/拇指沿用同一符号。 */
+  for (let c = 0; c < FINGER_CHAINS.length; c++){
+    const n = side + FINGER_CHAINS[c];
+    const p0 = B[n + 'Proximal'], p1 = B[n + 'Intermediate'], p2 = B[n + 'Distal'];
+    if (!p0) continue;
+    const sg = curlSigned(p0, p1, _hoX, pn, curl[0] * wt);
+    if (p1) ikRotateWorld(p1, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * wt));
+    if (p2) ikRotateWorld(p2, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * 0.7 * wt));
+  }
+  const th = B[side + 'ThumbProximal'], ti = B[side + 'ThumbIntermediate'];
+  if (th && ti && thumbAim){
+    /* 托盏：拇指不按指轴卷（实拍 ik5：那样拇指竖成"点赞"），而是最小旋转指向盏沿 —— 拇指搭在盏口上 */
+    th.getWorldPosition(_clA); ti.getWorldPosition(_clB);
+    _clB.sub(_clA).normalize();
+    _clA.subVectors(thumbAim, _clA).normalize();
+    _ikQ.setFromUnitVectors(_clB, _clA);
+    _thQ.identity().slerp(_ikQ, thumbAimW);
+    ikRotateWorld(th, _thQ);
+  } else if (th){
+    const sg = curlSigned(th, ti, _hoX, pn, curl[2] * wt);
+    if (ti) ikRotateWorld(ti, _ikQ.setFromAxisAngle(_hoX, sg * curl[2] * 0.8 * wt));
+  }
+  return true;
+}
+const _clA = new THREE.Vector3(), _clB = new THREE.Vector3();
+const FINGER_SEGS = ['Proximal', 'Intermediate', 'Distal'];
+function fingerReset(a, side){
+  if (!a._fingerRest) a._fingerRest = {};
+  const R = a._fingerRest, B = a.bones;
+  for (let c = 0; c <= FINGER_CHAINS.length; c++){
+    const n = side + (c < FINGER_CHAINS.length ? FINGER_CHAINS[c] : 'Thumb');
+    for (let k = 0; k < 3; k++){
+      const nm = n + FINGER_SEGS[k], b = B[nm];
+      if (!b) continue;
+      if (!R[nm]) R[nm] = (a.base[nm] || b.quaternion).clone();
+      b.quaternion.copy(R[nm]);
+    }
+  }
+  a._fingerTouched = true;
+}
+/* 绕世界轴 ax 卷 θ，并保证子骨朝掌心法线 pn 一侧移动；返回实际用的符号 ±1 */
+function curlSigned(bone, child, ax, pn, th){
+  if (!child || th < 1e-4){ ikRotateWorld(bone, _ikQ.setFromAxisAngle(ax, th)); return 1; }
+  bone.getWorldPosition(_clA); child.getWorldPosition(_clB);
+  const d0 = _clB.sub(_clA).dot(pn);
+  ikRotateWorld(bone, _ikQ.setFromAxisAngle(ax, th));
+  bone.getWorldPosition(_clA); child.getWorldPosition(_clB);
+  if (_clB.sub(_clA).dot(pn) >= d0) return 1;
+  ikRotateWorld(bone, _ikQ.setFromAxisAngle(ax, -2 * th));
+  return -1;
+}
+const _hdF = new THREE.Vector3(), _hdL = new THREE.Vector3(), _hdP = new THREE.Vector3(), _hdT = new THREE.Vector3();
 /* 把 bone 在世界里多转 q（世界系），写回局部四元数 */
 function ikRotateWorld(bone, q){
   bone.getWorldQuaternion(_ikQw);
@@ -4355,7 +4450,42 @@ function hallArmIK(a, side, wt, offer){
     lo.quaternion.copy(_ikQ1.slerp(lo.quaternion, wt));
     up.updateMatrixWorld(true);
   }
+  /* 手掌：搭腿 = 指顺大腿往前略向下、掌心朝下（拇指朝内）；托盏 = 指朝前偏内略上、掌心朝上（拇指朝外） */
+  _hdT.subVectors(_ikK, _ikH).normalize();                         // 大腿方向
+  lo.getWorldPosition(_ikE); hd.getWorldPosition(_ikW);
+  _hdF.subVectors(_ikW, _ikE).normalize().add(_hdT);
+  _hdF.y -= 0.35; _hdF.normalize();
+  _hdL.copy(_ikO);                                                  // "Index"侧（实为小指侧）朝外 ⇒ 掌心朝下
+  _hdP.set(0, -1, 0);                                               // 掌心朝下
+  if (offer > 1e-3){
+    _ikA.copy(_ikF).multiplyScalar(0.75).addScaledVector(_ikO, -0.55); _ikA.y += 0.15; _ikA.normalize();
+    _hdF.lerp(_ikA, offer).normalize();
+    _ikA.copy(_ikO).negate();
+    _hdL.lerp(_ikA, offer);
+    if (_hdL.lengthSq() < 1e-6) _hdL.copy(_ikF);
+    _hdL.normalize();
+    _hdP.y = -1 + 2 * offer;
+    if (Math.abs(_hdP.y) < 0.05) _hdP.y = 0.05;
+  }
+  _hdP.addScaledVector(_hdF, -_hdP.dot(_hdF)).normalize();
+  const cu = HALL_ARM_IK.restCurl, cg = HALL_ARM_IK.gripCurl;
+  _hdCurl[0] = cu[0] + (cg[0] - cu[0]) * offer;
+  _hdCurl[1] = cu[1] + (cg[1] - cu[1]) * offer;
+  _hdCurl[2] = cu[2] + (cg[2] - cu[2]) * offer;
+  /* 盏的落点：掌心上方（盏底贴掌、往指尖方向 7cm）—— 供下面"茶盏跟手"取用；手掌绕腕心转，腕位不变，可先算 */
+  thumbAim = null; thumbAimW = 0;
+  if (offer > 1e-3){
+    hd.getWorldPosition(_ikW);
+    if (!a._gripPos) a._gripPos = new THREE.Vector3();
+    a._gripPos.copy(_ikW).addScaledVector(_hdF, 0.07).addScaledVector(_hdP, 0.022);
+    a._gripW = offer;
+    _hdT.copy(a._gripPos).addScaledVector(_hdP, 0.048);              // 盏沿（盏高 0.046）
+    thumbAim = _hdT; thumbAimW = offer;
+  }
+  handOrient(a, side, _hdF, _hdL, _hdP, _hdCurl, wt);
+  thumbAim = null;
 }
+const _hdCurl = [0, 0, 0];
 function armBaseXOf(){ return _armRelaxed ? _armRelaxed.x : -_armADK * _armAd; }
 function armBaseZOf(side){ const r = _armRelaxed; return r ? (side === 'Left' ? r.z : -r.z) : 0; }
 /* 返回模块级三元组（左右各一份）：调用方只读、当帧用完即弃 —— 与原来"每次新数组"的读法等价。 */
@@ -5385,12 +5515,19 @@ function advance(dt){
       }
     }
     /* 正堂端坐手臂 IK（见 hallArmIK）：只管主客在堂上坐着、手里没卷轴的时候 */
+    a._hallIK = false;
     if ((a.def.id === 'scholar' || a.def.id === 'guest') && !a.ride && !a.trip && a.seatY !== undefined && st2 > 1e-3
         && !(a.scrollW > 0.001) && !o.qin && !o.go){
       a.holder.updateMatrixWorld(true);
       const ow = a.offerW || 0, sipBusy = (a.sipW || 0) > 0.001 && ow < 1e-3;
+      a._gripW = 0;
+      a._hallIK = true;
       hallArmIK(a, 'Left', st2, 0);
       if (!sipBusy) hallArmIK(a, 'Right', Math.max(st2, ow > 1e-3 ? 1 : 0), ow > 1e-3 ? Math.min(1, ow / 0.88) : 0);
+    }
+    if (!a._hallIK && a._fingerTouched){
+      fingerReset(a, 'Left'); fingerReset(a, 'Right');
+      a._fingerTouched = false;
     }
     /* 茶盏跟手：位置 = 腕 + 人物正前方 9cm + 上 2cm（摆到袖口之外，否则被长袖吞掉），
        姿态恒竖直（盏里的水面不斜）。
@@ -5415,6 +5552,9 @@ function advance(dt){
         _cupV.x += Math.sin(yw) * (TEA_CUP_FWD + 0.05 * ow);
         _cupV.z += Math.cos(yw) * (TEA_CUP_FWD + 0.05 * ow);
         _cupV.y += 0.02 + 0.05 * ow;
+        /* 堂上托盏（hallArmIK 写的 _gripPos）：盏底直接落在掌心上，不再"腕前推 14cm 悬空" */
+        const gw = (a.seatY !== undefined && a._gripPos) ? (a._gripW || 0) : 0;
+        if (gw > 1e-3) _cupV.lerp(a._gripPos, Math.min(1, gw / 0.5));
         a.holder.worldToLocal(_cupV);
         a.cup.position.copy(_cupV);
       }
