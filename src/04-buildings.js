@@ -411,11 +411,23 @@ export function makeYuanxiangHall(){
           另按其位置单独处理，见 HALL_SIT 的 sideLift）。
        ⚠️ 改这里之前务必先跑 outputs/_diag/seat-vert-map-20261109.mjs 拿逐骨分布，
           别再用"乘 matrixWorld"那个错量法（它会给出完全不同的、假的结论）。 */
+    /* ⚠️⚠️ 2026-12-10 老黄第六次报（"主堂喝茶时，主客人在椅子上坐着是穿模的"）——这次换了量法：
+       逐**三角边**与椅件实体盒做 slab 相交（点内判定漏掉"整条边横穿 5~8cm 薄板"），并拍侧面图。
+       真因两条，都不是袍子：
+         ① 人坐在**座面前沿**：髋心离椅背 0.3m 以上，臀部从座板前缘往下沉（主人臀面比座面低 18cm、
+            客人低 7cm），扶手横杆正好插进上身侧面；
+         ② 座面对这两件人物资产**太高**：小腿 0.38、踝→趾 ~0.08，而原座面 0.515 ⇒ 臀部坐上座面时
+            脚尖离地 13~23cm。前五轮都是在"脚要着地"与"屁股不进座板"之间二选一，只能互相折中。
+       修法（椅 + 人一起改，见 16-actors 的 SEAT / HALL_SIT 同日注释）：
+         · 座面整体降 CHAIR_DROP（0.10）：座面顶 0.515 → 0.415，椅腿随之变短，扶手同降；
+           靠背顶 / 搭脑 / 背板心不动（高靠背仍是官帽椅的样子，只是靠背往下多出 0.10 接到座面）；
+         · 人往后坐到座心偏后、背贴近靠背。 */
+    const CHAIR_DROP = 0.10;
     const CW = 0.74;
     const seat = mesh(box(CW, 0.05, 0.58), MAT.woodRed, { name:'chairSeat' });
-    seat.position.set(0, 0.49, 0); ch.add(seat);
-    const back = mesh(box(CW, 0.66, 0.08), MAT.woodRed, { name:'chairBack' });
-    back.position.set(0, 0.83, -0.25); ch.add(back);
+    seat.position.set(0, 0.49 - CHAIR_DROP, 0); ch.add(seat);
+    const back = mesh(box(CW, 0.66 + CHAIR_DROP, 0.08), MAT.woodRed, { name:'chairBack' });
+    back.position.set(0, 0.83 - CHAIR_DROP / 2, -0.25); ch.add(back);
     /* polish8b：官帽椅"搭脑"—— 靠背顶上一根两端出头、微微上翘的横梁，是这类椅子最可辨认的一笔。
        只加在靠背**顶上**（y 1.16 以上、z 与靠背同层），不碰坐面 / 扶手 / 腿的任何净空（穿模史见上）。 */
     if (HALL_FURNISH_ON){
@@ -430,8 +442,8 @@ export function makeYuanxiangHall(){
     }
     [-0.32, 0.32].forEach(lx=>{
       [0.27, -0.27].forEach(lz=>{
-        const lg = mesh(box(0.08, 0.47, 0.08), MAT.woodDark, { name:'chairLeg' });
-        lg.position.set(lx, 0.235, lz); ch.add(lg);
+        const lg = mesh(box(0.08, 0.47 - CHAIR_DROP, 0.08), MAT.woodDark, { name:'chairLeg' });
+        lg.position.set(lx, (0.47 - CHAIR_DROP) / 2, lz); ch.add(lg);
       });
     });
     // 扶手
@@ -449,7 +461,7 @@ export function makeYuanxiangHall(){
        ⚠️ 别再把扶手往回改 —— 这是"人 vs 家具"里唯一还没让过位的一方。 */
     [-0.41, 0.41].forEach(lx=>{
       const arm = mesh(box(0.06, 0.06, 0.5), MAT.woodRed, { name:'chairArm' });
-      arm.position.set(lx, 0.80, -0.02); ch.add(arm);
+      arm.position.set(lx, 0.80 - CHAIR_DROP, -0.02); ch.add(arm);
     });
     ch.position.set(x, furnY, z);
     ch.rotation.y = ry;

@@ -72,13 +72,30 @@ const WAVE_FINGERS = [['IndexProximal', 0.45, 0.10], ['MiddleProximal', 0.45, 0.
 /* ── 步态常数（口径对齐 08d 的 WALK_STRIDE=0.42 / WALK_BOB=0.028）────────────
    相位的推进按**走过的距离**算，不按时间：站下/转身/上坡都不会出现"脚在原地划"。
    步长 0.42m 时，一条腿一个完整周期 = 两步 = 0.84m ⇒ p = 距离/0.42 × π。 */
-const STEP_LEN = 0.42;
+/* ⚠️⚠️ 2026-12-10 老黄："主、客人走路姿势别扭"。逐帧取骨（outputs/_diag/detail-probe-2026-12-10.mjs，
+   pair/enter 段 1400 帧）+ 膝关节符号实测（seat-edge 脚本 exp：child1/lady 小腿 x +0.6 ⇒ 脚往**后**
+   0.14~0.20m、往上 ⇒ **正号 = 正常屈膝**，与 KNEEL/SIT 的口径一致），查出步态三处一起反了：
+     ① 屈膝符号反：GAIT.knee 取负号 = 膝盖**反关节**往前折（像鸟腿）；
+     ② 屈膝相位反：L 腿用 max(0, cos p) —— 大腿 x = amp·sin p、正号朝后 ⇒ cos p>0 是大腿往后蹬的
+        **支撑期**。结果：支撑腿反折、摆动腿却伸得笔直，摆动脚在中途最低（实测摆动中点脚踝 0.067，
+        比支撑中点 0.086 还低 ⇒ 擦地/入地）；
+     ③ 重心起伏反：−bob·cos2p 在两腿**张开**时最高、并拢时最低（实测髋高 0.959 / 0.917），
+        真人恰好相反 ⇒ 每步双脚一起离地 4cm，读作"一蹦一蹦"。
+   修法：摆动期正号屈膝（GAIT.knee 0.50）；起伏改按腿长几何 −hipH·(1−cos amp)·sin²p（支撑脚全程
+   贴地）；踝按屈膝量反补一半（摆动脚不垂脚尖）。步幅 0.42 → 0.48（客人 0.34 → 0.44）：1.95 倍速下
+   原步幅是每秒 2.4~3 步的小碎步，与"脚跑在身体前面"那条旧注释的真因其实是 ①②。
+   ⚠️ 2026-10-28 那条"后勾 0.40 把胫骨送到髋后、戳出袍面"是在**反关节**下量的，不再适用；
+      新屈膝 0.50 只在摆动期、且大腿此时在身前 ⇒ 脚踝离髋后最多 ~0.12m，在袍摆半径之内。 */
+const STEP_LEN = 0.48;
 const GAIT = {
   amp: 0.27,        // 大腿前后摆（≈15.5°；测试到 0.38 裙面仍干净，留余量）
   /* ⚠️ 2026-10-28 屈膝 0.40 → 0.32：后勾把胫骨/鞋送到髋后约 0.25m，正好压在袍摆
      （半径 0.25~0.28）上 ⇒ 后腿从袍面**正面**戳出来（老黄："主人走路时脚和长袍有穿模"）。
      收小后勾 + 走路时裙摆半径放大（radE 的 0.22 那一项），两者一起给脚让位。 */
-  knee: 0.32,       // 摆动期屈膝（负号 = 小腿往后勾）
+  /* 大腿前送偏置（2026-12-10）：改正符号后实测支撑脚落点前 +0.14 / 后 −0.33（脚"拖在身后"），
+     两腿同加 −0.10rad（往前）把摆动中心挪回髋下。 */
+  lead: 0.10,
+  knee: 0.50,       // 摆动期屈膝（**正号** = 正常屈膝，2026-12-10 实测改正；旧 −0.32 是反关节）
   foot: 0.12,       // 踝：跟落/趾离的小幅补偿
   bob: 0.022,       // 重心起伏（比散步者 0.028 小一号 —— 人物脚是真的在动）
   hipYaw: 0.055,    // 骨盆扭转
@@ -139,7 +156,11 @@ const HALL_SIT = {
      让臀/大腿沉进座板 y 1.705..1.755，且小腿/袍摆从座板前沿下穿过。抬臀 8cm
      (0.282/0.218)、thigh 1.44→1.54 让大腿略高过座面、skirtLen 0.58→0.44 + lift 0.85
      使后侧袍摆收在座板上缘上方（再配 04-buildings 主位椅 −6cm），脚底仍稳落地面 1.24。 */
-  skirtLen: 0.44, skirtRad: 0.90, lift: 0.85, kneeSwap: 1.00, sideLift: 0.80,
+  skirtLen: 0.30, skirtRad: 0.90, lift: 0.85, kneeSwap: 1.00, sideLift: 0.80,
+  /* 2026-12-10（第六次报穿模）：椅座降 0.10 之后，臀部落在座面上、脚踏实地（侧面实拍 seat3-hs1 /
+     gs1）；残余是袍摆从臀下**竖直垂穿座板**、在座面下露出一截。skirtLen 0.44 → 0.30（整片收短）
+     + hemTuck 0.2（侧/后片下段再收到两成，前片不收 —— 仍盖过膝头）。侧面看座下只剩裤腿与鞋。 */
+  hemTuck: 0.2,
 };
 const HALL_SIT_SCHOLAR = Object.assign({}, HALL_SIT, { drop: 0.282 });
 const HALL_SIT_GUEST   = Object.assign({}, HALL_SIT, { drop: 0.218 });
@@ -398,7 +419,7 @@ const VISIT = {
    反优化 14 次、每次后台重编 ~170ms）。这里按"首次写入的先后"一次铺齐（undefined = 缺键读出的值；
    本文件无 `in VISIT` / 枚举 VISIT 键的用法，actorVisit 逐项取值）。新加 VISIT 键请补进表尾。 */
 preshape(VISIT, ['age', 'ptsH', 'ptsG', 'eptsH', 'eptsG', 'epath', 'riteGreetIn', 'greetT', 'greetWho', 'rt',
-                 'riteGreetOut', 'greetOutT', 'greetOutWho', 'wrapWarned', 'homeLog', 'homeSnaps', 'homeWalk']);
+                 'riteGreetOut', 'greetOutT', 'greetOutWho', 'wrapWarned', 'homeLog', 'homeSnaps', 'homeWalk', 'abortT']);
 
 /* ── 马车版到访（2026-10-23）──────────────────────────────────────────────────
    老黄："马车版到访（坐车到马厩→下车进园，与现在步行是反向）… 马和马车的动态，
@@ -910,7 +931,9 @@ const DEFS_RAW = [
     spot: { x: -0.60, z: -3.20, yaw: 2.37 },    // 面朝东北（正对主人站位，实测点积 +1）
     route: null,
     floorRay: true, followFloor: true, floorMax: 1.20,
-    idle: { breath: 0.018, head: 0.055, sway: 0.009, phase: 0.9, hopEvery: [9, 22], hopH: 0.20 },
+    /* 2026-12-10 老黄："红衣孩童不要跳跃" ⇒ 撤掉 hopEvery（原 [9, 22] 秒一蹦、hopH 0.20）。
+       侍立的门房童子原地蹦跳不合礼数；呼吸/张望/微摆照旧。黄衣奉茶童（child2）未点名，保留。 */
+    idle: { breath: 0.018, head: 0.055, sway: 0.009, phase: 0.9 },
   },
   {
     id: 'child2',
@@ -991,7 +1014,7 @@ const DEFS_RAW = [
     floorMax: 1.20,
     /* 步幅 0.34（默认 0.42）：老黄"脚跑在身体前面"——长袍遮腿、脚只在袍摆下露一截，
        步幅一大就是"脚先到、身子后到"。收到 0.34 后脚的前后摆幅 0.34，读起来是小步快走。 */
-    stepLen: 0.34,
+    stepLen: 0.44,     // 2026-12-10：0.34 → 0.44（小碎步的真因是步态符号反了，见 STEP_LEN 注释）
     /* 垂手系数 0.6（默认 1.5 × armDown 0.8 = 1.2rad）：这件资产的绑定姿势**本来就近垂手**
        （x=0 时手在 ±0.47），套主人那套 −1.2 会把双手收到胸前（实测 x=−1.2 ⇒ 手 ±0.13/1.05/0.38
        ——出图就是"双手抱在身前"）。0.6 ⇒ −0.48rad ⇒ 手 ±0.35/0.87/0.19，自然垂在大腿旁。 */
@@ -1903,8 +1926,10 @@ function loadActor(def){
          amp 与相位必须用**同一个步幅**，否则脚要么拖地要么滑步。 */
       const SL = def.stepLen || STEP_LEN;
       const amp = Math.min(0.34, Math.max(0.14, Math.asin(Math.min(0.6, SL / (2 * hipH)))));
+      /* 双脚张开时髋应下沉的量（倒摆几何）：支撑腿与竖直夹 amp 时，髋比竖直腿低 hipH·(1−cos amp）。 */
+      const legDrop = hipH * (1 - Math.cos(amp));
       ACTORS.push({
-        def, holder, bones, base, phase: def.idle.phase, amp, skirt,
+        def, holder, bones, base, phase: def.idle.phase, amp, legDrop, skirt,
         pos: { x: def.spot.x, z: def.spot.z },
         y: gy0,
         yaw: def.spot.yaw,
@@ -3637,6 +3662,16 @@ function tickVisit(dt){
       resetVisit();
       return;
     }
+    /* 送客之后（主人回水榭听琴：topav/listen/wrap）客人已走，入夜由"听琴"那条规则接管（抚琴人随戏可见），不打断。 */
+    const guestGone = v.phase === 'topav' || v.phase === 'listen' || v.phase === 'wrap' || v.hostAtQin;
+    if (!guestGone && visitMustAbort()){
+      v.abortT = (v.abortT || 0) + dt;
+      if (v.abortT > VISIT_ABORT_HOLD){
+        v.abortT = 0;
+        resetVisit();
+        return;
+      }
+    } else v.abortT = 0;
   }
   tickCarriage(dt);
   if (RITE.g !== 'off' && RITE.g !== 'done') tickRiteGroom(dt);     // 礼仪·马夫接马（全关时恒 off）
@@ -3673,7 +3708,9 @@ function tickVisit(dt){
          与 'gone'（连人带车已隐去）藏他。 */
       const coachBusy = ST !== 'parked' && ST !== 'gone';
       coach.holder.visible = coachBusy;
-      gm.holder.visible = true;
+      const playingNow = v.phase !== 'idle' && v.phase !== 'done' && v.phase !== 'homing';
+      const gv = groomOnDuty(playingNow);
+      if (gm.holder.visible !== gv){ gm.holder.visible = gv; markCasterBoxDirty(); renderer.shadowMap.needsUpdate = true; }
     }
   }
 
@@ -3969,7 +4006,10 @@ function tickVisit(dt){
       }
       /* 出堂一路向下（唯一的上坎是门槛 +0.24，默认窗口 0.42 够），
          把 S4 进门临时放宽的 stepUp 收回。 */
-      host.def.stepUp = guest.def.stepUp = 0.42;
+      /* 2026-12-10：太师椅座面降到地坪 +0.415（见 04-buildings CHAIR_DROP），已落进默认 0.42 的
+         "一步"窗口 ⇒ 起身滑出椅前这段若用 0.42，踏面采样会把座面当台阶、人被抬上椅面。
+         起身段收到 0.30（堂内只有门槛 +0.24 要跨），出堂开走时再放回 0.42（见 'rise' 末尾）。 */
+      host.def.stepUp = guest.def.stepUp = 0.30;
     }
     return;
   }
@@ -3996,6 +4036,7 @@ function tickVisit(dt){
     pushFront(host); pushFront(guest);
     if (host.sitW <= 0.06 && guest.sitW <= 0.06){
       v.phase = 'exit'; v.t = 0;
+      host.def.stepUp = guest.def.stepUp = 0.42;   // 已站到椅前 1m 外（SEAT.frontZ），座面不在采样范围内
       giveRoute(host, EXIT_PTS.host, 0.52 * WALK_K, 0.25, 2.0);
       giveRoute(guest, EXIT_PTS.guest, 0.52 * WALK_K, 0.45, 2.0);
     }
@@ -4290,8 +4331,11 @@ function actorVisibleNow(a){
     if (!wins || env.weather !== 'clear') return false;
     return wins.some(([h0, h1]) => env.hour >= h0 && env.hour < h1);
   }
-  /* ② 灯会 / 烟花：夜里的豁免 */
-  const festivalOn = !!env.festival || (HOOKS.fireworksOn && HOOKS.fireworksOn());
+  /* ② 灯会 / 烟花：夜里的豁免。
+     2026-12-10 复核：豁免只到 **23:00**（灯会/烟花是"夜游"，不是通宵）——原口径下凌晨 1 点、
+     5 点灯会开着，对弈的人仍在石桌下棋、仕女仍在井边汲水。 */
+  const festivalOn = (!!env.festival || (HOOKS.fireworksOn && HOOKS.fireworksOn()))
+                     && (env.hour >= 17.0 && env.hour < 23.0);
   /* ③ 各人时段（def.hours 优先；lady 沿用 LADY_SCHEDULE；其余白昼 6~18） */
   let h0, h1;
   if (def.hours){ [h0, h1] = def.hours; }
@@ -4304,7 +4348,43 @@ function actorVisibleNow(a){
   /* 恶劣天气：暴雨/大雪/雨夹雪时收工回家（沿用 lady 的原口径）。灯会/烟花不豁免这一条
      —— 雨里没人站在院子里看灯。 */
   if (weather === 'storm' || weather === 'snow' || weather === 'winterrain') return false;
+  /* 2026-12-10 复核（老黄："再次复核不同场景下的人物出现状态"）：
+     ① 「电闪雷鸣」(thunder) 漏在门外 —— 雷雨天全园人照旧站在草坪上/石桌边，与狂风暴雨同档收工；
+     ② 「细雨」(drizzle) 时**露天**的人收起：草坪读书的先生、石桌对弈的两人、井边仕女、
+        堂前草坪侍立的两童子。有顶的照旧：水榭抚琴人、马厩男仆（另有门控）、游廊夜步者（08b）。 */
+  if (weather === 'thunder') return false;
+  if (weather === 'drizzle' && OPEN_AIR_IDS.has(def.id)) return false;
   return true;
+}
+/* 露天站位/坐位的人（细雨天收起；见 actorVisibleNow 末段）。 */
+const OPEN_AIR_IDS = new Set(['scholar', 'lady', 'go1', 'go2', 'child1', 'child2']);
+/* 常驻马夫的当值时段（2026-12-10）：旧逻辑在 tickVisit 里**每帧**写 groom 可见 ⇒ 凌晨 1 点、
+   暴风雪里他也站在马厩院里。到访戏在演时恒可见（接马/牵缰是戏的一部分）；否则
+   5:30~19:30 当值（马厩活计比园中人早起晚收），狂风暴雨/雷雨进屋。下雪照常（马要喂）。 */
+const GROOM_HOURS = [5.5, 19.5];
+function groomOnDuty(playing){
+  if (playing) return true;
+  const env = ENV_REF.env;
+  if (!env) return true;
+  if (HOOKS.pinPeopleHidden) return false;
+  if (!(env.hour >= GROOM_HOURS[0] && env.hour < GROOM_HOURS[1])) return false;
+  return !(env.weather === 'storm' || env.weather === 'thunder');
+}
+/* 到访中途"天变"（2026-12-10）：开演条件只在 idle 时查，一旦开演就演到底 ⇒ 下午开演、
+   用户把时辰拖到半夜或换成暴风雪，客人/车夫仍在园里喝茶游园，凌晨 1 点也在。
+   判据比开演宽（不因细雨或黄昏余晖打断）：天黑透（日落 +0.75h 之后、日出 −0.5h 之前）或
+   狂风暴雨/雷雨/大雪/雨夹雪 ⇒ 连续 1.5s 后整场复位（客人与车隐去、主人回原位，走 resetVisit
+   原有的避镜头延时复亮）。之后 idle 照常等条件满足再开演。 */
+const VISIT_ABORT_HOLD = 1.5;
+function visitMustAbort(){
+  const env = ENV_REF.env;
+  if (!env) return false;
+  const w = env.weather;
+  if (w === 'storm' || w === 'thunder' || w === 'snow' || w === 'winterrain') return true;
+  const h = env.hour;
+  if (!Number.isFinite(env.doy)) return false;
+  const { sunrise, sunset } = sunTimes(env.doy);
+  return h > sunset + 0.75 || h < sunrise - 0.5;
 }
 
 /* 暖机彩排帧专用（2026-12-08）：按当前时段把人物显隐一次摆好，让彩排帧编到的 program
@@ -4516,7 +4596,9 @@ function advance(dt){
     }
     if (a.blob) a.blob.visible = w > 0.02 && !a.ride && !a.trip;
     const sw = Math.sin(p);
-    const bob = -GAIT.bob * Math.cos(2 * p) * w;
+    /* 起伏：两腿并拢（sin p = 0）髋最高、张开（|sin p| = 1）最低，降幅按腿长几何 ⇒ 支撑脚贴地。 */
+    const sp2 = sw * sw;
+    const bob = -(a.legDrop || 0) * sp2 * w;
 
     /* ── 孩子跳（可选）：站着的角色每隔 hopEvery 秒蹦一下 ───────────────────
        只做 **腿部 + 整身抛物线**：肩部不动（腰/衣摆被手骨误权重，抬臂会撕）。
@@ -4548,7 +4630,7 @@ function advance(dt){
         if (u >= 1) a.hopT = 0;
       }
     }
-    a.holder.position.set(a.pos.x, a.y + bob + hopY - hopCrouch * 0.16, a.pos.z);
+    a.holder.position.set(a.pos.x, a.y + bob + hopY - hopCrouch * 0.07, a.pos.z);
     a.holder.rotation.y = a.yaw;
 
     /* 跪坐权重 0→1 平滑过渡（换姿势不能"啪"一下跪下） */
@@ -4574,13 +4656,18 @@ function advance(dt){
             · **对称动作**（蹲 / 跪 / 坐）必须同号。写异号会让一条腿往前、另一条
               甩到身后：坐凳第一版右膝跑到身后 0.42m、右踝比髋还高 0.28m，
               裙下露出一大块深色裤腿，读作"背后挂着一块黑布"（v-east 出图）。 */
-    const cs = curSit(a); const legSym = hopCrouch * 0.8 - KNEEL.thigh * k - cs.thigh * st2;   // 两条腿共用的对称分量
+    /* 蹲（hopCrouch）：大腿往前（负）+ 屈膝（正）。2026-12-10 前两项符号都反（大腿往后 + 反关节），
+       蹲下去是"膝盖往后折"。现在与坐/跪同口径；整身下沉随之改为 0.07·crouch（几何反算）。 */
+    const cs = curSit(a); const legSym = -hopCrouch * 0.8 - GAIT.lead * w - KNEEL.thigh * k - cs.thigh * st2;   // 两条腿共用的对称分量
     (_SB[0] = a.amp * sw * w + legSym, _SB[1] = 0, _SB[2] = 0, setS('LeftUpperLeg'));    // 步态异号（交替）
     (_SB[0] = -a.amp * sw * w + legSym, _SB[1] = 0, _SB[2] = 0, setS('RightUpperLeg'));   // 对称分量同号（同向前屈）
-    (_SB[0] = -GAIT.knee * Math.pow(Math.max(0,  Math.cos(p)), 1.2) * w - hopCrouch * 1.8 - hopTuck + KNEEL.knee * k + cs.knee * st2, _SB[1] = 0, _SB[2] = 0, setS('LeftLowerLeg'));
-    (_SB[0] = -GAIT.knee * Math.pow(Math.max(0, -Math.cos(p)), 1.2) * w - hopCrouch * 1.8 - hopTuck + KNEEL.knee * k + cs.knee * st2, _SB[1] = 0, _SB[2] = 0, setS('RightLowerLeg'));
-    (_SB[0] = -GAIT.foot * sw * w + KNEEL.foot * k + cs.foot * st2, _SB[1] = 0, _SB[2] = 0, setS('LeftFoot'));
-    (_SB[0] = GAIT.foot * sw * w + KNEEL.foot * k + cs.foot * st2, _SB[1] = 0, _SB[2] = 0, setS('RightFoot'));
+    /* 摆动期屈膝：L 腿大腿往前送是 cos p < 0（见 STEP_LEN 注释 ②），R 腿相反。 */
+    const kneeL = GAIT.knee * Math.pow(Math.max(0, -Math.cos(p)), 1.2) * w;
+    const kneeR = GAIT.knee * Math.pow(Math.max(0,  Math.cos(p)), 1.2) * w;
+    (_SB[0] = kneeL + Math.max(0, hopCrouch) * 1.8 + hopTuck + KNEEL.knee * k + cs.knee * st2, _SB[1] = 0, _SB[2] = 0, setS('LeftLowerLeg'));
+    (_SB[0] = kneeR + Math.max(0, hopCrouch) * 1.8 + hopTuck + KNEEL.knee * k + cs.knee * st2, _SB[1] = 0, _SB[2] = 0, setS('RightLowerLeg'));
+    (_SB[0] = -GAIT.foot * sw * w - 0.5 * kneeL + KNEEL.foot * k + cs.foot * st2, _SB[1] = 0, _SB[2] = 0, setS('LeftFoot'));
+    (_SB[0] = GAIT.foot * sw * w - 0.5 * kneeR + KNEEL.foot * k + cs.foot * st2, _SB[1] = 0, _SB[2] = 0, setS('RightFoot'));
     (_SB[0] = 0.010 * w, _SB[1] = GAIT.hipYaw * sw * w, _SB[2] = GAIT.hipRoll * Math.cos(p) * w, setS('Hips'));
 
     /* A 姿势 → 自然垂手（实测左 +Y / 右 -Y）。只对文士生效，仕女本来就是垂手。 */
@@ -5167,7 +5254,14 @@ function advance(dt){
           if (bb2 && rb){
             q.setFromAxisAngle(sk.axis, -th * swap);
             bb2.quaternion.copy(rb).multiply(q);
-            bb2.scale.set(radE, lenE, radE);
+            /* 2026-12-10 太师椅"袍摆穿座板"（seat-edge 边段实测：主人 1400+ 条、客人 700+ 条三角边
+               横穿座板，几乎全是 Skirt*b 下段）：侧片/后片的下段从髋下**竖直垂穿座面**。真布料会被
+               臀部压在座面上、堆在身后，所以坐太师椅时把侧/后片的下段按 hemTuck 收短
+               （前片 front≥0.5 不收，仍盖过膝头垂到小腿；侧片收一半；后片全收）。只有 HALL_SIT 填，
+               石桌鼓凳/车厢等其它坐姿不受影响（重播基线可证）。 */
+            const tuckW = cs.hemTuck ? st2 * Math.min(1, Math.max(0, 0.5 - front)) : 0;
+            const lenB = lenE * (1 - (1 - (cs.hemTuck || 1)) * tuckW);
+            bb2.scale.set(radE, lenB, radE);
           }
         }
       }
@@ -5435,7 +5529,11 @@ export function actorPose(id, pose){
 /* 探针用：坐姿/对弈的参数对象（反解它们时要能改一改再看几何，不用改文件重跑）
    ⚠️ 2026-11-09 追加 SIT_ARM：坐姿手位的四个角是**扫出来的**（不是推出来的），
       扫参数必须能在页内改完立刻重测，否则每换一组都要重开浏览器（一次 40s）。 */
-export function actorTune(){ return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT }; }
+export function actorTune(){
+  return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT, GAIT,
+           /* 探针用（2026-12-10）：把某人挪到指定站位（坐姿扫参数时不必重跑整场到访） */
+           place: (id, x, z) => { const a = actorRef(id); if (a){ a.pos.x = x; a.pos.z = z; } } };
+}
 
 /* 探针用：某个人物的骨骼表与**绑定姿态**（只在页内用 —— 返回的是 THREE 对象，
    跨 evaluate 序列化不了）。抚琴的肩/肘角度是"手落到弦上"反解出来的，

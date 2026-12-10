@@ -94,6 +94,33 @@ export const MACAW_WING = {
      26 仍然平滑（时间常数 38ms），但落地 0.2s 内就归零。 */
   follow: 26,
 };
+/* ── 飞行体态（2026-12-10 老黄："鹦鹉的飞行和跳跃姿势姿态看着别扭"）────────────
+   取证（Macaw.glb 顶点按高度分层，outputs/_diag 里 node 直读 meshopt 解码）：
+   这件模型是**栖姿**——尾根 (y −0.6, z −0.58) 到头 (y 0.7, z 0.65)，身体轴线与水平约 47°。
+   旧飞行段只给了 ±0.3rad 的俯仰，等于**竖着身子飞**，再叠 0.18~0.6rad、4Hz 的整身左右滚，
+   读作"立着的鸟一边晃一边被吊着走"。真鸟巡航时躯干接近水平、身体很稳，只有翅膀在扇。
+   修法：
+   ① 欧拉序改 YXZ —— 先偏航、再绕**机体**横轴俯仰。原 XYZ 下 0.8rad 的俯仰是绕世界 X 轴，
+      往东西方向飞时会把鸟侧着翻过去（旧版俯仰小，看不出来）；
+   ② 巡航俯仰 = level（0.80，把 47° 的栖姿放平）按水平速度渐入，起降两端回到 hover（0.25，
+      原地拔高/悬停时略前倾）；爬升/下降只按 climb 系数抬/压机头，不再整身跟着斜率翻；
+   ③ 机体随扇翅的起伏同频（freqFly）、幅度只留 0.03 俯仰 / 0.05 滚转 —— 身体稳、翅膀动；
+   ④ 夜归/晨来（depart/arrive）不再原地垂直升降 + 0.6rad 大幅滚：改为朝园北（远离默认机位）
+      斜飞出去 / 从北面斜飞回来，偏航平滑转向航向。
+   连续性：起飞末 = 巡航首、巡航末 = 落地首，逐项同源（与原来的"闭合"规矩一致）；
+   角速度上限仍按 macaw-guard（roll/pitch ≤8、yaw ≤22 rad/s）核过。 */
+export const MACAW_FLY_POSE = { level: 0.80, hover: 0.25, climb: 0.5, bob: 0.03, roll: 0.05, away: 4.5 };
+const AWAY_DIR = [0, -1];                            // 归林方向：园北（−z），背离默认机位
+const AWAY_YAW = Math.atan2(AWAY_DIR[0], AWAY_DIR[1]);
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const sstep = (u) => u * u * (3 - 2 * u);
+/* 巡航俯仰：水平速度的包络 k（4u(1−u) 放大 1.6 倍再封顶）把 hover → level → hover 走一遍，
+   再减去爬升角的 climb 倍。u=0/1 时只剩 hover − climb·斜率，与起降两段的端点逐项相等。 */
+function cruisePitch(u, slope){
+  const P = MACAW_FLY_POSE;
+  const k = Math.min(1, 1.6 * 4 * u * (1 - u));
+  return P.hover + (P.level - P.hover) * k - P.climb * slope;
+}
 /* 确定性伪随机 ∈ [0,1)：与全局随机流无关 */
 export function h01(a, b){
   const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -113,6 +140,7 @@ export function updateMacaws(dt, t){
   const want = macawWantPerch();
   for (const m of MACAWS){
     const h = m.holder;
+    if (h.rotation.order !== 'YXZ') h.rotation.order = 'YXZ';   // 先偏航再绕机体横轴俯仰（见 MACAW_FLY_POSE 注释 ①）
     if (m.mode === 'perch' && !want){ m.mode = 'depart'; m.mt = 0; }
     else if (m.mode === 'away' && want){ m.mode = 'arrive'; m.mt = 0; }
     m.mt += dt;
@@ -152,9 +180,11 @@ export function updateMacaws(dt, t){
       h.position.set(m.flyFrom.x, m.flyFrom.y + lift * MACAW_LIFT, m.flyFrom.z);
       /* 俯仰用 smoothstep 斜坡（不是 u²：u² 末端速率 2/0.35，短距腾跃时 pitchUp≈1.3rad
          ⇒ 7.4 rad/s 贴线；smoothstep 末端速率 1.5/0.35 ⇒ ≤5.6，留余量） */
-      h.rotation.set(pitchUp * (u * u * (3 - 2 * u)) + 0.08 * Math.sin(m.flightT * 26 + 1.1) * lift,
+      /* 起飞：从栖姿（0）平滑到巡航首帧的俯仰 cruisePitch(0, 斜率)，端点与巡航逐项相等 */
+      const fp = MACAW_WING.freqFly, FP = MACAW_FLY_POSE;
+      h.rotation.set(cruisePitch(0, pitchUp) * sstep(u) + FP.bob * Math.sin(m.flightT * fp + 1.1) * lift,
                      m.yaw + (m.flyYaw - m.yaw) * lift,
-                     Math.sin(m.flightT * 26) * 0.18 * lift);
+                     FP.roll * Math.sin(m.flightT * fp) * lift);
       /* 扇翅相位用 flightT（全程累积、换态不复位 —— 与 roll 同一来源，见上方不变量②） */
       m.wingT = MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.flightT * MACAW_WING.freqFly + m.phase);
       if (u >= 1){ m.mode = 'cruise'; m.mt = 0; }
@@ -174,9 +204,10 @@ export function updateMacaws(dt, t){
       h.position.set(x, y, z);
       /* 俯仰 = 贝塞尔解析斜率：端点与起降段闭合，且不会像差分那样在 u→1 退化成 0 跳变 */
       const dydv = -2 * (1 - v) * h0 + 2 * (1 - 2 * v) * yMid + 2 * v * h3;
-      h.rotation.set(Math.atan2(dydv, Math.max(m.flyDist, 0.001)) + 0.08 * Math.sin(m.flightT * 26 + 1.1),
+      const fp = MACAW_WING.freqFly, FP = MACAW_FLY_POSE;
+      h.rotation.set(cruisePitch(u, Math.atan2(dydv, Math.max(m.flyDist, 0.001))) + FP.bob * Math.sin(m.flightT * fp + 1.1),
                      m.flyYaw,
-                     Math.sin(m.flightT * 26) * 0.18);
+                     FP.roll * Math.sin(m.flightT * fp));
       m.wingT = MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.flightT * MACAW_WING.freqFly + m.phase);
       if (u >= 1){ m.mode = 'land'; m.mt = 0; }
       continue;
@@ -196,9 +227,12 @@ export function updateMacaws(dt, t){
          还有 0，但第一版收在 u=1 的值恰是 pitchDn≠0，接栖停 rest 的 pitch=0
          会再跳一次（实测 9.4 rad/s）。与 roll/wobble 同用 lift ⇒ u=1 三项全为 0，
          与栖停的静止基准逐项相等，落地无跳。 */
-      h.rotation.set(pitchDn * lift + 0.08 * Math.sin(m.flightT * 26 + 1.1) * lift * lift,
+      /* 落地：从巡航末帧俯仰 cruisePitch(1, 斜率) 随 lift 收回 0（u=1 三项全为 0，接栖停不跳）。
+         下降段斜率为负 ⇒ 进场时略低头，触地前随 lift 抬起 —— 读作"收翅前的一下拉平"。 */
+      const fp = MACAW_WING.freqFly, FP = MACAW_FLY_POSE;
+      h.rotation.set(cruisePitch(1, pitchDn) * lift + FP.bob * Math.sin(m.flightT * fp + 1.1) * lift * lift,
                      m.flyYaw + (m.yaw0 - m.flyYaw) * blend,
-                     Math.sin(m.flightT * 26) * 0.18 * lift);
+                     FP.roll * Math.sin(m.flightT * fp) * lift);
       /* 落地段扇翅随 lift 收 —— 触地时目标归 0，配合循环顶的缓动自然收拢 */
       m.wingT = (MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.flightT * MACAW_WING.freqFly + m.phase)) * lift;
       if (u >= 1){
@@ -219,13 +253,21 @@ export function updateMacaws(dt, t){
       const e = u * u;                                   // 起飞加速 / 落地是同一条曲线的反向
       const lift = m.mode === 'depart' ? e : 1 - e;
       h.visible = true;
-      h.position.set(m.base.x, m.base.y + lift * MACAW_LIFT, m.base.z);
-      /* 振翅：绕自机纵轴高频滚转 + 抬头；越在空中越平（俯仰按 lift 给） */
-      /* ⚠️ 振翅频率 42→26 rad/s（6.7→4.1Hz，与"抽搐"那条同源）：42 在 30fps 下每帧
-         1.4rad、已经走出可采样范围；4.1Hz 才是金刚刚鹦鹉那种**慢而深**的扇翅节奏。 */
-      h.rotation.set(-0.34 * lift + 0.12 * Math.sin(m.mt * 26 + 1.1),
-                     m.yaw0 + Math.sin(m.mt * 0.7 + m.phase) * 0.12,
-                     Math.sin(m.mt * 26) * (0.26 + 0.34 * lift));
+      /* 2026-12-10：斜飞离场 / 斜飞进场（不再原地竖直升降）。水平位移 = away·lift²，
+         朝园北（AWAY_DIR）；进场是同一条线倒放，所以鸟从北面飞回来、落定时位移归零。 */
+      const FP = MACAW_FLY_POSE, fp = MACAW_WING.freqFly, off = FP.away * lift * lift;
+      h.position.set(m.base.x + AWAY_DIR[0] * off, m.base.y + lift * MACAW_LIFT, m.base.z + AWAY_DIR[1] * off);
+      /* 航向：离场 = 背离园子（AWAY_YAW）、进场 = 朝落点（AWAY_YAW+π）；栖停端回 yaw0。
+         lift 端 1 = 全在空中 ⇒ 偏航全是航向；lift 0 = 落定 ⇒ yaw0。最短角，峰值 ≤ 1.5·π/dur。 */
+      const head = m.mode === 'depart' ? AWAY_YAW : AWAY_YAW + Math.PI;
+      /* 栖停端：离场从**当前**朝向 m.yaw 起转（栖停小动作会让它偏离 yaw0 ±0.45rad，从 yaw0 起算会
+         单帧跳 0.4rad ≈ 25 rad/s，撞 macaw-guard 的 yaw ≤22）；进场落到 yaw0（落定后 perch 用它）。 */
+      const y0 = m.mode === 'depart' ? m.yaw : m.yaw0;
+      const yw = y0 + wrapPi(head - y0) * sstep(Math.min(1, lift * 1.25));
+      h.rotation.set((FP.hover + (FP.level - FP.hover) * lift) * sstep(Math.min(1, lift * 1.6))
+                     + FP.bob * Math.sin(m.mt * fp + 1.1) * lift,
+                     yw,
+                     FP.roll * Math.sin(m.mt * fp) * lift);
       m.wingT = MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.mt * MACAW_WING.freqFly + m.phase);
       if (u >= 1){
         if (m.mode === 'depart'){ m.mode = 'away'; h.visible = false; }
@@ -237,7 +279,8 @@ export function updateMacaws(dt, t){
       }
       continue;
     }
-    if (m.mode === 'away'){ h.visible = false; continue; }
+    /* 隐身期间先把朝向转到进场航向（AWAY_YAW+π），晨来第一帧现身时不会有 π 的单帧偏航跳变。 */
+    if (m.mode === 'away'){ h.visible = false; h.rotation.y = AWAY_YAW + Math.PI; continue; }
 
     /* ── 栖停：事件驱动（含内部换点起飞） ── */
     h.visible = true;
@@ -323,7 +366,8 @@ export function updateMacaws(dt, t){
       else if (m.ev === 'preen'){ m.evT = MACAW_EV.preen; m.yawT = m.yaw0 + (g(2) - 0.5) * 0.5; }
       else if (m.ev === 'tail'){ m.evT = MACAW_EV.tail; }
       else if (m.ev === 'flutter'){ m.evT = MACAW_EV.flutter; }
-      else { m.evT = MACAW_EV.hop; m.yawT = m.yaw + (g(1) > 0.5 ? 1 : -1) * (1.2 + g(2) * 0.9); }
+      /* 小跳换向：转角 1.2~2.1rad → 0.6~1.1rad（原来一跳转大半圈，读作"原地陀螺"）。 */
+      else { m.evT = MACAW_EV.hop; m.yawT = m.yaw + (g(1) > 0.5 ? 1 : -1) * (0.6 + g(2) * 0.5); }
     }
     /* 偏航缓动（张望/转身共用）：急张望与小跳用更短的时间常数 —— 才是"急" */
     let dy = m.yawT - m.yaw;
@@ -358,17 +402,24 @@ export function updateMacaws(dt, t){
       const u = 1 - Math.max(0, m.evT) / MACAW_EV.tail;
       pitch = -0.22 * Math.sin(Math.PI * u);
     } else if (m.ev === 'hop'){
+      /* 2026-12-10：蹲 → 蹬起 → 落地缓冲。原版是整段 sin 抛物线 + 仰头 −0.12（"被提起来"），
+         真鸟起跳前先压低前倾、落地再蹲一下吸收。腾空只占中间 60%，高度 5cm 不变。 */
       const u = 1 - Math.max(0, m.evT) / MACAW_EV.hop;
-      y += 0.055 * Math.sin(Math.PI * u);
-      pitch = -0.12 * Math.sin(Math.PI * u);
+      const air = (u > 0.2 && u < 0.8) ? Math.sin(Math.PI * (u - 0.2) / 0.6) : 0;
+      const crouch = u < 0.2 ? Math.sin(Math.PI * u / 0.2) : u > 0.8 ? Math.sin(Math.PI * (u - 0.8) / 0.2) : 0;
+      y += 0.05 * air - 0.016 * crouch;
+      pitch = 0.12 * crouch + 0.05 * air;
     }
     /* 翅膀目标（栖停段）：默认收拢；抖翅/原地小跳给短促的抬-收（外层包络与身体同相位）。
        原地起跳 = 0.52s 内两扇（0.5−0.5·cos(u·4π)）—— 老黄指认的两个"翅膀僵死"场景之一。 */
     let wTgt = 0;
-    if (m.ev === 'flutter' || m.ev === 'hop'){
-      const u = 1 - Math.max(0, m.evT) / MACAW_EV[m.ev];
-      wTgt = (m.ev === 'flutter' ? MACAW_WING.ampFlutter : MACAW_WING.ampHop)
-           * Math.sin(Math.PI * u) * (0.5 - 0.5 * Math.cos(u * Math.PI * 4));
+    if (m.ev === 'flutter'){
+      const u = 1 - Math.max(0, m.evT) / MACAW_EV.flutter;
+      wTgt = MACAW_WING.ampFlutter * Math.sin(Math.PI * u) * (0.5 - 0.5 * Math.cos(u * Math.PI * 4));
+    } else if (m.ev === 'hop'){
+      /* 小跳只在腾空那一段半张一次翅（保持平衡），蹲/落地时收着 —— 原来 0.52s 两扇读作"扑腾"。 */
+      const u = 1 - Math.max(0, m.evT) / MACAW_EV.hop;
+      wTgt = MACAW_WING.ampHop * ((u > 0.2 && u < 0.8) ? Math.sin(Math.PI * (u - 0.2) / 0.6) : 0);
     }
     m.wingT = wTgt;
     h.position.set(m.base.x, y, m.base.z);

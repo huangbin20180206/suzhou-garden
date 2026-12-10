@@ -1,4 +1,4 @@
-# 布局指纹基线（T0）网格数=143 总指纹=2335625502
+# 布局指纹基线（T0）网格数=128 总指纹=4028249787
 # 采样条件：bootDonePromise 已 resolve → season=summer → hour=12.5 → ENV.t>=1 → settle 2 帧
 # 排除：name∈{mistField}、geom∈{RingGeometry}（动画驱动，非流产物）
 -|36|PlaneGeometry	首实例=0.00,0.00,0.00	hash=3270752197
@@ -40,24 +40,9 @@
 #4a6a30|4|BufferGeometry	首实例=36.55,-0.22,-16.85	hash=916486021
 #4c7a36|10|BufferGeometry	首实例=39.42,0.44,-16.27	hash=2327663307
 #4e8034|5|BufferGeometry	首实例=34.58,-0.26,-14.47	hash=3664365907
-#4e8c36|1875|BufferGeometry	首实例=-0.09,3.29,-0.94	hash=2638974563
-#4e8c36|1904|BufferGeometry	首实例=-0.03,3.37,-0.69	hash=3691398911
-#4e8c36|1958|BufferGeometry	首实例=0.74,3.60,0.69	hash=3801356022
-#4e8c36|1959|BufferGeometry	首实例=0.41,1.39,-1.30	hash=3653008964
-#4e8c36|2008|BufferGeometry	首实例=0.16,3.03,0.88	hash=1211177460
-#4e8c36|2044|BufferGeometry	首实例=0.37,2.86,-0.21	hash=2922368150
-#4e8c36|2101|BufferGeometry	首实例=-0.03,1.34,0.71	hash=150575541
-#4e8c36|2104|BufferGeometry	首实例=0.57,2.18,-0.53	hash=1062884372
-#4e8c36|2148|BufferGeometry	首实例=-0.55,3.97,0.36	hash=326231904
-#4e8c36|2234|BufferGeometry	首实例=0.35,1.45,0.01	hash=4158951502
-#4e8c36|2416|BufferGeometry	首实例=-0.38,3.25,-0.72	hash=4229703878
-#4e8c36|2424|BufferGeometry	首实例=0.61,3.21,0.04	hash=455609265
-#4e8c36|2441|BufferGeometry	首实例=-0.53,4.96,-0.83	hash=1066107186
-#4e8c36|2640|BufferGeometry	首实例=-0.67,5.25,0.99	hash=3659516513
-#4e8c36|2694|BufferGeometry	首实例=-0.23,3.10,-0.06	hash=4023810411
-#4e8c36|2705|BufferGeometry	首实例=-1.24,3.94,1.39	hash=1143387400
-#4e8c36|2772|BufferGeometry	首实例=-0.59,3.38,0.51	hash=4279322422
-#4e8c36|2946|BufferGeometry	首实例=1.30,3.83,0.03	hash=1680523089
+#4e8c36|13581|BufferGeometry	首实例=-25.43,3.30,-20.49	hash=1639689203
+#4e8c36|13824|BufferGeometry	首实例=-26.10,3.65,19.90	hash=481808054
+#4e8c36|13968|BufferGeometry	首实例=14.73,2.89,-20.67	hash=541077325
 #557a34|1|BufferGeometry	首实例=34.20,0.34,-16.60	hash=4022207071
 #56803c|499|BufferGeometry	首实例=33.72,-0.30,-14.28	hash=1613740752
 #5a8a3a|117|BufferGeometry	首实例=33.83,-0.27,-13.53	hash=2002472255
