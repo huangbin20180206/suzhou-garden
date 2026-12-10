@@ -866,11 +866,13 @@ deferBootFirst('立峰·云根', function heroStones(){
 import { VIEWPOINTS, buildViewpoints, CAM_FLY, flyTo, cancelCamFly, updateCamFly, INTRO,
          introActive, introStart, introCancel, updateIntro, introMaybeAuto,
          gotoViewpoint, TOUR, captionEl, showCaption, showSeasonCaption, hideCaption,
-         tourPlan, tourStop, tourStart, updateTour, tourUserTakeover } from './08d-tour.js';
+         tourPlan, tourStop, tourStart, updateTour, tourUserTakeover,
+         DEMO, DEMO_STEPS, demoStart, demoStop, demoToggle, demoEnabled, demoMaybeAuto, updateDemo } from './08d-tour.js';
 export { CAM_FLY, flyTo, cancelCamFly, updateCamFly, INTRO, introActive, introStart,
          introCancel, updateIntro, introMaybeAuto, VIEWPOINTS,
          gotoViewpoint, TOUR, captionEl, showCaption, showSeasonCaption, hideCaption,
-         tourPlan, tourStop, tourStart, updateTour, tourUserTakeover };
+         tourPlan, tourStop, tourStart, updateTour, tourUserTakeover,
+         DEMO, DEMO_STEPS, demoStart, demoStop, demoToggle, demoEnabled, demoMaybeAuto, updateDemo };
 buildViewpoints(HERO_POS);
 
 /* ── 以下两块来自 09-lights.js 的模块顶层（本轮拆模块时移回这里）──

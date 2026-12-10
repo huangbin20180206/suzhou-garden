@@ -194,11 +194,20 @@ export function estimateRefreshHz(intervals){
 
 /* ── 执行效率开关（2026-11-26 · 执行效率批）──────────────────────────────────────────
    本批里**行为可能与旧版不同**的优化都收在这里，一律可用 URL 关回 / 打开，纯函数进 npm run unit。
-     · ?warm=par      启动：分桶暖编译之前先用 KHR_parallel_shader_compile 并行预编全场（默认关，见 11-loop warmBoot）
+     · ?warm=seq      启动：分桶暖编译之前**不**并行预编（2026-12-10 起的旧行为逃生口）
      · ?precompile=1  切换：开园后空闲时并行预编"初始隐藏"的对象（雨/雪/萤火/镜前雨…）（默认关，见 11-loop）
      · ?shadowtrans=all  切换：环境过渡期每帧都重渲阴影图（旧行为）；缺省 = gated，见 transitionShadowDue
-   前两项只改"着色器何时编译"、不改像素，但它们的收益只有真机能量（软渲染探针里没有并行编译），
-   所以先默认关，等 Kyle 本机量过再决定。第三项改的是过渡 3 秒内阴影图的刷新节奏（见下）。 */
+   前两项只改"着色器何时编译"、不改像素，但它们的收益只有真机能**量**（软渲染探针里没有并行编译）。 */
+/* ── warmPar 默认开（2026-12-10 · 为 12-24 演示拍板）──────────────────────────────────
+   上一条注释写着"先默认关，等 Kyle 本机量过再决定"——量了，就在演示机的同款显卡上：
+     Intel Iris Xe（ANGLE/D3D11，非软渲染），1280×720，tier=high：
+       默认（串行分桶）      50 537 ms
+       ?warm=par            27 200 ms   −46%
+       ?warm=par&precompile=1  25 121 ms   −50%
+   开园前的空等从 50 秒砍到 27 秒，收益远大于任何画面改动 —— 演示时"点开就有"比什么都重要。
+   ⚠️ 软渲染（SwiftShader/llvmpipe）没有并行编译，两条路一样慢；那里开它不亏也不赚
+      （parallelPrecompile 在扩展缺失时退化成"发起 + 轮询"，不会更慢，见 11-loop 注释）。
+   ⚠️ 逃生口：`?warm=seq` 回到串行分桶。若某台机器上并行预编反而更慢（驱动怪癖），用它关掉。 */
 export function perfFlags(search = ''){
   /* 2026-12-02（质量体检 L-04）：原用正则取原文、不解码 ⇒ `?warm=%70ar` 不生效，与 B07 的
      "按参数名和值精确解析"口径不一致。改走 URLSearchParams：只认确切参数名、值按 URL 规则解码，
@@ -207,7 +216,7 @@ export function perfFlags(search = ''){
   try { q = new URLSearchParams(String(search || '').split('#')[0]); } catch { q = new URLSearchParams(''); }
   const get = (k) => q.get(k);
   return Object.freeze({
-    warmPar: get('warm') === 'par',
+    warmPar: get('warm') !== 'seq',
     precompile: get('precompile') === '1',
     shadowTrans: get('shadowtrans') === 'all' ? 'all' : 'gated',
     /* 每帧场景矩阵只算一次（2026-11-26 · 场景打造批）：一帧里 renderer.render 被调约 4 次

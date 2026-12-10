@@ -572,6 +572,53 @@ export function gotoViewpoint(id, dur = 1.4, owner = 'manual'){
    · 用户一接管（pointerdown/wheel/任意导览键/时辰滑杆）即停巡游并收字幕 —
      巡游是"带看"，不是"锁死"，接管权永远在用户手里；
    · __garden 暴露 tourStart/tourStop/tourState 供探针驱动与断言。 */
+/* ── 演示动线（2026-12-10 · 为 12-24 分享做的 `?demo=1`）───────────────────────────
+   为什么不是"再写一个巡游"：巡游（TOUR）的定位是"带看"，用户一碰就停（tourUserTakeover）。
+   演示要的恰恰相反 —— **给讲的人一条不用动脑子的线**，所以它是独立的一套状态机，
+   不碰 TOUR.on，也不会被 pointerdown 打断（讲的人可能要指着屏幕讲）。
+   为什么不新建场景：项目已有 12 个机位 / 4 季 × 4 时 / 灯会 / 烟花 / 明信片。
+   缺的从来不是素材，是**顺序**和**说什么**。所以这里只做一件事：
+   把"哪一站、什么季节、什么时辰、什么天气、字幕写什么"排成表，然后照着走。
+
+   ⚠️ 与巡游的两处刻意差异：
+     ① **允许改环境**：每一站带 season/time/weather（巡游全部锁在同一个时刻里，因为它是"看景"）；
+     ② **不会被用户操作打断**：讲的人随时可能腾出手点屏幕。要停只有两个办法 ——
+        再按一次按钮 / 按 Esc（`?demo=1` 页面上给了提示）。
+   ⚠️ 每站的 dwell 是"停稳之后停多久"，飞行时间另计（不占 dwell）—— 低帧机器上不会"还没飞到就切"。
+
+   ⚠️ 为什么这些站这么排：开场先给"这是个完整的园子"的全景（第一印象），
+     然后从池南的立峰起手（最出片的一件），一路顺水不跳池，
+     中段进堂看人（主客喝茶是"活的"证据），然后**用四季/昼夜把它变成一个会变的园子**，
+     最后落在"可以带走"的明信片上（给听众一个能动手的落点）。 */
+export const DEMO = { on: false, idx: 0, wait: 0, pending: null };
+export const DEMO_STEPS = [
+  { view: 'overview', season: 'summer', time: 'noon', weather: 'clear', dwell: 7.0,
+    title: '一、开场 · 一池水院',
+    text: '这是一座取意于拙政园的小园：一池水、一圈廊、堂在水北、峰在池南。' },
+  { view: 'hero', season: 'summer', time: 'morning', weather: 'clear', dwell: 6.0,
+    title: '二、立峰 · 云根',
+    text: '古人不叠石，是"置"石 —— 一峰特立，配石矶底座，岸上题名"云根"。' },
+  { view: 'koi', season: 'summer', time: 'noon', weather: 'clear', dwell: 6.0,
+    title: '三、观鱼',
+    text: '点击水面可以撒饵。鱼不是循环动画，它们会放弃轨道游过来抢食。' },
+  { view: 'hall', season: 'summer', time: 'noon', weather: 'clear', dwell: 9.0,
+    title: '四、远香堂 · 主客奉茶',
+    text: '主人在堂上待客：举盏、叙话、起身、同游。这一整段是自动演出的。',
+    awaitVisit: ['tea', 'sit'] },
+  { view: 'overview', season: 'autumn', time: 'dusk', weather: 'clear', dwell: 6.0,
+    title: '五、秋 · 暮',
+    text: '换一个季节、换一个时辰 —— 光影、植被、水色都是另一套。' },
+  /* ⚠️ 2026-12-10 实测改站：原来用 pavilion（= 荷风四面水榭的近景机位），
+     但那个机位落在**亭子里面**，夜里只剩一片黑（demo-shots/step6.png 实拍）。
+     夜景观感要看"灯的层次"，得站远一点：改 overview 全天景，灯会/水榭的暖光才连成一条线。 */
+  { view: 'overview', season: 'winter', time: 'night', weather: 'clear', dwell: 6.0,
+    title: '六、冬 · 夜 · 一园灯火',
+    text: '冬天夜里，水榭与廊灯的暖光会连成一条线。季节与时辰各有各的样子。' },
+  { view: 'bridge', season: 'spring', time: 'dusk', weather: 'drizzle', dwell: 6.0,
+    title: '七、春 · 雨 · 石拱桥',
+    text: '细雨时天光会变，水面起涟漪，露天的人会自己回屋。' },
+];
+
 const TOUR_CAPTIONS = {
   hero:     { title: '立峰 · 云根', text: '古人谓石为云之根 —— 池南水际一峰特置，配石矶底座与岸上题名「云根」。石上金刚鹦鹉是写意点景，并非江南本土鸟类。' },
   stele:    { title: '题名石 · 云根', text: '峰侧一块卧石半埋岸土，石面刻「云根」二字。云出石中，石即是根 —— 名字就写在石头上。' },
@@ -722,4 +769,88 @@ export function updateTour(dt){
 /* 用户接管即停：拖拽/滚轮/触屏/导览按钮/键盘导览键 —— 但不明信片/音景按钮不截停。 */
 export function tourUserTakeover(){
   if (TOUR.on) tourStop();
+}
+
+/* ── 演示动线的驱动（见 DEMO_STEPS 上方的长注释）──────────────────────────────
+   `?demo=1` 才启动；启动时机由 11-loop 在收层之后调 demoMaybeAuto()。
+   环境切换走 HOOKS.demoSetEnv（11-loop 注入 setEnv+settleEnv），本模块不静态 import 12-env
+   —— 与 tourPlan / showCaption 同一条"08d 不反 import 12-env"的纪律，避免成环。 */
+export function demoEnabled(){
+  try { return /[?&]demo=1(?:&|#|$)/.test(location.search); } catch { return false; }
+}
+function demoApplyEnv(s){
+  const fn = HOOKS.demoSetEnv;
+  if (typeof fn === 'function') { try { fn(s); } catch { /* 环境切不动不拦演示 */ } }
+}
+function demoStep(){
+  if (!DEMO.on) return;
+  const s = DEMO_STEPS[DEMO.idx];
+  if (!s){ demoStop(true); return; }
+  demoApplyEnv(s);
+  /* 字幕复用同一套（setCaption 是模块内的），owner 用 'demo' —— 与 tour/season 互不踩 */
+  setCaption({ title: s.title, text: s.text }, 'demo');
+  gotoViewpoint(s.view, 1.4, 'demo');
+  DEMO.wait = s.dwell;
+  DEMO.pending = s.awaitVisit || null;
+  /* 站号/总数写进按钮，讲的人一眼知道还剩几站 */
+  const b = envEl && envEl.querySelector('button[data-act="tour"]');
+  if (b) b.textContent = `演示 ${DEMO.idx + 1}/${DEMO_STEPS.length} ■`;
+}
+/* ⚠️ 2026-12-10 修：原版 demoStart 是 toggle（`if (DEMO.on) { demoStop(); return; }`），
+   自动启动那次若被走到两遍就会"启动 → 自杀"。实测正是这样：`?demo=1` 开园后
+   demoState 报 on:true / idx:0 / 七站一站没走（outputs/_diag/demo-check-20261210.mjs）。
+   现在拆成两个语义：
+     · demoStart()  —— **幂等启动**（自动启动用它；已在演就不重来，绝不反向停止）
+     · demoToggle() —— 按钮/控制台用（按一次开、再按一次停） */
+export function demoStart(){
+  if (DEMO.on) return;                     // 幂等：已在演就不动它
+  DEMO.on = true; DEMO.idx = 0; DEMO.wait = 0; DEMO.pending = null; DEMO.awaitT = 0;
+  if (TOUR.on) tourStop();                 // 与巡游互斥（两套都在飞相机会打架）
+  demoStep();
+}
+export function demoToggle(){
+  if (DEMO.on) demoStop(); else demoStart();
+}
+export function demoStop(done = false){
+  DEMO.on = false; DEMO.wait = 0; DEMO.pending = null;
+  hideCaption('demo');
+  if (!done) cancelCamFly('demo');
+  const b = envEl && envEl.querySelector('button[data-act="tour"]');
+  if (b){
+    b.textContent = b.classList.contains('on') ? '停■' : '巡游▸';
+    b.classList.toggle('on', TOUR.on);
+  }
+}
+/** 收层之后自动开演（只在 `?demo=1` 时）。 */
+export function demoMaybeAuto(){
+  if (!demoEnabled()) return false;
+  /* Esc 停演示：步行模块的 Esc 只管步行态（11a:188），演示不在那条链上，单独挂一个。
+     只在 `?demo=1` 时挂 —— 别人的页面上不凭空多一个键盘监听。 */
+  try {
+    addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && DEMO.on){ e.preventDefault(); demoStop(); }
+    });
+  } catch { /* 无 window（node 单测）就不挂 */ }
+  demoStart();
+  return true;
+}
+export function updateDemo(dt){
+  if (!DEMO.on) return;
+  /* 飞行中不计时：与巡游同一条判据（低帧机器上"还没飞到就切下一站"） */
+  if (CAM_FLY.on) return;
+  /* 依赖到访相位的站（第 4 站"看主客奉茶"）：等到那一刻再开始倒数。
+     到访是随机开演的，所以这里给一个上限 —— 等不到也照常往下走，只是没有"活的"画面。 */
+  if (DEMO.pending){
+    const ph = HOOKS.demoVisitPhase ? HOOKS.demoVisitPhase() : '';
+    if (DEMO.pending.includes(ph)) DEMO.pending = null;
+    else {
+      DEMO.wait = Math.min(DEMO.wait, 0.1);   // 卡住不倒计时
+      DEMO.awaitT = (DEMO.awaitT || 0) + dt;
+      if (DEMO.awaitT > 25){ DEMO.awaitT = 0; DEMO.pending = null; }   // 25s 等不到就放行
+      return;
+    }
+  }
+  DEMO.awaitT = 0;
+  DEMO.wait -= dt;
+  if (DEMO.wait <= 0){ DEMO.idx++; demoStep(); }
 }

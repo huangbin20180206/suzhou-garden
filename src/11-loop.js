@@ -26,7 +26,7 @@ import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacit
 import { KOI_ORBITS, dropBait, updateBaits, nearestBait, baitsActive, BAITS, koiBehaviorOffset, koiStartleEnergy, KOI_BEHAVIOR } from './06g-koi.js';
 /* 2026-10-05 拆分：氛围特效（雾团 / 香炉白烟 / 萤火虫 / 镜头天气层）已统一搬进 06b-atmos.js。 */
 import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-atmos.js';
-import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch } from './08-assemble.js';
+import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch, updateDemo, demoMaybeAuto, demoStart, demoStop, demoToggle, DEMO, DEMO_STEPS } from './08-assemble.js';
 /* 电闪雷鸣（2026-09-30）：闪电事件/推进从 12-env 取用（另起一行 import 同一模块，
    ESM 单例 —— 只是避免改动那行很长的既有导入）。 */
 import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce } from './12-env.js';
@@ -629,6 +629,29 @@ const UX = initUx({ Snd, QOS });
 HOOKS.shareLink = () => copyShareLink(!!WALK.state.active);
 HOOKS.shareUrl = () => shareUrl(!!WALK.state.active);   // 门禁 / 控制台读：当前景色的分享链接
 HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：按 hash 字符串恢复
+/* 演示动线（2026-12-10 · `?demo=1`）：08d 不反向 import 12-env，所以由这里注入两个回调。
+   · demoSetEnv：把整站环境（季节/时辰/天气）一次写进去并立刻落位 —— 演示不能等 2.8s 过渡，
+     否则 6 秒的停留里有近一半是"正在变色"。
+   · demoVisitPhase：第 4 站要等主客坐下喝茶，08d 自己不 import 16-actors（同一条纪律）。 */
+HOOKS.demoSetEnv = (s) => {
+  try {
+    if (s.season) setEnv('season', s.season);
+    if (s.time) setEnv('time', s.time);
+    if (s.weather) setEnv('weather', s.weather);
+    settleEnv();                                  // 立刻落位，不等插值
+    /* 回读校验（2026-12-10）：天气/季节有互斥规则（见 12a 的 WEATHER_RULES）与非法值兜底
+       （applyState 里 weatherAllowed 不合法 ⇒ 静默回 clear）。演示站配错时会**安静地**少一个效果，
+       所以这里回读一次：对不上就在控制台喊一声，别让讲的人到现场才发现"雨没下"。
+       （实测踩过：`weather:'rain'` 不是合法值 —— 表里叫 drizzle / storm，于是整站是晴的。） */
+    if (s.weather && ENV.weather !== s.weather){
+      console.warn('[demo] 天气没落地：要 ' + s.weather + '，实际 ' + ENV.weather +
+                   '（互斥规则或非法值，见 12a-presets WEATHER_RULES）');
+    }
+  } catch (e) { console.warn('[demo] 环境切换失败：', e); }
+};
+HOOKS.demoVisitPhase = () => {
+  try { return actorVisit().phase || ''; } catch { return ''; }
+};
 
 /* ── 静止帧渐进超采样（2026-09-26）────────────────────────────────────────
    目标：把"1.5× SSAA 的干净边缘"和"1.25× 的流畅度"两者兼得 ——
@@ -1595,6 +1618,7 @@ function frameWork(){
   else {
     updateCamFly(dt);
     updateTour(dt);
+    updateDemo(dt);
     updateIntro(dt);
     controls.update();
     VISTA.hide();
@@ -2085,6 +2109,9 @@ function startAfterWarm(){
                ?intro=0 / 分享链接）⇒ 照旧立刻弹，否则引导永远出不来。?viewer=0 走原路径。 */
             if (!VIEWER_OFF && introActive()) _afterIntroPending = true;
             else { guideMaybeAuto(); poolInviteOnce(); }
+            /* `?demo=1`：收层之后自动开演（见 08d 的 DEMO_STEPS）。放在引导之后 ——
+               演示模式下引导会被 demoStart 里的字幕盖掉，先弹再盖看不出闪烁。 */
+            demoMaybeAuto();
             /* 用户真正能动手的时刻（延迟批的着色器编译都在这之前付清）。
                ⚠️ 不往 BOOT.marks 里塞新刻度：warmboot-guard 断言"末刻度=首帧"，
                  那是对"暖机→首帧"这条链的契约，不该为了日志好看去改它。 */
@@ -2206,6 +2233,12 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   stableTravel, travelCarriagePlace, travelCarriagePark, travelCarriageVisible, travelCarriageTied,
                   tourState: () => ({ on: TOUR.on, idx: TOUR.idx }),
                   tourCaption: () => { const el = captionEl(); return el ? el.querySelector('b').textContent : ''; },
+                  /* 演示动线（2026-12-10 · `?demo=1`）：门禁/控制台要能读当前第几站、能起停。
+                     与巡游分开暴露 —— 两套状态机各自独立（见 08d 的 DEMO_STEPS 注释）。 */
+                  demoState: () => ({ on: DEMO.on, idx: DEMO.idx, total: DEMO_STEPS.length,
+                                      title: DEMO.on ? (DEMO_STEPS[DEMO.idx] || {}).title || '' : '',
+                                      waiting: !!DEMO.pending }),
+                  demoStart, demoStop, demoToggle,
                   qosState: () => QOS.state(), setQos: (lv) => QOS.apply(lv),
                   qualityState: () => QOS.state(), setQualityMode: (m) => QOS.setMode(m),
                   qosSample: (fps) => QOS.sample(fps),

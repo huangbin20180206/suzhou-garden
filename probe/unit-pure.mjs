@@ -288,24 +288,29 @@ test('pondEar：复用 out 对象（每帧调用零分配），且跨岸线增�
 /* ── 执行效率开关 / 过渡期阴影节流（2026-11-26 · 执行效率批）───────────────────────── */
 import { perfFlags, transitionShadowDue, TRANS_SHADOW_EVERY } from '../src/00a-quality.js';
 
-test('perfFlags：缺省全关、阴影 gated、矩阵单算开；各开关只认确切写法', () => {
-  assert.deepEqual({ ...perfFlags('') }, { warmPar: false, precompile: false, shadowTrans: 'gated', matrixOnce: true,
+test('perfFlags：warmPar 缺省开（2026-12-10 实测拍板）、其余关、阴影 gated、矩阵单算开；各开关只认确切写法', () => {
+  /* 2026-12-10：warmPar 缺省 false → true。理由是本机实测（Intel Iris Xe / D3D11 / 1280×720 / tier=high）：
+       默认 50.5s  →  ?warm=par 27.2s  →  +precompile=1 25.1s。
+     开园空等砍掉 46%，演示场景里这比任何画面改动都值。逃生口从 ?warm=par 改成 ?warm=seq。 */
+  assert.deepEqual({ ...perfFlags('') }, { warmPar: true, precompile: false, shadowTrans: 'gated', matrixOnce: true,
                    instancing: true, animLod: true, postFull: false });
   assert.deepEqual({ ...perfFlags('?warm=par&precompile=1&shadowtrans=all&matrix=auto') },
                    { warmPar: true, precompile: true, shadowTrans: 'all', matrixOnce: false,
                      instancing: true, animLod: true, postFull: false });
   assert.equal(perfFlags('?matrix=once').matrixOnce, true);        // 只有 auto 是逃生口
   assert.equal(perfFlags('?xmatrix=auto').matrixOnce, true);
-  assert.equal(perfFlags('?warm=seq').warmPar, false);
+  assert.equal(perfFlags('?warm=seq').warmPar, false);             // 2026-12-10 起这是逃生口（不再是开它）
   assert.equal(perfFlags('?precompile=0').precompile, false);
-  assert.equal(perfFlags('?xwarm=par').warmPar, false);          // 别的参数名里含 warm= 不算
+  assert.equal(perfFlags('?xwarm=par').warmPar, true);             // 别的参数名里含 warm= 不算 ⇒ 走缺省
+  assert.equal(perfFlags('?xwarm=seq').warmPar, true);             // 同上：逃生口也必须是确切的参数名
   assert.equal(perfFlags('?a=1&shadowtrans=gated').shadowTrans, 'gated');
   // L-04（2026-12-02）：值按 URL 规则解码；片段不参与；重复参数取第一个
-  assert.equal(perfFlags('?warm=%70ar').warmPar, true);
+  assert.equal(perfFlags('?warm=seq').warmPar, false);
+  assert.equal(perfFlags('?warm=%73eq').warmPar, false);           // 解码后才判
   assert.equal(perfFlags('?instancing=%30').instancing, false);
-  assert.equal(perfFlags('?x=1#warm=par').warmPar, false);
+  assert.equal(perfFlags('?x=1#warm=seq').warmPar, true);          // 片段不参与 ⇒ 走缺省
   assert.equal(perfFlags('?matrix=auto&matrix=once').matrixOnce, false);
-  assert.equal(perfFlags(undefined).warmPar, false);
+  assert.equal(perfFlags(undefined).warmPar, true);                // 无 search ⇒ 走缺省（2026-12-10 起为开）
 });
 
 test('transitionShadowDue：all 每帧；gated 只在首帧 / 存在性变 / 末帧 / 每 N 帧兜底', () => {
