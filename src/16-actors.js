@@ -3944,6 +3944,8 @@ function tickVisit(dt){
     }
     if (done === 2){
       v.phase = 'tea'; v.t = 0;
+      /* 四改（老黄："为什么只有主人有茶，客人就没有茶？"）：客人也有一盏，与主人同款 */
+      if (!guest.cup) guest.cup = makeTeaCup(guest.holder);
       const b = v.rite.tea ? actorRef('child2') : null;
       if (b){
         /* 礼仪·奉茶：书童端盏入堂（盏用 16a 的程序化茶盏，与主人那只同款） */
@@ -3988,11 +3990,14 @@ function tickVisit(dt){
   }
   if (v.phase === 'tea'){
     /* 主人举盏到胸前（TEA_ARM 的 lift 那一档，见 §3 第 7 条：这套骨架到不了嘴边），
-       客人端坐。举 1.2s 到位、停 4.5s 再放下。 */
+       客人晚 0.6s 也举盏（2026-12-10 四改）。举 1.2s 到位、停 4.5s 再放下。 */
     v.t += dt;
     const w = v.t < 1.2 ? ease01(v.t / 1.2) : (v.t < 5.7 ? 1 : Math.max(0, 1 - (v.t - 5.7) / 1.0));
     host.offerW = 0.88 * w;
-    if (v.t > 6.7){ host.offerW = 0; v.phase = 'sit'; v.t = 0; }
+    /* 客人晚主人 0.6s 举盏（主人先请、客人随之），同一时刻放下 */
+    const tg = v.t - 0.6;
+    guest.offerW = tg <= 0 ? 0 : 0.88 * (tg < 1.2 ? ease01(tg / 1.2) : w);
+    if (v.t > 6.7){ host.offerW = 0; guest.offerW = 0; v.phase = 'sit'; v.t = 0; }
     return;
   }
   /* ── 叙话 → 起身 → 出堂 → 游园（2026-10-23 改成"先喝茶谈事、再游园、再送客"）── */
@@ -4298,7 +4303,7 @@ const HALL_ARM_IK = {
   pole: [0.18, -0.85, -0.50],   // 肘尖朝向：外 / 后 / 下（人物自身坐标）
   offer: [0.28, -0.20, 0.12],   // 奉茶右腕：肩前 0.28 / 下 0.20 / 往内 0.12（盏在胸前、略低于下巴）
   restCurl: [0.22, 0.30, 0.12],  // 搭腿：近节 / 中节 / 拇指 微屈（手指自然松弛，不是直板）
-  gripCurl: [1.05, 0.95, 0.55],  // 托盏：四指环住盏腹、拇指搭盏沿
+  gripCurl: [0.62, 0.50, 0.45],  // 托盏：四指托住盏底外沿（四改：卷满会挡在盏前、看着像穿进盏里），拇指扶盏腹
 };
 /* 手掌在世界里摆正（2026-12-10 二改）：
    一改只解了肩/肘/腕三点，手骨仍沿用站姿的局部角 ⇒ 前臂一转向，手腕就折成钩子、掌心乱朝。
@@ -4314,7 +4319,17 @@ const _hoX = new THREE.Vector3();
 /* 主人 fig-scholar 五指齐全（含 Ring/Little 与 Distal），客人 fig-guest 只有 Index/Middle/Thumb；缺的骨跳过。
    ⚠️ 实拍（detail-ik4）：只卷食/中两指时，无名指/小指仍平伸，托盏手看上去整只是平的。 */
 const FINGER_CHAINS = ['Index', 'Middle', 'Ring', 'Little'];
-let thumbAim = null, thumbAimW = 0;
+let thumbAim = null, thumbAimW = 0, cupAvoid = null;
+const _icP = new THREE.Vector3();
+/* 点是否落进盏身（盏底在 cupAvoid、竖直；口径 底 0.028 → 口 0.039、高 0.046；外加 1cm 指厚） */
+function inCup(b){
+  if (!b || !cupAvoid) return false;
+  b.getWorldPosition(_icP).sub(cupAvoid);
+  const h = _icP.y;
+  if (h < -0.008 || h > 0.052) return false;
+  const r = 0.028 + 0.011 * Math.min(1, Math.max(0, h / 0.046)) + 0.010;
+  return _icP.x * _icP.x + _icP.z * _icP.z < r * r;
+}
 const _thQ = new THREE.Quaternion();
 function handOrient(a, side, fDes, lDes, pn, curl, wt){
   const B = a.bones, hd = B[side + 'Hand'], mp = B[side + 'MiddleProximal'], ip = B[side + 'IndexProximal'];
@@ -4340,15 +4355,36 @@ function handOrient(a, side, fDes, lDes, pn, curl, wt){
   /* ⚠️ 实拍（detail-ik3）：按右手定则卷，托盏的四指却是平伸 —— 这套绑定手指骨的子骨方向与
      "腕→中指根"不完全共线，单靠轴向判正负靠不住。⇒ 每条指链先卷近节、量子骨到掌心法线的
      投影是否变大，变小就反向（−2θ），中节/拇指沿用同一符号。 */
+  /* 托盏防穿模（2026-12-10 四改，老黄："手指和茶杯穿模"）：每条指链从满卷开始，
+     指节/指尖若落进盏身（按盏的上下口径 + 1cm 指厚算），就松 20% 重来，直到不穿或伸平。 */
+  const R = a._fingerRest;
   for (let c = 0; c < FINGER_CHAINS.length; c++){
     const n = side + FINGER_CHAINS[c];
-    const p0 = B[n + 'Proximal'], p1 = B[n + 'Intermediate'], p2 = B[n + 'Distal'];
+    const p0 = B[n + 'Proximal'], p1 = B[n + 'Intermediate'], p2 = B[n + 'Distal'], p3 = B[n + 'Distal_end'];
     if (!p0) continue;
-    const sg = curlSigned(p0, p1, _hoX, pn, curl[0] * wt);
-    if (p1) ikRotateWorld(p1, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * wt));
-    if (p2) ikRotateWorld(p2, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * 0.7 * wt));
+    for (let t = 1; t > -0.01; t -= 0.2){
+      if (t < 1){
+        if (R[n + 'Proximal']) p0.quaternion.copy(R[n + 'Proximal']);
+        if (p1 && R[n + 'Intermediate']) p1.quaternion.copy(R[n + 'Intermediate']);
+        if (p2 && R[n + 'Distal']) p2.quaternion.copy(R[n + 'Distal']);
+        p0.updateMatrixWorld(true);
+      }
+      const k = Math.max(0, t) * wt;
+      const sg = curlSigned(p0, p1, _hoX, pn, curl[0] * k);
+      if (p1) ikRotateWorld(p1, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * k));
+      if (p2) ikRotateWorld(p2, _ikQ.setFromAxisAngle(_hoX, sg * curl[1] * 0.7 * k));
+      if (!cupAvoid || !(inCup(p1) || inCup(p2) || inCup(p3))) break;
+    }
   }
   const th = B[side + 'ThumbProximal'], ti = B[side + 'ThumbIntermediate'];
+  if (th && ti && thumbAim && cupAvoid){
+    /* 拇指瞄盏身外侧：盏轴 → 拇指根的水平方向上、半径 0.050（盏口 0.039 + 指厚）、盏腹偏上 */
+    th.getWorldPosition(_clA);
+    _clB.subVectors(_clA, cupAvoid); _clB.y = 0;
+    if (_clB.lengthSq() < 1e-8) _clB.set(1, 0, 0);
+    thumbAim.copy(cupAvoid).addScaledVector(_clB.normalize(), 0.050);
+    thumbAim.y = cupAvoid.y + 0.032;                                 // 扶在盏腹偏上（瞄盏口会竖成"点赞"）
+  }
   if (th && ti && thumbAim){
     /* 托盏：拇指不按指轴卷（实拍 ik5：那样拇指竖成"点赞"），而是最小旋转指向盏沿 —— 拇指搭在盏口上 */
     th.getWorldPosition(_clA); ti.getWorldPosition(_clB);
@@ -4477,13 +4513,15 @@ function hallArmIK(a, side, wt, offer){
   if (offer > 1e-3){
     hd.getWorldPosition(_ikW);
     if (!a._gripPos) a._gripPos = new THREE.Vector3();
-    a._gripPos.copy(_ikW).addScaledVector(_hdF, 0.07).addScaledVector(_hdP, 0.022);
+    /* 四改：盏心从"腕→指 7cm"退到掌心 5cm —— 7cm 正压在指根上，四指一卷就从盏身里穿出来 */
+    a._gripPos.copy(_ikW).addScaledVector(_hdF, 0.05).addScaledVector(_hdP, 0.024);
     a._gripW = offer;
-    _hdT.copy(a._gripPos).addScaledVector(_hdP, 0.048);              // 盏沿（盏高 0.046）
+    _hdT.copy(a._gripPos).addScaledVector(_hdP, 0.048);              // 盏沿（盏高 0.046）；handOrient 里再推到外侧
     thumbAim = _hdT; thumbAimW = offer;
+    if (offer > 0.5) cupAvoid = a._gripPos;                           // 盏已基本落到掌上才做防穿（之前盏还在半路）
   }
   handOrient(a, side, _hdF, _hdL, _hdP, _hdCurl, wt);
-  thumbAim = null;
+  thumbAim = null; cupAvoid = null;
 }
 const _hdCurl = [0, 0, 0];
 function armBaseXOf(){ return _armRelaxed ? _armRelaxed.x : -_armADK * _armAd; }
@@ -5539,7 +5577,8 @@ function advance(dt){
       /* 捧卷时盏收起来：手里不能同时有卷轴和茶盏；
          ⭐ 但**迎客举盏（S4）例外** —— 那时卷轴已经收进袖里（scrollW=0），
          手里只有盏，必须让它露出来，否则"奉茶"只有手没有盏。 */
-      a.cup.visible = !o.scroll || a.scrollPhase === 2 || (a.offerW || 0) > 0.001;
+      a.cup.visible = a.def.idle.tea ? (!o.scroll || a.scrollPhase === 2 || (a.offerW || 0) > 0.001)
+        : (a.offerW || 0) > 0.001;                 // 客人没有自饮那套：盏只在堂上举盏时出现（四改）
       if (wr){
         a.holder.updateMatrixWorld(true);
         wr.getWorldPosition(_cupV);
