@@ -570,18 +570,28 @@ const statsLine = txt => (String(txt).split('\n').find(l => l.includes('·')) ||
     const stats = document.getElementById('stats').getBoundingClientRect();
     const hud = document.getElementById('hud').getBoundingClientRect();
     const btns = [...document.querySelectorAll('#env button')];
+    /* ⚠️ 2026-12-10（polish17 · P0 窄屏分组折叠）：320 档现在默认只展开「环境」组，
+       其余行 display:none ⇒ 那些按钮的 rect 高 0。命中区是给**能点到的东西**立的，
+       隐藏按钮本来就没有命中区，拿它去判 ≥44px 是量错了对象。
+       所以命中区只量可见按钮；aria-pressed 仍对全体按钮断言（属性齐全与本条无关，
+       折叠/展开都不该让按钮丢掉这个无障碍属性）。 */
+    const visible = btns.filter(b => {
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden';
+    });
     return {
       inVp: env.left >= 0 && env.right <= innerWidth &&
             stats.left >= 0 && stats.right <= innerWidth &&
             hud.left >= 0 && hud.right <= innerWidth,
       noOverflow: document.documentElement.scrollWidth <= 320 && document.body.scrollWidth <= 320,
       allPressed: btns.length > 0 && btns.every(b => b.hasAttribute('aria-pressed')),
-      minH: Math.min(...btns.map(b => b.getBoundingClientRect().height)),
+      visCount: visible.length, totalCount: btns.length,
+      minH: visible.length ? Math.min(...visible.map(b => b.getBoundingClientRect().height)) : Infinity,
     };
   });
   check('移动端 320px：面板收进视口且无横向溢出', mob.inVp && mob.noOverflow);
-  check('移动端：按钮 aria-pressed 齐全、触控命中区 ≥44px', mob.allPressed && mob.minH >= 44,
-        `minH=${Math.round(mob.minH)}`);
+  check('移动端：按钮 aria-pressed 齐全、可见按钮触控命中区 ≥44px', mob.allPressed && mob.minH >= 44,
+        `minH=${Math.round(mob.minH)}（可见 ${mob.visCount}/${mob.totalCount}）`);
 
   // ── 8.6 PWA 离线三件套（P1-3）：manifest 可取 + sw.js 可取 + 注册不报错 ──
   const pwa = await page.evaluate(async () => {

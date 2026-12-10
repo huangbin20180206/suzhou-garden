@@ -474,3 +474,134 @@ test('nearestSpot：最近点下标、平手取先、空表 -1（叶鼓声源选
   assert.equal(nearestSpot(0, 0, []), -1);
   assert.equal(nearestSpot(0, 0, null), -1);
 });
+
+/* ── QOS 回落路径（2026-12-10）：降档后 fps 停在 45~57 死区时也能升回去 ────────────
+   真机取证：软件渲染/老显卡稳定 45~55fps，降档判据 <45 不再触发、升档 >58 永远够不到
+   ⇒ 降到 L4 后永久卡死（实测 level=4、fps 52 仍不升、changes=4）。
+   这几条不依赖浏览器：直接喂 fps 序列，把"多少窗口后变档"钉死。 */
+import { qosTick, qosInRecoverBand, qosRecoverAllowed, qosRecoverEnabled, QOS_RECOVER } from '../src/00a-quality.js';
+
+const qosState = (level = 4, maxLevel = 4) => ({ level, maxLevel, low:0, high:0, cool:0, tick:0, recover:0, boost:null, failAt:{} });
+const feed = (st, fps, n, recover = true) => {
+  const acts = [];
+  for (let i = 0; i < n; i++) acts.push(qosTick(st, fps, qosThresholds(60), { recover }));
+  return acts;
+};
+
+test('回落带：60Hz 下门槛 = down+5 = 50，严格大于', () => {
+  const th = qosThresholds(60);
+  assert.equal(th.down, 45);
+  assert.equal(th.down + QOS_RECOVER.margin, 50);
+  for (const fps of [45, 49, 50]) assert.equal(qosInRecoverBand(fps, th), false, `fps ${fps}`);
+  for (const fps of [51, 52, 57]) assert.equal(qosInRecoverBand(fps, th), true, `fps ${fps}`);
+});
+
+test('回落：L4 上 fps 52（实测值）连续 24 窗口 ⇒ 回升一档；23 窗口不动', () => {
+  const st = qosState(4);
+  feed(st, 52, 23);
+  assert.equal(st.level, 4, '23 窗口还不够（≈11.5s）');
+  assert.equal(st.recover, 23);
+  assert.equal(feed(st, 52, 1)[0], 'recover');
+  assert.equal(st.cool, 10, '变档后进冷却');
+  /* 同一序列换 L0：回落带在谷顶不生效（L0 是最高画质，没什么可回） */
+  const top = qosState(0);
+  assert.deepEqual([...new Set(feed(top, 52, 60))], ['hold']);
+});
+
+test('回落：?qosrecover=0 回到旧行为 —— fps 52 永不升，动作序列与旧逻辑逐位一致', () => {
+  const st = qosState(4);
+  assert.deepEqual([...new Set(feed(st, 52, 200, false))], ['hold']);
+  assert.equal(st.level, 4);
+  /* 对照实现：原 sample() 内联逻辑（cool 10 / down 6 / up 12） */
+  const ref = (fpsSeq) => {
+    const s = { level:0, maxLevel:4, low:0, high:0, cool:0 };
+    const out = [];
+    for (const fps of fpsSeq){
+      if (s.cool > 0){ s.cool--; out.push('cool'); continue; }
+      const v = qosVerdict(fps, qosThresholds(60));
+      if (v === 'down'){ s.low++; s.high = 0; }
+      else if (v === 'up'){ s.high++; s.low = 0; }
+      else { s.low = 0; s.high = 0; }
+      if (s.low >= 6 && s.level < s.maxLevel){ s.level++; s.low = 0; s.cool = 10; out.push('down'); }
+      else if (s.high >= 12 && s.level > 0){ s.level--; s.high = 0; s.cool = 10; out.push('up'); }
+      else out.push('hold');
+    }
+    return out;
+  };
+  const rnd = mulberry32(1210);
+  const seq = Array.from({ length: 500 }, () => 20 + Math.floor(rnd() * 45));
+  const s2 = { level:0, maxLevel:4, low:0, high:0, cool:0, tick:0, recover:0, boost:null, failAt:{} };
+  const got = seq.map(fps => {
+    const a = qosTick(s2, fps, qosThresholds(60), { recover:false });
+    if (a === 'down') s2.level++;
+    else if (a === 'up') s2.level--;
+    return a;
+  });
+  assert.deepEqual(got, ref(seq));
+  assert.equal(s2.level, 0 + (got.filter(a => a === 'down').length - got.filter(a => a === 'up').length));
+});
+
+test('回落：升降滞回不抖 —— 51 攒带、掉到 50 立刻清零', () => {
+  const st = qosState(3);
+  feed(st, 51, 20);
+  assert.equal(st.recover, 20);
+  feed(st, 50, 1);
+  assert.equal(st.recover, 0, '掉进 hold 区即清零，不在边缘反复试探');
+  assert.equal(st.level, 3);
+  /* 降档判据不放松：46~49 既不算降、也不攒带（停在 hold） */
+  const st2 = qosState(3);
+  assert.deepEqual([...new Set(feed(st2, 48, 100))], ['hold']);
+  assert.equal(st2.level, 3);
+});
+
+test('失败记忆：升上去 60s 内又被打回 ⇒ 该档记 5 分钟冷却；常规升档不受限', () => {
+  const st = qosState(2);
+  /* 先从 L2 回落到 L1（第 24 窗口变档，随后 10 窗口冷却） */
+  assert.equal(feed(st, 52, QOS_RECOVER.windows)[QOS_RECOVER.windows - 1], 'recover');
+  st.level = 1;
+  /* 冷却 10 窗口后，L1 撑不住（6 个 <45 窗口）⇒ 降回 L2 并记 failAt[1] */
+  assert.ok(feed(st, 40, 16).includes('down'));
+  st.level = 2;
+  const tFail = st.tick;
+  assert.equal(st.failAt[1], tFail, '被打回的正是 L1');
+  /* 再攒满 24 窗口也不许回升：冷却中返回 hold */
+  const acts = feed(st, 52, QOS_RECOVER.windows);
+  assert.equal(acts[acts.length - 1], 'hold');
+  assert.equal(st.level, 2);
+  /* 但 fps > up（58）是真·强证据：原升档路径不被失败记忆拦 */
+  assert.ok(feed(st, 60, 12).includes('up'));
+  assert.equal(qosRecoverAllowed(1, tFail + 600, st.failAt), true, '5 分钟后解禁');
+  assert.equal(qosRecoverAllowed(1, tFail + 599, st.failAt), false);
+  assert.equal(qosRecoverAllowed(0, tFail, st.failAt), true, '别的档位不受影响');
+});
+
+test('失败记忆：降档发生在 60s 之外 ⇒ 不算该档撑不住', () => {
+  const st = qosState(2);
+  feed(st, 52, QOS_RECOVER.windows);
+  st.level = 1;
+  /* 把 boost 的时间戳挪到 200 窗口之前（模拟"扛了一分多钟才掉"） */
+  st.boost = { level: 1, tick: st.tick - 200 };
+  assert.ok(feed(st, 40, 16).includes('down'));
+  assert.deepEqual(st.failAt, {});
+});
+
+test('?qosrecover=0 逃生口：只认确切写法', () => {
+  assert.equal(qosRecoverEnabled(''), true);
+  assert.equal(qosRecoverEnabled(undefined), true);
+  assert.equal(qosRecoverEnabled('?qosrecover=0'), false);
+  assert.equal(qosRecoverEnabled('?qosrecover=1'), true);
+  assert.equal(qosRecoverEnabled('?xqosrecover=0'), true);      // 别的参数名里含 qosrecover= 不算
+  assert.equal(qosRecoverEnabled('?qosrecover=%30'), false);    // 值按 URL 规则解码
+  assert.equal(qosRecoverEnabled('?a=1#qosrecover=0'), true);   // 片段不参与
+});
+
+test('回落接线（静态）：sample() 只经 qosTick 决策、读 ?qosrecover 开关、仍只 queue 不 apply', async () => {
+  const fs = await import('node:fs');
+  const s = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  assert.match(s, /const QOS_RECOVER_ON = qosRecoverEnabled\(/);
+  assert.match(s, /qosTick\(st, fps, qosThresholds\(REFRESH\.hz\), \{ recover:QOS_RECOVER_ON \}\)/);
+  assert.ok(!/qosVerdict\(fps/.test(s), '旧内联判定必须退出 sample()，否则死区回归时单测看不见');
+  assert.ok(!/st\.high >= 12|st\.low >= 6/.test(s), '计数阈值只许留在 qosTick');
+  assert.match(s, /queue\(st\.level \+ 1\)/);
+  assert.match(s, /queue\(st\.level - 1\)/);
+});

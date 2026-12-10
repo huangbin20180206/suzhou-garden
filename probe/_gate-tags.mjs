@@ -48,6 +48,9 @@ export const GATE_TAGS = {
   'probe/panel-groups-guard.mjs': L(), 'probe/feedback-guard.mjs': L(),
   // 2026-12-09（polish15）小白引导：判据是 localStorage 键有没有落，零像素
   'probe/hint-guard.mjs': L(),
+  // 2026-12-09（polish16）带走的东西：数能力桩的调用次数 + 数朱红像素（小印），不比对截图
+  'probe/postcard-take-guard.mjs': L(),
+  'probe/panel-fold-guard.mjs': L(),
   'probe/camera-reach-guard.mjs': L(), 'probe/pageerror-guard.mjs': L(),   // 像素只用于"同状态两帧是否全同"的活性判据
   'probe/sound-guard.mjs': L(), 'probe/guide-guard.mjs': L(), 'probe/wind-audit.mjs': L(),
   'probe/koi-orbit.mjs': L(), 'probe/perch-dragonfly.mjs': L(), 'probe/figure-foot-guard.mjs': L(),

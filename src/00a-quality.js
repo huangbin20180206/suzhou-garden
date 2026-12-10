@@ -84,6 +84,103 @@ export function qosVerdict(fps, th){
   return 'hold';
 }
 
+/* ── 降档后的回落路径（2026-12-10 · QOS 单向下台阶修复）────────────────────
+   病因（真机取证）：软件渲染 / 老显卡稳定在 45~55fps。降档判据 <45 在降完之后不再触发，
+   但升档判据 >58 又永远够不到 ⇒ 一路降到 L4 后永久卡死。实测 level=4、fps 回到 52
+   仍不升、changes=4（四次降档全部用完）。用户感受：进来还行，过一会儿画面突然变糊，然后一直糊。
+
+   修法（**降档判据一位不放松**，见 qosVerdict 保持原样）：
+   已经不在 L0 时，另开一条"回落带"——fps 只要持续**严格高于** down+5
+   （60Hz 下 down=45 ⇒ 门槛 50，整数 fps 即 ≥51）连续 QOS_RECOVER.windows 个采样窗口
+   （≈12s）就回升一档。
+   · 为什么不是 up-3（60Hz 下 55）：实测机器停在 **52**，55 也够不到 —— 死区只挪了两格，等于没修；
+   · 为什么是 down+5：down 是"吃力"红线，踩线附近（46~49）还可能是抖动/采样噪声，
+     留 5fps 滞回带，避免"降了又升、升了又降"；
+   · 为什么是 12s（24 窗口）而不是原升档的 6s：这是**弱证据**（比原门槛低 8fps），
+     宁可慢一倍，也不要在同一档位上来回跳 —— 每次跳都要重建画布，肉眼看得见。
+
+   更关键的是**失败记忆**：回升一档后若很快又被降回，说明那一档在这台机器上真撑不住，
+   记下来隔 QOS_RECOVER.retryGap（≈5min）才再试。否则会形成
+   "回升 8s → 撑不住降回 → 冷却 → 再回升" 的无限闪烁，比一直糊更难受。
+   原升档路径（fps > up 即 58、连续 12 窗口）一位不动 —— 强证据不受失败记忆限制。 */
+export const QOS_RECOVER = Object.freeze({
+  margin: 5,       // 回落门槛 = down + 5（60Hz 下 50）；严格大于
+  windows: 24,     // 连续 24 个采样窗口（0.5s/格，≈12s，是原升档 12 窗口的两倍）
+  failWindow: 120, // 升档后 120 窗口（≈60s）内又被打回 ⇒ 记为该档"在这台机器上撑不住"
+  retryGap: 600,   // 失败后至少隔 600 窗口（≈5min）才再试
+});
+
+/** 回落带判据：调用方保证 level>0；fps 高于 down+margin 才算"够舒服"。 */
+export function qosInRecoverBand(fps, th, margin = QOS_RECOVER.margin){
+  return fps > th.down + margin;
+}
+
+/** 目标档是否还落在失败记忆的冷却里（tick 以采样窗口计，1 格≈0.5s）。 */
+export function qosRecoverAllowed(targetLevel, tick, failAt = {}, retryGap = QOS_RECOVER.retryGap){
+  const at = Number(failAt?.[targetLevel]);
+  return !(Number.isFinite(at) && tick - at < retryGap);
+}
+
+/* 回落路径的逃生口：`?qosrecover=0` 回到 2026-12-10 之前的单向下台阶行为
+   （升档只认 fps > up）。解析口径与 perfFlags 一致：只认确切参数名、值按 URL 解码、
+   `#` 之后不参与；解析失败按"开"处理（新行为是默认）。 */
+export function qosRecoverEnabled(search = ''){
+  try { return new URLSearchParams(String(search || '').split('#')[0]).get('qosrecover') !== '0'; }
+  catch { return true; }
+}
+
+/* QOS 单窗口推进（2026-12-10）：把"采样 → 计数 → 该不该变档"收成一个可单测的纯决策，
+   11-loop 只负责把返回的动作变成 queue()/日志。st 是 11-loop 的 QOS 状态对象，本函数**原地**
+   更新计数（与 animLodAccum 同一惯例：状态由调用方持有，函数只推进）。
+   st 需要/会维护的字段：level、maxLevel、low、high、recover、cool、tick、boost、failAt。
+   返回 'down'/'up'/'recover'/'hold'/'cool'；档位本身由调用方在下一帧 flush 时落地。 */
+export function qosTick(st, fps, th, { recover = true } = {}){
+  const maxLevel = Number.isFinite(st.maxLevel) ? st.maxLevel : 4;
+  /* tick 按"被评估的采样窗口"计数：冷却期也推进（失败记忆的 5 分钟是墙钟语义，
+     不该因为每次变档那 5 秒冷却而缩水）。 */
+  st.tick = (st.tick || 0) + 1;
+  if (st.cool > 0){ st.cool--; return 'cool'; }
+  const v = qosVerdict(fps, th);
+  if (v === 'down'){
+    st.low++; st.high = 0; st.recover = 0;
+  } else if (v === 'up'){
+    st.high++; st.low = 0; st.recover = 0;
+  } else if (recover && st.level > 0 && qosInRecoverBand(fps, th)){
+    /* 回落带：不算"够快"（所以不动 high），只算"降过头了、该往回挪一格"。 */
+    st.recover = (st.recover || 0) + 1; st.low = 0; st.high = 0;
+  } else {
+    st.low = 0; st.high = 0; st.recover = 0;
+  }
+  if (st.low >= 6 && st.level < maxLevel){
+    /* 失败记忆：刚靠回落带（或常规升档）上来、一分钟内又被打回 ⇒ 这一档在这台机器上
+       真撑不住，记下时刻。只影响回落带的重试节奏，常规升档（fps>up）完全不受限。 */
+    if (st.boost && st.boost.level === st.level && st.tick - st.boost.tick < QOS_RECOVER.failWindow){
+      (st.failAt || (st.failAt = {}))[st.level] = st.tick;
+      st.boost = null;
+    }
+    st.low = 0; st.cool = 10;
+    return 'down';
+  }
+  if (st.high >= 12 && st.level > 0){
+    st.high = 0; st.cool = 10;
+    st.boost = { level: st.level - 1, tick: st.tick };
+    return 'up';
+  }
+  if (recover && st.recover >= QOS_RECOVER.windows && st.level > 0){
+    const target = st.level - 1;
+    st.recover = 0;
+    if (qosRecoverAllowed(target, st.tick, st.failAt)){
+      st.cool = 10;
+      st.boost = { level: target, tick: st.tick };
+      return 'recover';
+    }
+    /* 冷却中：本次判定作废、计数清零，下个窗口重新攒 —— 冷却期内每 12s 会白算一次
+       （无副作用），但只有在 5 分钟失败记忆过期后才真正放行。 */
+    return 'hold';
+  }
+  return 'hold';
+}
+
 /* 刷新率估计：加载页阶段（主循环还没起）收一串 rAF 间隔（秒）。
    取第 10 百分位间隔 —— 暖机编译帧只会把间隔拉长，低分位不受污染；
    丢掉 ≤2ms（同帧合并的回调）与 ≥250ms（后台/断点）的样本。

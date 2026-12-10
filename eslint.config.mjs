@@ -54,6 +54,9 @@ const BROWSER_PAGE = [
   'MessageChannel', 'MessagePort', 'Worker', 'SharedWorker',
   'IntersectionObserver', 'ResizeObserver', 'MutationObserver',
   'DOMMatrix', 'DOMPoint', 'DOMRect', 'Path2D', 'crypto', 'Notification', 'IdleDeadline',
+  /* polish16：明信片存图/分享走 share 与剪贴板。这三个都是真实存在的浏览器内建，
+     不是"从别的模块该 import 却忘了" —— 加进来是正当的，不是放宽门禁。 */
+  'atob', 'btoa', 'ClipboardItem',
 ];
 
 /* SW（classic script）专属：页面代码用不到，单独一组，避免把页面白名单越放越宽 */

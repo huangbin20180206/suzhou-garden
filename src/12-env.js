@@ -11,7 +11,7 @@ import { dragonflies, setPerchShowOK, swimTurtles, tourUserTakeover, TOUR, tourS
          gotoViewpoint, showCaption, showSeasonCaption, hideCaption, VIEWPOINTS,
          cancelCamFly, CAM_FLY, introActive, introCancel, geese, GOOSE } from './08-assemble.js';
 import { sun, fitShadowCamera, amb, fill, hemiLight } from './09-lights.js';
-import { skyMesh, rainbowMesh, scene, lumOf, ENV_BAKE_LUM, resetCamera, camera, renderer, setEnvPreset } from './02-scene.js';
+import { skyMesh, rainbowMesh, scene, lumOf, ENV_BAKE_LUM, resetCamera, camera, renderer, setEnvPreset, PROBE_DRIVEN } from './02-scene.js';
 import { bloom, gtaoPass, gradePass } from './10-post.js';
 import { gust } from './2b-wind.js';
 import { TAU, HOOKS, ENV_REF } from './00-config.js';
@@ -1182,6 +1182,46 @@ export function toggleMeteorScene(){
 }
 /* polish14 逃生口（polish15 起判据统一在 00c-ux，见 VIEWER_OFF）；12 不反向 import 11，故从这里取。 */
 const VIEWER_OFF_ENV = VIEWER_OFF;
+
+/* ── polish16：点「导览」机位后收起控制面板（总开关）────────────────────────
+   为什么（2026-12-10 老黄验收）：821px 宽窗口点「全园」之后相机飞过去了，面板却还开着，
+   压在画面中部一大块 —— 用户得再点一次左下角方印才看得见景。机位按钮的本意是"我要看这个景"，
+   此刻面板唯一的作用就是挡视线，所以选完机位顺手收起它。
+   · 只收**已经展开**的面板，绝不代开：触屏档的既有约定（老黄 2026-10-07「入场功能选项卡
+     不要马上显示，点击那个小按钮再出现」）管的是"替用户推开面板"，收起不在其列 ——
+     触屏没有"鼠标移开自动收起"这条路，用户点完机位帮他收掉，正是把画面让出来。
+   · 延时 220ms 收起，不在点击同一帧抽走（那会让人觉得"点了没反应"）：220ms ≈ 面板
+     入场动画时长（index.html 的 .22s），此时相机已经开始飞行，观感是"面板让位给镜头"。
+   · 逃生口 `?closeview=0` 退回旧行为。反方向 `?closeview=1` 在门禁（webdriver）下强开，
+     供取证用（与 `?hint=1` 同一思路）。
+   · 为什么门禁下默认不生效：season-demo-guard 等门是"点开面板 → 点一个 data-view 机位 →
+     再点下一个"，面板被自动收走会让第二次 page.click 因元素不可见而卡到超时。
+     与本项目"webdriver 下不主动改 UI"同口径（首访小红点 / 引导自动弹都这么做）。 */
+const CLOSE_VIEW_AFTER_PICK = (() => {
+  let p = null;
+  try { p = new URLSearchParams(location.search).get('closeview'); } catch { /* 无 location：走默认 */ }
+  if (p === '0') return false;
+  if (p === '1') return true;
+  return !PROBE_DRIVEN;
+})();
+/* 收起面板走**真实点击**而不是 classList.remove：开合 + aria-expanded 的唯一实现是
+   main.js 的 initDrawerUI，直接改类会让读屏听到的和眼睛看到的不一致（mobile-panel-guard 守这条）。 */
+let _closeViewTimer = 0;
+function closeDrawerSoon(){
+  if (!envEl || !envEl.classList.contains('expanded')) return;   // 只收不代开（触屏约定）
+  clearTimeout(_closeViewTimer);
+  _closeViewTimer = setTimeout(() => {
+    _closeViewTimer = 0;
+    /* 延时期间面板可能已被用户自己收掉 ⇒ 到时再确认一次"仍然展开" */
+    if (envEl.classList.contains('expanded')) envEl.querySelector('.drawer-toggle')?.click();
+  }, 220);
+}
+/* 延时窗口里用户又动了面板（点方印 / 点任何面板内控件）= 他还在用面板，取消这次预定收起，
+   别把面板从他手底下抽走。导览按钮自己的 pointerdown 早于 click，不会取消它自己排的那次。
+   总开关关掉时连这个监听都不挂（`?closeview=0` 下行为与改动前逐字一致）。 */
+if (CLOSE_VIEW_AFTER_PICK) envEl?.addEventListener('pointerdown', () => {
+  if (_closeViewTimer){ clearTimeout(_closeViewTimer); _closeViewTimer = 0; }
+}, true);
 envEl.addEventListener('click', (e)=>{
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
@@ -1199,6 +1239,8 @@ envEl.addEventListener('click', (e)=>{
   if (b.dataset.act === 'shot'){ HOOKS.postcard?.(); return; }
   if (b.dataset.act === 'long'){ HOOKS.longExposure?.(); return; }
   if (b.dataset.act === 'seasons'){ HOOKS.postcardSeasons?.(); return; }   // 四季四联（同一机位连拍春夏秋冬）
+  /* polish16：分享这张画。与「明信片」同一条生成路径，只是分流到 share / 剪贴板而不是下载 */
+  if (b.dataset.act === 'shareimg'){ HOOKS.sharePostcardImage?.(); return; }
   if (b.dataset.act === 'sound'){ HOOKS.sound?.(); syncEnvUI(); return; }
   if (b.dataset.act === 'reel'){ toggleReel(); return; }   // 时光流转（按钮态由 toggleReel 自己同步）
   if (b.dataset.act === 'random'){ seasonDemoUserTakeover(); HOOKS.randomScene ? HOOKS.randomScene() : randomScene(); return; }
@@ -1252,6 +1294,11 @@ envEl.addEventListener('click', (e)=>{
     }
     // 人工选机位接管开场：updateIntro 排在飞行之后，否则下一帧会覆盖刚选择的镜头。
     introCancel();
+    /* polish16：选完机位收起面板，把画面让给镜头（细节见 closeDrawerSoon / CLOSE_VIEW_AFTER_PICK 的注释）。
+       延时 220ms 在相机飞行开始之后才收，用户先看到"镜头动了"再看到"面板让开"，不会觉得点了没反应。
+       ⚠️ 前面必须 `typeof` 判一手：probe/runtime-edge-unit.mjs 会把本段源码**切片**进一个只定义了
+       b / introCancel / gotoViewpoint / showManualCaption 的裸 VM 里执行，裸引用新标识符会 ReferenceError。 */
+    if (typeof CLOSE_VIEW_AFTER_PICK !== 'undefined' && CLOSE_VIEW_AFTER_PICK && typeof closeDrawerSoon === 'function') closeDrawerSoon();
     gotoViewpoint(b.dataset.view); showManualCaption(b.dataset.view); return;
   }
   /* 选"狂风暴雨"自动开启音景 —— 合并后暴雨带闪电，而闪电的核心观感之一就是雷鸣，

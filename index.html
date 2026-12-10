@@ -962,6 +962,36 @@
     /* 速览条窄屏改钉左下（见 11c-ux 的窄屏规则）：这里要把桌面那组 top/right 复位，否则会盖掉它。 */
     body #ux-scenes{ top:auto; right:auto; left:max(90px, calc(env(safe-area-inset-left, 0px) + 84px)); bottom:max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
   }
+
+  /* ══ 窄屏分组折叠（2026-12-10 · polish17 · P0）══
+     问题：手机上打开面板，52 个按钮 8 行全平铺，实测占 94% 宽 / 78% 屏面积。
+     第一次来的人想换个天气，要在 52 个按钮里找 —— 引导把他教会了，面对的还是一堵按钮墙。
+     做法：**只在窄屏/触屏档**把行按 data-group 折叠，默认只展开第一组（环境：时段/季节/天气）。
+     顶部那四个标签（环境/景致/导览/留影）从"跳转"变成"切换"。
+     ⚠️ 桌面档**一个字不动**：panel-groups-guard ⑧b 断言 1440 下 8 行行高恒为
+        46/28/27/27/27/28/27/27，本段整段关在媒体查询里，桌面根本不命中。
+     ⚠️ 用 `body.narrow-fold` 而不是纯媒体查询：折叠会改变面板高度，用户可能中途把窗口
+        拉宽；用 JS 同步的 class 比纯 CSS 更可控，也方便 ?fold=0 逃生。 */
+  @media (max-width:768px),(hover:none){
+    body.narrow-fold #env .row[data-group]{ display:none; }
+    body.narrow-fold #env .row[data-group].fold-on{ display:flex; }
+    /* 折叠之后，顶部这四个标签从"可有可无的跳转"变成**唯一的入口**（不点它就看不到
+       景致/导览/留影）。而它们是 11px 浅灰小字，原先叠在明亮的天空/远山上几乎读不出来
+       （2026-12-10 实测截图：完全看不见）。既然它现在是主导航，就得给它一个宣纸底衬：
+       与面板同色系、半透明、带圆角 —— 既压得住背景，又不会在淡色天空里糊成一块。 */
+    body.narrow-fold #env-groups{
+      background: rgba(250, 246, 236, .94);
+      border: 1px solid rgba(96, 72, 48, .28);
+      border-radius: 6px;
+      padding: 0 6px;
+      height: 30px;
+      width: auto; max-width: calc(100vw - 40px);
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(60, 44, 28, .16);
+    }
+    body.narrow-fold #env-groups span{ font-size: 12px; opacity: .82; }
+    body.narrow-fold #env-groups span.on{ opacity: 1; box-shadow: inset 0 -2px 0 #B23A2E; }
+  }
 </style>
 </head>
 <body>
@@ -1146,6 +1176,10 @@
       <button data-act="shot" aria-label="保存明信片">明信片</button>
       <button data-act="long" aria-label="长曝光合成一张拖尾的明信片" title="长曝光：星轨·萤火·雨丝拖尾合成">长曝▽</button>
       <button data-act="seasons" aria-label="四季四联：同一机位连拍春夏秋冬拼成一张" title="四季四联：同一机位、同一时辰，只换季节，四季并置一纸">四联</button>
+      <!-- 「分享图」（2026-12-09 · polish16）：把这一张明信片直接分享出去（手机：存相册/发微信；
+           不支持 share 的浏览器：复制到剪贴板，再不能就下载）。与「明信片」同一条生成路径，
+           区别只在出口。不给 data-ic 图标 —— panel-icons-guard 只验带图标的按钮。 -->
+      <button data-act="shareimg" aria-label="分享这张明信片" title="分享这张画：手机可直接存相册或发微信；桌面复制到剪贴板">分享图</button>
       <button data-act="sound" aria-label="开关音景">音景</button>
       <input id="sndVol" type="range" min="0" max="100" step="1" value="100" aria-label="音景音量">
       <!-- 「步行」（2026-11-16 功能 · 2026-11-21 挪位）：原先在导览行 —— 那行已有 12 机位

@@ -28,6 +28,26 @@ export function todayEventsOf(parsed, todayYmd){
   /* parsed = JSON.parse(localStorage[TODAY_KEY]) 的结果；跨日 / 坏值 ⇒ 空数组 */
   return parsed && parsed.d === todayYmd && Array.isArray(parsed.e) ? parsed.e.slice(0, 3) : [];
 }
+/* 今日所遇满 N 事 ⇒ 明信片上再钤一枚「今日」小印（polish16）。纯函数，单测直接钉。
+   为什么是 3 而不是"集齐 6 种"：logToday 里雨和雪是 `if / else if` 互斥的，
+   同一天不可能既听雨又赏雪 —— 6 种全齐**在物理上做不到**。3 是"今天确实逛出了点东西"。
+   `?stamp=0` 关掉（逃生口），`?viewer=0` 由调用方整段不装。 */
+export const TODAY_STAMP_AT = 3;
+export function shouldStampToday(ev, { off = false, at = TODAY_STAMP_AT } = {}){
+  if (off) return false;
+  return Array.isArray(ev) && ev.length >= at;
+}
+/* 存图/分享走哪条路 —— 纯函数，入参是**能力探测结果**而不是环境本身：
+   `{ canShareFiles, canShare, canClipboardImg }`。这样单测不用假装 navigator。
+   优先级：share 带文件（手机上能直接"存相册 / 发微信"）> 复制图到剪贴板 > 下载。
+   ⚠️ 桌面 Chrome 的 navigator.share 存在，但对 files 返回 false —— 所以判据必须是
+      canShareFiles 而不是 `'share' in navigator`，否则桌面上会弹出一个很怪的系统面板。 */
+export function pickSavePath(caps){
+  const c = caps || {};
+  if (c.canShareFiles) return 'share';
+  if (c.canClipboardImg) return 'clipboard';
+  return 'download';
+}
 function todayEvents(){
   try { return todayEventsOf(JSON.parse(localStorage.getItem(TODAY_KEY) || 'null'), localYmd(new Date())); }
   catch { return []; }
@@ -188,6 +208,28 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
         let y = pad * 2.2;
         g2.fillText('今日所遇', pad * 1.6, y);
         for (const e of ev){ y += px * 0.85; g2.fillText('· ' + e, pad * 1.6, y); }
+        /* polish16：「今日所遇」满 3 事 ⇒ 在列表末尾钤一枚「今日」小印。
+           ⚠️ **必须放左侧且要小**：postcard-guard 断言「朱砂重心 x > 画宽 60%」，
+              那是给右侧题款之下的主印立的。小印边长取 px*0.9（主印约 px*2.4），
+              红像素量远小于主印，重心基本不动。
+              `?stamp=0` 关掉；`?viewer=0` 由外层整段不装。 */
+        const stampOff = (() => { try { return /[?&]stamp=0(?:&|#|$)/.test(location.search); } catch { return false; } })();
+        if (shouldStampToday(ev, { off: stampOff })){
+          const sz = px * 0.9, sx = pad * 1.6 + px * 0.15, sy2 = y + px * 0.55;
+          g2.save();
+          g2.shadowBlur = 0;
+          /* 朱文小印：红底白字（与主印「白文/朱文」的默认风格区分开，一眼看出是标记而非署名） */
+          g2.fillStyle = 'rgba(178,58,46,.92)';
+          g2.fillRect(sx, sy2, sz, sz);
+          g2.fillStyle = '#fdf8ef';
+          g2.font = `${px * 0.5}px "Songti SC","SimSun",serif`;
+          g2.textAlign = 'center'; g2.textBaseline = 'middle';
+          g2.fillText('今', sx + sz / 2, sy2 + sz * 0.27);
+          g2.fillText('日', sx + sz / 2, sy2 + sz * 0.73);
+          g2.restore();
+          g2.textAlign = 'left'; g2.textBaseline = 'alphabetic';
+          g2.shadowBlur = px * 0.6;
+        }
       }
     }
 
@@ -230,16 +272,87 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
   }
   /* ⚠️ 同步完成语义不许改（polish11 · T3.3）：probe 在同一次 evaluate 里等同步结果。
      所以忙碌态只是"先把 toast 文本写进 DOM 再同步干"，长曝那 ~0.5s 里浏览器画不到它；
-     确定能看到的是**完成回执**（本帧末尾合成时已在 DOM 上）。不要对外宣称"有进度条"。 */
-  function takePostcard(){
-    fb('正在钤印…', 'busy'); markBusy('shot', true);
+     确定能看到的是**完成回执**（本帧末尾合成时已在 DOM 上）。不要对外宣称"有进度条"。
+
+     ── polish16：手机存不了图 ──
+     旧实现只有 `<a download>` + `a.click()`。iOS Safari 不支持 download 属性，点了**毫无反应**；
+     微信内置浏览器同理。这类静默失败最难受：toast 说"已存为明信片"，相册里却没有。
+     现在按 pickSavePath 分流：能 share 文件就 share（用户可以直接"存到相册 / 发微信"），
+     其次复制到剪贴板，最后才是下载。`?download=1` 强制走老路径（门禁与排查用）。 */
+  /* 能力探测：只问"这个浏览器能不能做到"，不猜 UA */
+  function saveCaps(){
+    const caps = { canShareFiles: false, canShare: false, canClipboardImg: false };
+    try { caps.canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'; } catch { /* 无 navigator */ }
+    try {
+      caps.canClipboardImg = !!(navigator.clipboard && typeof navigator.clipboard.write === 'function'
+                                && typeof ClipboardItem !== 'undefined');
+    } catch { /* 非安全上下文里 clipboard 可能是 undefined */ }
+    return caps;
+  }
+  /* canShareFiles 必须**带一个真实的文件**去问 —— 桌面 Chrome 的 share 存在，但对 files 返回 false */
+  function dataUrlToBlob(url){
+    const [head, b64] = String(url).split(',');
+    const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/png';
+    const bin = atob(b64);
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    return new Blob([buf], { type: mime });
+  }
+  function postcardFilename(){
+    return `远香堂-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
+  }
+  /* 返回 'share' | 'clipboard' | 'download'（异步路已启动），失败一律落回下载 */
+  function savePostcard(dataUrl){
+    const forceDownload = (() => { try { return /[?&]download=1(?:&|#|$)/.test(location.search); } catch { return false; } })();
+    const caps = saveCaps();
+    const blob = (() => { try { return dataUrlToBlob(dataUrl); } catch { return null; } })();
+    let file = null;
+    try { file = blob ? new File([blob], postcardFilename(), { type: 'image/png' }) : null; } catch { file = null; }
+    if (file && !forceDownload && caps.canShare){
+      try { if (navigator.canShare({ files: [file] })) caps.canShareFiles = true; } catch { /* 不支持就是 false */ }
+    }
+    const path = forceDownload ? 'download' : pickSavePath(caps);
+
+    if (path === 'share' && file){
+      navigator.share({ files: [file], title: '远香堂', text: '拙政园 · 远香堂对景' })
+        .then(() => fb('已分享', 'done'))
+        /* 用户取消（AbortError）不该算失败，也不该再下载一遍 —— 他刚刚明确拒绝了 */
+        .catch((e) => {
+          if (e && e.name === 'AbortError'){ fb('已取消', 'info'); return; }
+          download(dataUrl);
+        });
+      return;
+    }
+    if (path === 'clipboard' && blob){
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => fb('明信片已复制，去粘贴吧', 'done'))
+        .catch(() => download(dataUrl));
+      return;
+    }
+    download(dataUrl);
+  }
+  /* 老路径：<a download>。桌面可靠，移动端视浏览器而定（所以只做兜底） */
+  function download(dataUrl, name, doneText = '已存为明信片'){
     try {
       const a = document.createElement('a');
-      a.download = `远香堂-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
-      a.href = postcardData();
+      a.download = name || postcardFilename();
+      a.href = dataUrl;
       a.click();
-      fb('已存为明信片', 'done');
-    } catch (e){ console.warn('[明信片] 生成失败：', e); fb('明信片生成失败', 'error'); }
+      fb(doneText, 'done');
+    } catch (e){ console.warn('[明信片] 下载失败：', e); fb('明信片生成失败', 'error'); }
+  }
+
+  function takePostcard(){
+    fb('正在钤印…', 'busy'); markBusy('shot', true);
+    try { savePostcard(postcardData()); }
+    catch (e){ console.warn('[明信片] 生成失败：', e); fb('明信片生成失败', 'error'); }
+    finally { markBusy('shot', false); }
+  }
+  /* 分享「这张画」：与存图同一条分流，只是文案不同（它就是"存到相册/发出去"的动作本身） */
+  function sharePostcardImage(){
+    fb('正在钤印…', 'busy'); markBusy('shot', true);
+    try { savePostcard(postcardData()); }
+    catch (e){ console.warn('[明信片] 分享失败：', e); fb('分享失败', 'error'); }
     finally { markBusy('shot', false); }
   }
 
@@ -426,7 +539,7 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
     finally { markBusy('seasons', false); }
   }
   return {
-    postcardData, takePostcard, longExposureData, queueLongExposurePostcard,
+    postcardData, takePostcard, sharePostcardImage, longExposureData, queueLongExposurePostcard,
     seasonsLayout, seasonsPostcardData, takeSeasonsPostcard,
     lxpConfig: () => ({ ...LXP }),
   };

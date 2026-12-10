@@ -22,6 +22,8 @@ export const STATIC_CLASSES = {
     'panel-groups-guard.mjs', 'feedback-guard.mjs',
     // 2026-12-09（polish15）
     'hint-guard.mjs',
+    'postcard-take-guard.mjs',
+    'panel-fold-guard.mjs',
   ],
   MIGRATED: [
     // polish3（2026-11-28）第一批

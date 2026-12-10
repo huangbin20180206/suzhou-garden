@@ -52,7 +52,7 @@ import { TERRACE_BANANAS } from './08c-aquatic.js';
    写的是 08b 新加的 pivot（肩/髋/跳），与循环里写 root 的那几行互不重叠。 */
 import { tickFigureAction } from './08b-figures.js';
 import { CFG, TAU, bootMark, BOOT, registry, HOOKS } from './00-config.js';
-import { isDebugSurface, qosThresholds, qosVerdict, estimateRefreshHz, perfFlags, transitionShadowDue, animLodEvery, animLodDue, animLodAccum } from './00a-quality.js';
+import { isDebugSurface, qosThresholds, qosTick, qosRecoverEnabled, QOS_RECOVER, estimateRefreshHz, perfFlags, transitionShadowDue, animLodEvery, animLodDue, animLodAccum } from './00a-quality.js';
 import { FIXED_STEP, planFixedSteps, maxStepsFor, FIXED_STEP_POLICY, tickBySteps } from './00b-fixedstep.js';
 /* 预载清单（13）只依赖 00-config 的 HOOKS，不 import 06/11/12 ⇒ 不会成环。
    依赖方向：00 → 13 ← 06（经 HOOKS 延迟绑定）。 */
@@ -344,6 +344,7 @@ HOOKS.walkYaw = (yaw = 0) => WALK.setYaw(yaw);       // 批次 #24：测试钩�
 HOOKS.postcard = queuePostcard;
 HOOKS.longExposure = queueLongExposurePostcard;
 HOOKS.postcardSeasons = takeSeasonsPostcard;
+HOOKS.sharePostcardImage = () => PC.sharePostcardImage();
 HOOKS.postcardSeasonsData = seasonsPostcardData;
 /* polish11 · HOT-3（2026-12-08）：12f 的 applyPresence 想省掉"每帧重写 visible"，
    但要先知道两件事，而这两件都只有本模块知道（12f 不能静态 import 10-post/11-loop，会成环）：
@@ -422,6 +423,11 @@ export function takeSeasonsPostcard(){ PC.takeSeasonsPostcard(); }
      升档：连续 12 个窗口（≈6s）fps > 目标×96.5% → 升一档（升档门槛比降档严得多，
            因为"偶尔一帧快"不代表稳定，宁可慢一点升）；
    · 每次变档后冷却 10 个窗口（≈5s）只采样不动作 —— 否则会在阈值附近来回抖；
+   · **降档后的回落路径（2026-12-10）**：已不在 L0 时，fps 连续 24 窗口（≈12s）严格高于
+     down+5（60Hz 下 = 50，即 ≥51）也回升一档。原实现只有 ">58" 一条升档路，真机上稳定在
+     45~55 的机器（软渲染/老显卡）降完就永远回不去 —— 实测 L4、fps 52 仍不升。
+     降档判据一位不放松；回升是弱证据，所以窗口翻倍，且"升上去一分钟内又被打回"的档位
+     记 5 分钟冷却，防止来回闪。`?qosrecover=0` 关回旧行为。详见 00a-quality.qosTick。
    · 4 档：L0 初始 / L1 关 AO / L2 分辨率 ×0.85 + 阴影 2048 / L3 分辨率 ×0.72 + 阴影 1024；
    · **软渲染（SwiftShader / llvmpipe）不参与自适应**：那不是真实设备，帧率不反映能力，
      而且无头探针全跑在它上面 —— 若让它自适应，回归断言（draw calls / 三角形 /
@@ -435,6 +441,9 @@ export function takeSeasonsPostcard(){ PC.takeSeasonsPostcard(); }
    主循环首帧（startAfterWarm）收口：估计交给 00a-quality.estimateRefreshHz（第 10 百分位，
    暖机长帧不污染）；样本不足按 60。目标帧率 = min(刷新率, 60)，60Hz 下阈值恰为旧的 45/58。 */
 const REFRESH = { samples: [], last: 0, sampling: true, hz: 60, measured: false };
+/* 降档后的回落路径开关（2026-12-10）：默认开；`?qosrecover=0` 回到只认 fps > up 的旧行为。
+   取值点在这里（与 REFRESH 同层），QOS 的 sample() 每个采样窗口读它。 */
+const QOS_RECOVER_ON = qosRecoverEnabled((() => { try { return location.search; } catch { return ''; } })());
 function refreshSampler(ts){
   if (!REFRESH.sampling) return;
   if (REFRESH.last) REFRESH.samples.push((ts - REFRESH.last) / 1000);
@@ -474,7 +483,12 @@ const QOS = (()=>{
     scale, ao: P.ao && i < 2, shadow: shadowFor(i),
   }));
   const st = { level:0, active:!QOS_IMMUNE, low:0, high:0, cool:0, changes:0, fps:0,
-               mode:'auto', locked:false };
+               mode:'auto', locked:false,
+               /* 回落路径（2026-12-10）的记账：maxLevel 供 qosTick 判是否已到谷底；
+                  tick 是"已评估的采样窗口数"（≈0.5s/格）；recover 是连续处于回落带的窗口数；
+                  boost 记录"最近一次升档到了哪一档、第几 tick"（用于失败记忆）；
+                  failAt 是 {档位: 失败 tick}，5 分钟内不再对那一档做回落重试。 */
+               maxLevel:LEVELS.length - 1, tick:0, recover:0, boost:null, failAt:{} };
   /* 自动降档只提示一次（polish11 · T3.5）。升档不提示 —— 那是恢复，不必打扰。 */
   let _qosTold = false;
   function syncQualityButtons(){
@@ -538,6 +552,10 @@ const QOS = (()=>{
     st.locked = m !== 'auto';
     st.active = !QOS_IMMUNE && m === 'auto';
     st.low = st.high = st.cool = 0;
+    /* 回落路径的计数属于"自动模式下的当前序列"：用户手动切档就清零。
+       但 failAt（某档在这台机器上撑不住的记忆）**不清** —— 那是设备能力，不是本次会话的选择，
+       清了等于让"手动切一下"成为绕过失败记忆的后门。 */
+    st.recover = 0; st.boost = null;
     if (m === 'high') apply(0);
     else if (m === 'balanced') apply(Math.min(1, LEVELS.length - 1));
     else if (m === 'performance') apply(LEVELS.length - 1);
@@ -560,18 +578,17 @@ const QOS = (()=>{
     /* 手正按在画布上拖动时不切档（见上方 _pointerDown 处说明）。 */
     if (_pointerDown) return;
     st.fps = fps;
-    if (st.cool > 0){ st.cool--; return; }
-    const v = qosVerdict(fps, qosThresholds(REFRESH.hz));   // 相对阈值：60Hz 下 = 旧 45/58
-    if (v === 'down'){ st.low++; st.high = 0; }
-    else if (v === 'up'){ st.high++; st.low = 0; }
-    else { st.low = 0; st.high = 0; }
-    if (st.low >= 6 && st.level < LEVELS.length - 1){
-      queue(st.level + 1); st.low = 0; st.cool = 10; st.changes++;
+    /* 决策挪进纯函数 qosTick（00a-quality，可单测）。原实现在这里内联，
+       "降完档永远升不回去"这类死区只能在真机上撞见 —— 抽出来后用假 fps 序列就能锁住。
+       ?qosrecover=0 回旧行为：只认 fps > up 升档（qosTick 的 recover 参数为假）。 */
+    const act = qosTick(st, fps, qosThresholds(REFRESH.hz), { recover:QOS_RECOVER_ON });
+    if (act === 'down'){
+      queue(st.level + 1); st.changes++;
       console.log('[QOS] 降档 → L' + (st.level + 1) + '（fps ' + fps + '）');
       if (!_qosTold){ _qosTold = true; HOOKS.feedback?.(VIEWER_OFF ? '帧率不足，已自动降到较低画质' : '画面有点卡，已调成更流畅的画质'); }   // V6：白话化；"画质"二字被 feedback-guard ③⑧ 断言，必须保留
-    } else if (st.high >= 12 && st.level > 0){
-      queue(st.level - 1); st.high = 0; st.cool = 10; st.changes++;
-      console.log('[QOS] 升档 → L' + (st.level - 1) + '（fps ' + fps + '）');
+    } else if (act === 'up' || act === 'recover'){
+      queue(st.level - 1); st.changes++;
+      console.log('[QOS] ' + (act === 'recover' ? '回落升档' : '升档') + ' → L' + (st.level - 1) + '（fps ' + fps + '）');
     }
   }
   function state(){
@@ -584,7 +601,11 @@ const QOS = (()=>{
              ao:!!(gtaoPass && gtaoPass.enabled), software:SOFTWARE_GL,
              probeDriven:PROBE_DRIVEN, immune:QOS_IMMUNE,
              refreshHz:REFRESH.hz, refreshMeasured:REFRESH.measured,
-             downFps:qosThresholds(REFRESH.hz).down, upFps:qosThresholds(REFRESH.hz).up };
+             downFps:qosThresholds(REFRESH.hz).down, upFps:qosThresholds(REFRESH.hz).up,
+             /* 回落路径的读数（2026-12-10）：门禁/控制台要能断言"降档后 fps 52 会回升"、
+                "?qosrecover=0 时不会"。recoverFps = down+margin（60Hz 下 = 50）。 */
+             recoverOn:QOS_RECOVER_ON, recoverFps:qosThresholds(REFRESH.hz).down + QOS_RECOVER.margin,
+             recoverStreak:st.recover || 0, failAt:{ ...(st.failAt || {}) } };
   }
   const saved = (()=>{ if (GPU_TIER_FORCED) return 'auto'; try { return localStorage.getItem('garden.quality.v1') || 'auto'; } catch { return 'auto'; } })();
   setMode(saved);

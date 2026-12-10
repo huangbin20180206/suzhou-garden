@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createPostcards, sealLayout, termLineOf, todayEventsOf } from '../src/11e-postcard.js';
+import { createPostcards, sealLayout, termLineOf, todayEventsOf, shouldStampToday, pickSavePath, TODAY_STAMP_AT } from '../src/11e-postcard.js';
 
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -154,4 +154,37 @@ test('⑤′ 今日所遇：同日取前 3 条，跨日/坏值全空', () => {
   assert.deepEqual(todayEventsOf(null, today), [], '没存过');
   assert.deepEqual(todayEventsOf({ d: today, e: 'not-an-array' }, today), [], '坏值当空');
   assert.deepEqual(todayEventsOf({ d: today, e: [] }, today), [], '空数组');
+});
+
+/* ── ⑥ 带走的东西（2026-12-09 · polish16）：今日小印判据 + 存图分流 ──
+   这两条都是纯函数，不碰 navigator/DOM —— 能力探测的结果由调用方传进来。
+   为什么要单测：`pickSavePath` 一旦判错（比如把"桌面 Chrome 有 share"当成能分享文件），
+   后果是用户点了「明信片」弹出一个很怪的系统面板、相册里却什么都没有。 */
+test('⑥ 今日小印：满 3 事才钤', () => {
+  assert.equal(TODAY_STAMP_AT, 3);
+  assert.equal(shouldStampToday(['迎宾客']), false);
+  assert.equal(shouldStampToday(['迎宾客', '见奉茶']), false);
+  assert.equal(shouldStampToday(['迎宾客', '见奉茶', '听雨']), true, '3 事 ⇒ 钤');
+  assert.equal(shouldStampToday(['a', 'b', 'c', 'd', 'e', 'f']), true);
+});
+test('⑥′ 今日小印：坏输入不抛、?stamp=0 能关', () => {
+  assert.equal(shouldStampToday(null), false);
+  assert.equal(shouldStampToday(undefined), false);
+  assert.equal(shouldStampToday('not-an-array'), false);
+  assert.equal(shouldStampToday([]), false);
+  assert.equal(shouldStampToday(['a', 'b', 'c'], { off: true }), false, '?stamp=0 ⇒ 不钤');
+  /* 阈值可覆盖（给将来的"满 N 事"留口子，也让这条断言不依赖 3 这个数字本身） */
+  assert.equal(shouldStampToday(['a', 'b'], { at: 2 }), true);
+});
+
+test('⑥″ 存图分流：share 文件 > 剪贴板 > 下载', () => {
+  assert.equal(pickSavePath({ canShareFiles: true, canClipboardImg: true }), 'share', '首选 share 文件');
+  assert.equal(pickSavePath({ canShareFiles: false, canClipboardImg: true }), 'clipboard');
+  assert.equal(pickSavePath({ canShareFiles: false, canClipboardImg: false }), 'download');
+  assert.equal(pickSavePath({}), 'download', '什么都没探测到 ⇒ 下载');
+  assert.equal(pickSavePath(null), 'download', '坏入参不抛');
+  /* ⚠️ 核心：桌面 Chrome 的 navigator.share 存在，但对 files 返回 false。
+     判据必须是 canShareFiles，不能是"有没有 share" —— 这条断言把那个坑钉死。 */
+  assert.equal(pickSavePath({ canShare: true, canShareFiles: false, canClipboardImg: false }), 'download',
+    '只有 share 不能分享文件 ⇒ 不走 share（桌面会弹怪面板）');
 });

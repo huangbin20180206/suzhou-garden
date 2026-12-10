@@ -336,6 +336,15 @@ const SUITES = [
      本门用 `?hint=1` 旁路 + `?hintshoot=1500` 压时间，判据取它们自己写的 localStorage 键；
      同时验反向对照（不带 ?hint=1 一条都不弹，否则会污染量像素/数 toast 的门）与 ?viewer=0 优先级。 */
   ['小白引导 hint-guard',    'probe/hint-guard.mjs'],
+  /* 带走的东西 postcard-take（2026-12-09 · polish16，4 个页面 ~55s）：守存图分流
+     （?download=1 强制老路 / 能分享文件走 share / 只能剪贴板就复制 / 都没有才下载）
+     与「今日」小印（满 3 事才钤、在左侧、?stamp=0 能关）。判据是注入能力桩后数调用次数，
+     以及按理论面积数朱红像素 —— 小印在整幅里占比 <1%，截图相似度分不开。 */
+  ['带走的东西 postcard-take','probe/postcard-take-guard.mjs'],
+  /* 窄屏面板分组折叠（2026-12-10 · polish17 P0）：375 下 8 行全平铺占 78% 屏面积 ⇒
+     按 data-group 折叠成 30%、顶部四标签从跳转变切换。守四条：窄屏默认只展开一组 /
+     点标签真能切 / 桌面 8 行行高仍等于基线 / ?fold=0 逃生。零像素，读布局。 */
+  ['窄屏折叠 panel-fold',     'probe/panel-fold-guard.mjs'],
   ['风场审计 wind-audit',    'probe/wind-audit.mjs'],
   ['紫藤配色 wisteria-color','probe/wisteria-color.mjs'],
   ['锦鲤轨道 koi-orbit',     'probe/koi-orbit.mjs'],

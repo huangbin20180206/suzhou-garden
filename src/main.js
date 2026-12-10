@@ -80,6 +80,92 @@ import { rockNormalTex, pavingTex, pavingNormalTex, groundTex, waterNormalTex, m
     if (e.key === 'Escape' && isOpen()) setOpen(false);
   });
 
+  /* ══ 窄屏分组折叠（2026-12-10 · polish17 · P0）══
+     问题（实测证据）：375×812 下打开面板，52 个按钮 8 行全平铺，占 94% 宽 / 78% 屏面积。
+     第一次来的人想换个天气，要在 52 个按钮里找；引导把他教会了，面对的还是一堵按钮墙。
+     做法：窄屏/触屏档把行按 data-group 折叠，默认只展开第一组（环境 = 时段/季节/天气），
+     顶部那四个标签（环境/景致/导览/留影）从"滚动跳转"变成"切换展开哪一组"。
+
+     ⚠️ 三条硬约束（都是撞过的门禁，别绕过）：
+     ① **桌面档一个字不动**：panel-groups-guard ⑧b 断言 1440 下 8 行行高恒为
+        46/28/27/27/27/28/27/27。所以折叠只在 `body.narrow-fold` 下生效，而这个 class
+        只在触屏档挂上 —— 桌面根本命中不到 CSS。
+     ② **?fold=0 逃生**：整段行为可回退到"全展开 + 标签只跳转"（本项目的改动惯例）。
+     ③ 折叠**不删节点**，只加 `.fold-on` class 让 CSS 决定 display ——
+        DOM 结构不变，任何按 `#env .row` 数量断言的旧门禁都不受影响。
+
+     为什么用 JS 的 class 而不是纯 CSS 媒体查询：面板高度会随折叠态变化，用户可能中途
+     拖宽窗口；用 class 能在 resize 时精确重算，纯 CSS 做不到"窗口拉宽就恢复全展开"。 */
+  const FOLD_OFF = (() => { try { return /[?&]fold=0(?:&|#|$)/.test(location.search); } catch { return false; } })();
+  /* 与 guideTouchUI / 触屏 CSS 同源的判据（?touch=1/0 显式覆盖，保持全项目一套口径） */
+  const isNarrow = () => {
+    try {
+      if (/[?&]touch=1/.test(location.search)) return true;
+      if (/[?&]touch=0/.test(location.search)) return false;
+    } catch { /* location 读不到就走媒体查询 */ }
+    try { return matchMedia('(max-width:768px), (hover:none)').matches; } catch { return false; }
+  };
+
+  const rowsOfGroup = (g) => [...envEl.querySelectorAll(`.row[data-group="${g}"]`)];
+  const allGroups = () => {
+    /* 按面板里的实际顺序取，不写死 —— 以后加一个 data-group，折叠自动跟着走 */
+    const seen = [];
+    for (const r of envEl.querySelectorAll('.row[data-group]')){
+      const g = r.dataset.group;
+      if (!seen.includes(g)) seen.push(g);
+    }
+    return seen;
+  };
+  let foldGroup = 'env';        // 默认展开「环境」：时段/季节/天气 —— 最常改的三样
+
+  function applyFold(){
+    const narrow = isNarrow() && !FOLD_OFF;
+    document.body.classList.toggle('narrow-fold', narrow);
+    if (!narrow){
+      /* 桌面：把每一组的 .fold-on 都清掉（CSS 在桌面根本不看它，但别留脏状态） */
+      for (const r of envEl.querySelectorAll('.row[data-group]')) r.classList.remove('fold-on');
+      return;
+    }
+    const groups = allGroups();
+    if (!groups.includes(foldGroup)) foldGroup = groups[0] || 'env';
+    for (const g of groups){
+      const on = g === foldGroup;
+      for (const r of rowsOfGroup(g)) r.classList.toggle('fold-on', on);
+    }
+    syncFoldNav();
+  }
+  /* 顶部四个标签：窄屏下亮出当前展开的那组；桌面下沿用 12-env 的"跳转"语义（那里已有 on 态） */
+  function syncFoldNav(){
+    const nav = document.getElementById('env-groups');
+    if (!nav) return;
+    for (const sp of nav.children){
+      const on = document.body.classList.contains('narrow-fold') && sp.dataset.g === foldGroup;
+      sp.classList.toggle('on', on);
+      /* 窄屏下它不再是"跳到某组"而是"切换到某组" ⇒ aria 语义跟着改，读屏用户才不会被误导 */
+      sp.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+  /* 拦在 12-env 那个"跳转"监听之前：窄屏下这一下是切换，不是滚动。
+     用 capture 阶段先拿到，命中就 stopPropagation —— 12-env 的 go() 根本不会跑。
+     为什么不改 12-env：那是别人正在改的文件（本轮并行），而且"跳转"在桌面仍然是对的。 */
+  document.addEventListener('click', (e) => {
+    if (!document.body.classList.contains('narrow-fold')) return;
+    const sp = e.target.closest && e.target.closest('#env-groups span[role="button"]');
+    if (!sp || !envEl.contains(sp)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    foldGroup = sp.dataset.g;
+    applyFold();
+  }, true);
+
+  addEventListener('resize', () => { if (isOpen()) applyFold(); });
+  /* ⚠️ 初次也要算一次：`narrow-fold` 这个 class 决定 CSS 有没有效果，
+     只在展开时才算会出现"第一次打开面板是全展开的、第二次才对"这种鬼状态。 */
+  applyFold();
+  /* 面板每次展开时重算：窄屏展开会启用滚动、行高由内容决定，得按新布局折叠一次 */
+  new MutationObserver(() => { if (isOpen()) applyFold(); })
+    .observe(envEl, { attributes: true, attributeFilter: ['class'] });
+
   setOpen(false);
 })();
 
