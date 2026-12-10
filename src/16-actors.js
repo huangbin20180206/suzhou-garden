@@ -957,7 +957,9 @@ const DEFS_RAW = [
     spot: { x: 0.62, z: -5.10, yaw: Math.PI / 2 },    // 面朝东（+x）
     route: null,
     floorRay: true, followFloor: true, floorMax: 1.20,
-    idle: { breath: 0.016, head: 0.05, sway: 0.008, phase: 4.2, hopEvery: [14, 30], hopH: 0.16 },
+    /* 2026-12-10 老黄："黄衣童子的小跳也去掉" ⇒ 撤 hopEvery（原 [14, 30] 秒一蹦、hopH 0.16）。
+       至此没有角色再用 hopEvery；跳跃通道代码保留（零开销：he 为空直接跳过）。 */
+    idle: { breath: 0.016, head: 0.05, sway: 0.008, phase: 4.2 },
   },
   /* ── 低案抚琴（P2 第一件"坐着的动作"）────────────────────────────────────────
      同一件文士资产第二次 parse（与两个书童同款做法），坐位坐标由 14-props 的
@@ -4272,6 +4274,88 @@ function setS(name){
   _poseQ.setFromEuler(_poseE);
   bone.quaternion.copy(rest).multiply(_poseQ);
 }
+/* ── 正堂端坐的手臂：世界空间两段 IK（2026-12-10）────────────────────────────
+   老黄："仔细看主客人的手臂，一定有什么地方错了，不然不会如此扭曲和怪异"。
+   ⚠️⚠️ 真因：SIT_ARM / TEA_SIT_ARM 是**叠在 RELAXED_ARM 上的欧拉补偿角**，而这两件人物的
+   左右上臂局部轴并不镜像（RELAXED_ARM 注释里"x 两侧同号是试出来的"、HAND_ROLL 按 laborer 绑定点解），
+   于是同一组 x/z 补偿在一侧是"前屈+外展"、在另一侧混进了**上臂自转**：肘尖翻向前、前臂拧成麻花、
+   手腕折下去垂在两膝之间（正面截图里两人四只手都是这个样子）。再扫一轮角度只是换一种拧法。
+   修法：不再猜轴。每帧从骨骼**世界坐标**取 肩/肘/腕 与 髋/膝，给出手腕该落的点
+   （大腿面、膝后约 0.4 腿长处，略偏外；奉茶时右手在胸前），按两段骨长解出肘位
+   （肘尖朝后外下），再用"最小旋转"把上臂、前臂各转到位 —— 最小旋转不引入自转，
+   上臂原有的扭角（站姿垂手那套）原样保留，所以不会再拧。按 st2 与原姿态 slerp 过渡。 */
+const _ikS = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikW = new THREE.Vector3(), _ikT = new THREE.Vector3();
+const _ikP = new THREE.Vector3(), _ikN = new THREE.Vector3(), _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3();
+const _ikH = new THREE.Vector3(), _ikK = new THREE.Vector3(), _ikC = new THREE.Vector3(), _ikO = new THREE.Vector3();
+const _ikF = new THREE.Vector3(), _ikQ = new THREE.Quaternion(), _ikQw = new THREE.Quaternion(), _ikQp = new THREE.Quaternion();
+const _ikQ0 = new THREE.Quaternion(), _ikQ1 = new THREE.Quaternion();
+const HALL_ARM_IK = {
+  along: 0.62,     // 腕落在 髋→膝 的 62% 处（手掌再往前 ~8cm，指尖到膝盖上沿）
+  up: 0.11,        // 大腿骨轴到大腿面 + 袍子厚度
+  out: 0.035,      // 略偏大腿外侧（两手不并到腿缝里）
+  pole: [0.55, -0.65, -0.45],   // 肘尖朝向：外 / 后 / 下（人物自身坐标）
+  offer: [0.30, -0.12, 0.10],   // 奉茶右腕：肩前 0.30 / 下 0.12 / 往内 0.10
+};
+/* 把 bone 在世界里多转 q（世界系），写回局部四元数 */
+function ikRotateWorld(bone, q){
+  bone.getWorldQuaternion(_ikQw);
+  bone.parent.getWorldQuaternion(_ikQp);
+  _ikQw.premultiply(q);
+  bone.quaternion.copy(_ikQp.invert().multiply(_ikQw));
+  bone.updateMatrixWorld(true);
+}
+function hallArmIK(a, side, wt, offer){
+  const B = a.bones, up = B[side + 'UpperArm'], lo = B[side + 'LowerArm'], hd = B[side + 'Hand'];
+  const th = B[side + 'UpperLeg'], kn = B[side + 'LowerLeg'], ch = B.Chest || B.Spine;
+  if (!up || !lo || !hd || !th || !kn || !ch || wt < 1e-3) return;
+  up.getWorldPosition(_ikS); lo.getWorldPosition(_ikE); hd.getWorldPosition(_ikW);
+  th.getWorldPosition(_ikH); kn.getWorldPosition(_ikK); ch.getWorldPosition(_ikC);
+  const l1 = _ikS.distanceTo(_ikE), l2 = _ikE.distanceTo(_ikW);
+  const yw = a.holder.rotation.y;
+  _ikF.set(Math.sin(yw), 0, Math.cos(yw));                       // 人物正前
+  _ikO.subVectors(_ikS, _ikC).setY(0);                           // 外侧：肩相对胸口的水平方向（不靠左右轴约定）
+  _ikO.addScaledVector(_ikF, -_ikO.dot(_ikF));
+  if (_ikO.lengthSq() < 1e-8) return;
+  _ikO.normalize();
+  /* 目标腕位：大腿面 → 奉茶时向胸前过渡 */
+  _ikT.copy(_ikH).lerp(_ikK, HALL_ARM_IK.along);
+  _ikT.y += HALL_ARM_IK.up;
+  _ikT.addScaledVector(_ikO, HALL_ARM_IK.out);
+  if (offer > 1e-3){
+    const of = HALL_ARM_IK.offer;
+    _ikA.copy(_ikS).addScaledVector(_ikF, of[0]).addScaledVector(_ikO, -of[2]);
+    _ikA.y += of[1];
+    _ikT.lerp(_ikA, offer);
+  }
+  /* 两段 IK：肘位 */
+  _ikN.subVectors(_ikT, _ikS);
+  let d = _ikN.length();
+  d = Math.min(Math.max(d, Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
+  _ikN.normalize();
+  const pl = HALL_ARM_IK.pole;
+  _ikP.set(0, 0, 0).addScaledVector(_ikO, pl[0]).addScaledVector(_ikF, pl[1]);
+  _ikP.y += pl[2];
+  _ikP.addScaledVector(_ikN, -_ikP.dot(_ikN));
+  if (_ikP.lengthSq() < 1e-8) return;
+  _ikP.normalize();
+  const ax = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - ax * ax));
+  _ikB.copy(_ikS).addScaledVector(_ikN, ax).addScaledVector(_ikP, hh);   // 目标肘位
+  _ikQ0.copy(up.quaternion); _ikQ1.copy(lo.quaternion);
+  /* 上臂：S→E 转到 S→E' */
+  _ikA.subVectors(_ikE, _ikS).normalize();
+  _ikN.subVectors(_ikB, _ikS).normalize();
+  ikRotateWorld(up, _ikQ.setFromUnitVectors(_ikA, _ikN));
+  /* 前臂：E'→W 转到 E'→T */
+  lo.getWorldPosition(_ikE); hd.getWorldPosition(_ikW);
+  _ikA.subVectors(_ikW, _ikE).normalize();
+  _ikN.subVectors(_ikT, _ikE).normalize();
+  ikRotateWorld(lo, _ikQ.setFromUnitVectors(_ikA, _ikN));
+  if (wt < 0.999){
+    up.quaternion.copy(_ikQ0.slerp(up.quaternion, wt));
+    lo.quaternion.copy(_ikQ1.slerp(lo.quaternion, wt));
+    up.updateMatrixWorld(true);
+  }
+}
 function armBaseXOf(){ return _armRelaxed ? _armRelaxed.x : -_armADK * _armAd; }
 function armBaseZOf(side){ const r = _armRelaxed; return r ? (side === 'Left' ? r.z : -r.z) : 0; }
 /* 返回模块级三元组（左右各一份）：调用方只读、当帧用完即弃 —— 与原来"每次新数组"的读法等价。 */
@@ -5299,6 +5383,14 @@ function advance(dt){
         a.riteBucket.position.copy(_cupV);
         a.riteBucket.rotation.y = a.yaw;
       }
+    }
+    /* 正堂端坐手臂 IK（见 hallArmIK）：只管主客在堂上坐着、手里没卷轴的时候 */
+    if ((a.def.id === 'scholar' || a.def.id === 'guest') && !a.ride && !a.trip && a.seatY !== undefined && st2 > 1e-3
+        && !(a.scrollW > 0.001) && !o.qin && !o.go){
+      a.holder.updateMatrixWorld(true);
+      const ow = a.offerW || 0, sipBusy = (a.sipW || 0) > 0.001 && ow < 1e-3;
+      hallArmIK(a, 'Left', st2, 0);
+      if (!sipBusy) hallArmIK(a, 'Right', Math.max(st2, ow > 1e-3 ? 1 : 0), ow > 1e-3 ? Math.min(1, ow / 0.88) : 0);
     }
     /* 茶盏跟手：位置 = 腕 + 人物正前方 9cm + 上 2cm（摆到袖口之外，否则被长袖吞掉），
        姿态恒竖直（盏里的水面不斜）。
