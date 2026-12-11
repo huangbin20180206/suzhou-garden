@@ -155,6 +155,36 @@ const SELFCHECK = process.env.REEL_GUARD_SELFCHECK === '1';
     idleBase3Out < 0.5,
     `三读数 ${idleShift3sOut.map(v => v.toFixed(4)).join(' / ')}，中位=${idleBase3Out.toFixed(4)}（对照：全屏口径中位 ${idleBase3.toFixed(4)}、逐像素 idleBase=${idleBase.toFixed(3)}）`);
 
+  /* ── 把起点钉到一个**已知陡峭**的时辰（2026-12-11 · 判据有牙度修复）──────
+     病因（真机取证，outputs/_diag/reel-sweep-20261211.mjs，19 个时段各量 1.2 游戏小时）：
+       环境参数在一天里**不是均匀变化**的，信号强度跨 3 个数量级：
+         4→5.2   113.3      19→20.2   88.5      5→6.2   17.5
+         15→16.2  13.0       8→9.2      8.0       6→7.2    0.31
+         11→12.2   0.87      13→14.2    0.41      12→13.2  0.045
+     太阳在天顶附近走 1.2 小时，光向只挪一点点；而日出日落前后是断崖。
+     本门原来的 `0.5` 是**全天恒定的绝对下限**，落在平台期必红（实测 0.147 / 0.163），
+     而缺陷态（画面定格）读到 0.098 ⇒ 正常态与缺陷态只差 1.5 倍，判据事实上已经失效
+     （注释里 2026-11-10 记录的正常态是 0.87~0.92，那是碰巧落在陡峭时段）。
+     ⚠️ 这不是"把阈值调低让它变绿"：调低会让缺陷态（0.098）也过。
+     修法是**控制变量**——把起点钉在陡峭段，让"画面跟不跟得上时辰"这件事可测。
+     做法：先落到 dusk（日落前后，全项目公认变化最剧烈的一段），settle 落位，再开流转。
+     ?reelstart=dusk 可覆盖（取 morning/noon/dusk/night 锚点或 0~24 的数字）。 */
+  {
+    /* 只认数字覆盖；锚点名（morning/noon/dusk/night）交给 12-env 的 setEnv('time', ...)，
+       那条路本来就会把 hour 对齐到锚点（见 12-env applyState 里的 `ENV.hour = TIME_ANCHORS[...]`）。 */
+    const ov = await page.evaluate(() => (location.search.match(/[?&]reelstart=([^&#]*)/) || [])[1] || '');
+    await page.evaluate(async (o) => {
+      const mod = await import('./src/12-env.js');
+      if (o && Number.isFinite(+o)){ mod.ENV.hour = +o; }
+      else { mod.setEnv('time', o && /^(morning|noon|dusk|night)$/.test(o) ? o : 'dusk'); }
+      mod.advanceReel(0);          // 落位（dt=0 ⇒ 只重算参数、不推进）
+      if (mod.settleEnv) mod.settleEnv();
+    }, ov);
+    await sleep(900);              // 等一帧 applyEnv + 阴影
+    const hStart = await hourNow();
+    console.log(`[reel-guard] 起点钉到 ${hStart.toFixed(2)}h（${ov || '默认 dusk'}）—— 陡峭段，判据才有牙`);
+  }
+
   await page.click('button[data-act="reel"]');
   check('点击「流转▸」开启时光流转', await reelOn() === true);
   check('按钮文案切为「流转■」', (await btnText()).includes('■'), await btnText() || '(空)');

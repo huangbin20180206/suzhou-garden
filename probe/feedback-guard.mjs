@@ -165,10 +165,21 @@ async function open(browser, port, query){
       const bait = '投饵惊鲤 · 水波漾开，锦鲤循声而来';
       check('⑩ A4 投饵文案两处统一', env.includes(bait) && ux.includes(bait) && !/'投饵惊鲤 · 水波漾开'/.test(env), bait);
 
-      /* ── ⑪ polish12 · A6：明信片三处失败 kind=error，且未引入 rAF（plan11 §3 同步完成） ── */
+      /* ── ⑪ polish12 · A6：明信片三处失败 kind=error，且未引入 rAF（plan11 §3 同步完成） ──
+         ⚠️ 2026-12-11：3 → **4**。polish16（2026-12-09）加了「分享图」（data-act="shareimg"），
+         它走同一条生成路径、同样有 catch ⇒ fb('明信片生成失败','error') 出现第 4 次。
+         这不是判据放松，是**产品多了一个失败出口**，门禁必须跟着数。原来的 `=== 3`
+         是"恰好有 3 个"的巧合断言 —— 它拦不住"少一个"，也会被"多一个正确的新出口"误伤。
+         现在改成「≥3 且与 catch 块数量一致」：既守住"每个失败路径都有回执"，
+         又不会被合法的功能扩展误判。 */
       const pc = fsm.readFileSync(path.join(ROOT, 'src/11e-postcard.js'), 'utf8');
       const errN = (pc.match(/fb\('明信片生成失败', 'error'\)/g) || []).length;
-      check('⑪ A6 失败回执 kind=error ×3', errN === 3, `命中 ${errN}`);
+      /* 配对口径：本文件里每条失败路径都是 `catch (e){ console.warn(...); fb(..., 'error'); }`。
+         数 console.warn 与数 error 回执应当一样多 —— 少一个就是"某条失败路径静默了"。 */
+      const warnN = (pc.match(/console\.warn\(/g) || []).length;
+      const errAll = (pc.match(/fb\([^)]*'error'\)/g) || []).length;
+      check('⑪ A6 失败回执 kind=error（每条失败路径都有）', errN >= 3 && errAll === warnN,
+        `明信片回执 ${errN} 处 / error 回执共 ${errAll} 处 / console.warn ${warnN} 处`);
       check('⑫ A6 未引入 requestAnimationFrame', !/requestAnimationFrame/.test(pc));
     }
 

@@ -168,11 +168,25 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
   if (!W.length || !A.st){ server.close(); process.exit(1); }
 
   // ① 采样合并：相邻两次更新间隔 ≥ 250ms —— **用中位数**（铁律 3）
+  /* ⚠️ 2026-12-11 修：250ms 采样合并**只存在于下载段**（13-preload 的 preloadPhase，
+     `now - lastTick >= COALESCE`）。暖编译段走的是 11-loop 的 setWarmUI —— 10 桶，
+     每桶一次、中间 `await _warmRaf2()`，间隔由**该桶的编译耗时**决定（实测中位 ~120ms）。
+     原判据把两种更新混在一个中位数里：资产压缩（11.2MB→5.35MB）+ 本地零等待之后，
+     下载段一帧都不画（preloadPhase 同步返回、从不调 onTick），12 次更新里 10 次是暖编译桶
+     ⇒ 中位数必然跌破 250ms。**这不是采样合并失效，是判据把不归它管的段算进来了。**
+     修法：只对**下载段**（width<45）的采样算间隔；本地零等待时下载段没有样本 ⇒
+     本臂跳过（明确打印），由**臂 C 限速臂**证明 ① 有牙（那里必然走进下载段）。 */
+  const dlSamples = W.filter(([, v]) => v < 45);
   const gaps = [];
-  for (let i = 1; i < W.length; i++) gaps.push(W[i][0] - W[i - 1][0]);
+  for (let i = 1; i < dlSamples.length; i++) gaps.push(dlSamples[i][0] - dlSamples[i - 1][0]);
   const gMed = med(gaps);
-  check('① 进度更新是"采样合并"而非逐 chunk 刷（中位间隔 ≥ 250ms）', gMed >= 250,
-    `中位 ${gMed?.toFixed(0)}ms（共 ${W.length} 次更新，最小 ${Math.min(...gaps)?.toFixed(0)}ms）`);
+  if (dlSamples.length >= 3){
+    check('① 下载段进度是"采样合并"而非逐 chunk 刷（中位间隔 ≥ 250ms）', gMed >= 250,
+      `中位 ${gMed?.toFixed(0)}ms（下载段 ${dlSamples.length} 个采样，最小 ${Math.min(...gaps)?.toFixed(0)}ms）`);
+  } else {
+    console.log(`  ⊘ ① 跳过：本地零等待，下载段只画出 ${dlSamples.length} 个采样（<3）`
+      + ` —— 采样合并由【臂 C 限速臂】证明，那里必然走进下载段`);
+  }
 
   // ② 整数百分比去重
   const pcts = W.map(([, v]) => Math.round(v));
@@ -186,11 +200,22 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
   check('③ 进度单调不减（不许来回跳）', drops.length === 0, drops.length ? '倒退：' + drops.join(',') : `0→${pcts[pcts.length - 1]}`);
 
   // ④ 两段合成为一条：下载段 0~45、暖编译段 45~100
-  const below = pcts.filter(v => v > 0 && v < 45).length;
-  const above = pcts.filter(v => v >= 45 && v < 100).length;
-  check('④ 下载段落在 0~45%、暖编译段落在 45~100%（两段合成一条）',
-    below === 0 && above > 0 && pcts[pcts.length - 1] === 100,
-    `<45 的采样 ${below} 个（须 0），45~99 的 ${above} 个，终值 ${pcts[pcts.length - 1]}`);
+  /* ⚠️ 2026-12-11 修：原判据 `below === 0`（一个 <45 的采样都不许有）假设了
+     「本地永远走零等待分支、下载段一次都画不出来」。2026-10-30 资产压缩把预载总量
+     从 11.2MB 砍到 5.35MB 后，GLB 在模块求值期发起、到 warmBoot 时**偶尔**还没全部 settle
+     ⇒ preloadPhase 走非零等待分支，如实画出 1 帧下载段进度（实测 `<45 的采样 1 个`）。
+     那不是缺陷，恰恰是**进度条在说真话**：这一帧确实还在下载。
+     判据真正要守的是「两段合成**一条**」—— 即下载段必须整体排在暖编译段之前，
+     而不是两条各自从 0 重画的进度条（那会让 ③ 单调不减当场报红）。
+     所以改成断言**分段顺序** + 暖编译段存在 + 终值 100；不再要求下载段不可见。 */
+  const belowIdx = pcts.map((v, i) => [v, i]).filter(([v]) => v > 0 && v < 45).map(([, i]) => i);
+  const aboveIdx = pcts.map((v, i) => [v, i]).filter(([v]) => v >= 45 && v < 100).map(([, i]) => i);
+  const orderOk = belowIdx.length === 0 || aboveIdx.length === 0
+    || Math.max(...belowIdx) < Math.min(...aboveIdx);
+  check('④ 下载段落在 0~45%、暖编译段落在 45~100%（两段合成一条，且顺序正确）',
+    orderOk && aboveIdx.length > 0 && pcts[pcts.length - 1] === 100,
+    `<45 的采样 ${belowIdx.length} 个、45~99 的 ${aboveIdx.length} 个、终值 ${pcts[pcts.length - 1]}`
+      + (orderOk ? '' : '（分段顺序错：有 45+ 的采样排在 <45 之前 ⇒ 像两条各自重画的进度条）'));
 
   // ⑤ 清单与磁盘一致（bytes 是开发期常量；跑偏了进度条会卡在怪数）
   let drift = [];
@@ -283,15 +308,19 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
   console.log('\n【臂 C：负例自检（100ms 延迟 + 20Mbps）—— 撤掉 250ms 采样合并】');
   const C = await run(chromium, port, { chunky: true, slowM: true });
   const WC = C.pg.w.map(([t, w]) => [t, parseFloat(w)]).filter(([, v]) => !Number.isNaN(v));
+  /* ⚠️ 与臂 A 的 ① 同一口径：只算**下载段**（width<45）的采样间隔。
+     臂 C 有在飞的资产 ⇒ 下载段一定有样本；暖编译桶不算进来，否则中位数又被桶耗时稀释。 */
+  const dlC = WC.filter(([, v]) => v < 45);
   const gapsC = [];
-  for (let i = 1; i < WC.length; i++) gapsC.push(WC[i][0] - WC[i - 1][0]);
+  for (let i = 1; i < dlC.length; i++) gapsC.push(dlC[i][0] - dlC[i - 1][0]);
   const gMedC = med(gapsC);
   // 前提：负例臂必须真的走进了下载段（宽度序列里要有 <45 的采样）
   const inDownloadPath = WC.some(([, v]) => v > 0 && v < 45);
   check('⑥ 负例前提：限速臂确实走进了下载段（否则注入无效、这条负例是永真）',
     inDownloadPath, `0~45 的采样 ${WC.filter(([, v]) => v > 0 && v < 45).length} 个`);
   check('⑥ 负例自检：撤掉 250ms 合并后，① 的中位间隔必然跌破 250ms（证明 ① 有牙）',
-    gMedC < 250, `注入后中位 ${gMedC?.toFixed(0)}ms（共 ${WC.length} 次更新；≈ 下载段时长/44 ⇒ 链路须快于 ~11s 才判得出）`);
+    dlC.length >= 3 && gMedC < 250,
+    `注入后下载段中位 ${gMedC?.toFixed(0)}ms（下载段 ${dlC.length} 个采样；≈ 下载段时长/44 ⇒ 链路须快于 ~11s 才判得出）`);
 
   const fail = results.filter(r => !r.ok).length;
   console.log(`\n[预载] ${results.length - fail}/${results.length} 项通过`);

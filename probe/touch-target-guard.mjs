@@ -101,6 +101,16 @@ const measure = (page) => page.evaluate(() => {
   const quick = document.getElementById('ld-quick');
   if (quick) quick.removeAttribute('hidden');
 
+  /* ⚠️ 2026-12-11 修：窄屏下 polish17 把 8 行按 data-group 折叠，**一次只展开一组**
+     （body.narrow-fold，见 index.html 的窄屏分组折叠段与 src/main.js 的 applyFold）。
+     而本门要量「两个滑杆」：时段条 #hourSlider 在「环境」组（默认展开），
+     音量滑杆 #sndVol 在「留影」组（默认 display:none）⇒ getBoundingClientRect() 返回 0×0，
+     于是 `rangeMinH = 0` 报红。**产品没错，是量具量了一个隐藏元素**：
+     实测把 #sndVol 所在组切为展开后，它的高度就是 44px（与 CSS 里写的一致）。
+     修法：量之前把所有 .row[data-group] 临时全部展开（只动 class，不改样式表、不改产品代码）。
+     这不会掩盖真问题 —— 若某条窄屏规则真没生效，展开后量到的仍是 CSS 计算值。 */
+  for (const r of document.querySelectorAll('#env .row[data-group]')) r.classList.add('fold-on');
+
   const label = document.querySelector('#env .hint-toggle');
   const cb = label ? label.querySelector('input[type="checkbox"]') : null;
   const ranges = [...document.querySelectorAll('#env input[type="range"]')];

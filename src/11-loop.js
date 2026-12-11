@@ -380,7 +380,18 @@ HOOKS.thunder = (ev) => Snd.playThunder(ev);   // 电闪雷鸣：闪电事件 �
      要回到计划书原文口径（鱼跃也满速）把下面开关置 true 即可。
    ⚠️ 判断源全部复用既有状态（`lastRippleAge` 由 updateRipples 每帧维护），不新增真值来源。 */
 const REFLECT_FULL_ON_FISH = false;
-HOOKS.waterBusy = () => (ENV.cur.rainAmount || 0) > 0.02
+/* ── 门禁实时模式（2026-12-11 · refract-guard 判据有牙度修复）────────────────
+   05-water 的 renderRefraction 在「相机静止」时把贴图刷新节流到每 3 帧一次
+   （REFRACT_STATIC_EVERY=3）。这在生产里是对的（静止画面看不出 3 帧延迟），
+   但门禁是「读贴图 → 用**此刻**的鱼位置去对」—— 贴图可能落后最多 3 帧，
+   软件渲染下 3 帧有几百毫秒，鱼已经游到别处 ⇒ 命中数随机掉到 7~8/11。
+   05-water 的注释早就写明逃生口：「门禁把 waterBusy 打开时」就每帧刷。
+   但 HOOKS.waterBusy 此前是**只读**的（门禁只能读、不能置位），这个逃生口一直没接上。
+   现在加一个显式开关：门禁调 __garden.setWaterBusy(true) 期间强制每帧刷。
+   ⚠️ 只影响「刷新频率」，不改任何像素参数 ⇒ 量到的仍是真实画面。 */
+let _waterBusyForce = false;
+HOOKS.waterBusy = () => _waterBusyForce
+                    || (ENV.cur.rainAmount || 0) > 0.02
                     || REEL.on
                     || (REFLECT_FULL_ON_FISH && lastRippleAge < 1.5);
 /* 偶得：抽完一幅景色，用巡游字幕条把结果亮一下（2.6s 自动隐） */
@@ -1808,7 +1819,12 @@ const _ldNote = () => document.querySelector('#loading .ld-note');
 /* 下载段：把 13-preload 的聚合进度画成 0→45%。
    采样合并由 preloadPhase 保证（≥250ms + 整数百分比去重），这里只负责渲染。
    ⚠️ silent（零等待分支）：不碰 DOM 任何一样 —— 让暖编译段从 45% 自己的第一桶起铺，
-      避免"0 → 45 跳一下 → 45 → 51…"这种无信息量的抖动。 */
+      避免"0 → 45 跳一下 → 45 → 51…"这种无信息量的抖动。
+   ⚠️ 2026-12-11：silent 标记**在零等待分支里根本没被设上**（13-preload 第 460 行直接
+      `return { settledEarly: true, promise: Promise.resolve(pre) }`，没有 `silent` 字段），
+      所以这段 `if (a && a.silent) return` 在"零等待"路径上从来没生效过 —— 但也没有害处：
+      零等待时 preloadPhase 根本不会调用 onTick，setPreloadUI 一次都不会被调。
+      保留它只为防将来有人在零等待分支里补一次 onTick。 */
 function setPreloadUI(a){
   if (a && a.silent) return;
   const prog = _ldProg();
@@ -2161,6 +2177,9 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                      门禁必须先**断言**这个前提（晴 + 无涟漪）才能测"观景态降频"，
                      否则测到的可能是"有涟漪/在下雨"下的满速（那是正确行为）。 */
                   waterBusy: () => HOOKS.waterBusy ? HOOKS.waterBusy() : false,
+                  /* 门禁用：强制折射/反射每帧刷新（见上方 _waterBusyForce 的说明）。
+                     只在调试面上挂 —— 生产只读快照里没有它，线上没人能从控制台改。 */
+                  setWaterBusy: (v) => { _waterBusyForce = !!v; return _waterBusyForce; },
                   ripplesActive,
                   lastRippleAge: () => lastRippleAge,   // 供门禁/诊断读"距最近一次起涟漪多久"
                   /* 风的调度器（2026-09-18）：门禁要断言"风向真的是 16 档之一、风力真的是四档之一"，

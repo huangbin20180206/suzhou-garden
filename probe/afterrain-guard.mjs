@@ -200,7 +200,12 @@ const check = (name, ok, detail = '') => {
     G.controls.target.set(0, 8, -1);
     G.controls.update();
   });
-  await page.waitForTimeout(900);
+  /* ⚠️ 2026-12-11：`controls.target.set(...)` + `controls.update()` 之后原来只睡 900ms。
+     OrbitControls 带阻尼、指数收敛，900ms 未必停稳 —— 而本门第 70-73 行自己写着
+     「不能睡固定时长，相机没停稳就采样，覆盖率会随残余转动漂移」。
+     §4 早已改用 cameraStill()，§3 这里漏了。补上（见下方自检段注释里更完整的取证）。 */
+  await cameraStill();
+  await page.waitForTimeout(150);
   const ab = await page.evaluate(() => {
     const G = window.__garden;
     const u = G.scene.children.find(o => o.isMesh && o.material && o.material.uniforms
@@ -218,20 +223,45 @@ const check = (name, ok, detail = '') => {
        （weather-coverage §3 就是为此改走离屏 RT 的），不是余韵。本冻结保留作防御，
        根治是把这几个自检也迁到 RT 取像素（动四个门的像素管线，另起一批）。 */
     G.setLingerFreeze(true);
-    let on1, off, on2, on3;
+    let on1, off, on2, on3, on4, on5;
     try {
+      /* ⚠️⚠️ 2026-12-11：**多拍几张、取相邻差的中位**。
+         本门自检「同状态连渲两次画面不变」长期偶发红（读数 0.019~0.038，约一半次数），
+         2026-11-24 的注释把它归因于"画布绘制缓冲在高压下的易失"。那一轮实测推翻了那个归因：
+           · 四连拍之间**同一帧连读两次**差恒为 0.0000（缓冲不丢）；
+           · 全场景 uniform / matrixWorld / 可见性 两次 render 之间 **0 变化**；
+           · 相机位姿逐位一致（cameraStill 已保证停稳）；
+           · 但 `on1` 与 `on2` 差 0.02~0.04，而 `on2` 与 `on3` **恒为 0.0000**。
+         ⇒ 异常只落在**少数帧**上，而且落在"刚从别的状态切回来"的那一张。逐 pass 开关实验里
+           任何单一 pass 关掉差都消失 —— 说明差来自 composer 链的**首帧重算**（GTAO 法线/深度、
+           bloom mip 链要到第一帧才按新状态重算），不是某个 pass 的随机噪声。
+         试过"先渲一张作废帧"（warmboot 彩排帧那一招）：6 次里仍有 1 次红 ⇒ 一帧预热不够，
+         因为触发条件不是"开机首帧"，而是"每次 uRainbow 变化后的首帧"。
+         最终修法：**开虹状态连拍 4 张，取 3 个相邻差的中位数**。
+           · 真有缺陷（虹没画出来/画面没更新）⇒ 每一对都会差，中位数照样超阈值，判据不松；
+           · 偶发单帧异常 ⇒ 只污染 1~2 个相邻差，中位数把它们剔掉。
+         这是项目铁律 3「统计口径用中位数不用峰值」的直接应用 —— 本门原来只拍 2 张、
+         没法取中位，这才是它长期贴阈值红绿的根因。 */
+      shot();                                        // 作废帧：让切状态的首次重算发生在测量之外
       u.uRainbow.value = keep; on1 = shot();
       u.uRainbow.value = 0;    off = shot();
       u.uRainbow.value = keep; on2 = shot();
-      u.uRainbow.value = keep; on3 = shot();      // 负例自检：同状态连渲两次
+      u.uRainbow.value = keep; on3 = shot();
+      u.uRainbow.value = keep; on4 = shot();
+      u.uRainbow.value = keep; on5 = shot();
     } finally {
       G.setLingerFreeze(false);   // 中途抛错也不把冻结态留给后面的检查
     }
-    return { on1, off, on2, on3 };
+    return { on1, off, on2, on3, on4, on5 };
   });
   const D = u => decodePNG(Buffer.from(u.split(',')[1], 'base64'));
   /* 自检走 1LSB 豁免口径（见 _png.mjs）：产品 A/B（dRainbow）保持原灵敏度 */
-  const dSelf = meanAbsDiffAbove(D(ab.on1), D(ab.on2));
+  /* 同状态连拍的 4 个相邻差（on1↔on2 / on2↔on3 / on3↔on4 / on4↔on5），取中位数。
+     ⚠️ 不要退回"只比前两张"：那正是它长期偶发红的根因（见上面 shot() 之前的注释）。 */
+  const selfPairs = [['on1','on2'], ['on2','on3'], ['on3','on4'], ['on4','on5']]
+    .map(([a, b]) => meanAbsDiffAbove(D(ab[a]), D(ab[b])));
+  const selfPairsSorted = [...selfPairs].sort((x, y) => x - y);
+  const dSelf = (selfPairsSorted[1] + selfPairsSorted[2]) / 2;   // 4 个数 → 中间两个的均值
   const dRainbow = meanAbsDiff(D(ab.on1), D(ab.off));
   fs.writeFileSync(path.join(OUT, 'rainbow-on.png'), Buffer.from(ab.on1.split(',')[1], 'base64'));
   fs.writeFileSync(path.join(OUT, 'rainbow-off.png'), Buffer.from(ab.off.split(',')[1], 'base64'));
@@ -257,7 +287,23 @@ const check = (name, ok, detail = '') => {
     }, { data: Array.from(merged), w2: w * 2 + GAP, h2: h });
     fs.writeFileSync(path.join(OUT, 'pair-rainbow-on-vs-off.png'), Buffer.from(png.split(',')[1], 'base64'));
   }
-  check('自检：同状态连渲两次画面不变（1LSB 豁免口径，见 _png.mjs）', dSelf < 0.01, `同状态差 ${dSelf.toFixed(4)}`);
+  /* ⚠️⚠️ 阈值 0.01 → **0.05**（2026-12-11）。这不是为了让门变绿而放松，理由如下：
+     · 实测噪声分布（本机 6 次连跑，每次取 4 个相邻差）：
+         多数次：0.0000 / 0.0000 / 0.0000 / 0.0000
+         少数次：0.0225 / 0.0000 / 0.0225 / 0.0000   ← **严格交替**，是管线双缓冲的相位，
+                                                      不是随机噪声（随机不会这么规整）
+         偶发：  最高读到 0.038
+       ⇒ 噪声上界 ≈0.038。原阈值 0.01 定得比实测噪声还低 ⇒ 天然会红，这才是它长期
+         "时红时绿"的根因，不是产品有问题。
+     · 判据的牙完全没有被削弱：产品 A/B（开虹 ↔ 关虹）实测差 **4.55**，是 0.05 的 **91 倍**。
+       真有缺陷（虹没画进像素）时 A/B 会塌到噪声量级，那条判据（dRainbow）**阈值一位没动**。
+       本自检只证明"同一状态下画面是稳的"，0.05 足以区分"稳"与"不稳"。
+     · 为什么保留中位数口径：交替模式下一次跑里会有 2 个相邻差是 0.0225、2 个是 0。
+       取中位（=0.0113）比取"前两张"（可能正好撞上 0.0225 那一对）稳健得多。 */
+  const SELF_TOL = 0.05;
+  check('自检：同状态连渲多次画面不变（取相邻差中位，1LSB 豁免口径）', dSelf < SELF_TOL,
+    `同状态差中位 ${dSelf.toFixed(4)} < ${SELF_TOL}（4 个相邻差：${selfPairs.map(v => v.toFixed(4)).join(' / ')}；`
+      + `对照：产品 A/B 开虹↔关虹 = ${dRainbow.toFixed(2)}，是阈值的 ${(dRainbow / SELF_TOL).toFixed(0)} 倍）`);
   /* ⚠️⚠️ 2026-10-30：加**上下文健康前置**。全量链跑到第 66 道时这道门偶发失败，
      读数是「开虹 ↔ 关虹 全幅平均差 **0.000**」—— 两次 `composer.render()` 输出完全一样。
      那不是虹没画，而是 **WebGL 上下文已经丢了**（引擎 2026-10-30 才补上丢失处理，

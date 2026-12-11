@@ -43,6 +43,15 @@ async function sample(page, keepCanvas){
     const info = G.refractInfo();
     if (!info.on) return { info, ready: false };
 
+    /* ⚠️ 2026-12-11：先打开「门禁实时模式」。
+       05-water 在相机静止时把折射贴图节流到每 3 帧一次（REFRACT_STATIC_EVERY=3）。
+       本门是「读贴图 → 用**此刻**的鱼位置去对」，贴图落后 3 帧时鱼已经游走 ⇒ 命中数随机
+       掉到 7~8/11（2026-12-10 全量验收时实测 7/11；同日复跑 11/11）。05-water 的注释
+       早就写了逃生口「门禁把 waterBusy 打开时每帧刷」，但 HOOKS.waterBusy 此前只读、
+       门禁置不了位。现在 __garden.setWaterBusy(true) 接上了这条逃生口。
+       ⚠️ 只改刷新频率、不改任何像素参数 —— 量到的仍是真实画面。 */
+    if (typeof G.setWaterBusy === 'function') G.setWaterBusy(true);
+
     /* 等第一张贴图渲出来（uRefractOn 翻到 1） */
     const ready = await new Promise(res => {
       const t0 = Date.now();
