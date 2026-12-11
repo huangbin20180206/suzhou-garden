@@ -21,6 +21,7 @@ import { makeMistField, makeWisteria, makeBamboo } from './06j-herbs.js';
 /* 2026-10-05 拆分：雾团 + 香炉白烟已搬进 06b-atmos.js（两者是"billboard 氛围片"，与植被建模无关）。 */
 import { makeFogBanks, makeCenserSmoke } from './06b-atmos.js';
 import { makeGround, makeDistantHills, makeWalls, makePaving } from './07-ground.js';
+import { makeFarWater } from './07b-farwater.js';
 import { makePond, makeBankRocks, makeArchBridge, makeSteppingStones, POND_RADII, markUnderwater, groundHeight } from './05-water.js';
 import { makeYuanxiangHall, makeWaterPavilion, makeCorridor } from './04-buildings.js';
 /* 15-stable（2026-10-09 · 老黄："院子外围做一个马厩：停 4 匹马、2 驾双轮马车、一个马夫喂草料"）：
@@ -28,6 +29,7 @@ import { makeYuanxiangHall, makeWaterPavilion, makeCorridor } from './04-buildin
    就在本文件下方，马厩模块持有它会造成循环 import。这里只import 马厩整体与"手里的草料捆"。 */
 import { makeStable, loadStableHorses, makeStableRoad, makeStableExitRoad, prebuildStableRoadLamps } from './15-stable.js';
 import { makeFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
+import { makeSwing } from './15g-swing.js';
 import { makeBananaPlant } from './06m-banana.js';
 import { mesh } from './03-factory.js';
 /* 写意艺术处理登记（马厩/马车/外国马种：展示保留、标注为艺术处理，见 src/art-license.js） */
@@ -202,6 +204,7 @@ world.add(baitPoints);                       // 投喂饵粒子的挂载点（�
 
 world.add(makeGround());
 world.add(makeDistantHills());
+world.add(makeFarWater());                    // 远山飞瀑 + 河 + 船（2026-12-11 · polish19，?farwater=0 关；零随机）
 world.add(makePond());
 /* 低空云雾（2026-09-19）：贴水面的 resolvational-style 云絮层。
    放在 pond 之后即可 —— 它是 transparent，three 自动排在最后渲，与水面/花草的
@@ -469,6 +472,8 @@ deferBootFirst('马厩', () => {
    季节生长量由 11-loop 每帧 tickFlowerGarden() 按 ENV.cur 的 garden* 物候通道写。 */
 deferBootFirst('花圃', () => {
   deferRoot.add(makeFlowerGarden());
+  /* 花圃秋千（2026-12-11 · polish19，?swing=0 关）：架子静态可合并，摆动件 noMerge（见 15g） */
+  deferRoot.add(makeSwing());
   /* 粉墙芭蕉挂 world 直属（理由见 15f GARDEN_BANANA 注释）；假茎底对地形 */
   const b = GARDEN_BANANA, banana = makeBananaPlant(b.x, b.z, b.h, b.s, false, b.ry);
   banana.position.y = groundHeight(b.x, b.z) - 0.04;
