@@ -1,4 +1,4 @@
-# 布局指纹基线（T0）网格数=128 总指纹=3061280923
+# 布局指纹基线（T0）网格数=129 总指纹=2510434600
 # 采样条件：bootDonePromise 已 resolve → season=summer → hour=12.5 → ENV.t>=1 → settle 2 帧
 # 排除：name∈{mistField}、geom∈{RingGeometry}（动画驱动，非流产物）
 -|36|PlaneGeometry	首实例=0.00,0.00,0.00	hash=3270752197
@@ -40,6 +40,7 @@
 #4a6a30|4|BufferGeometry	首实例=36.55,-0.22,-16.85	hash=916486021
 #4c7a36|10|BufferGeometry	首实例=39.42,0.44,-16.27	hash=2327663307
 #4e8034|5|BufferGeometry	首实例=34.58,-0.26,-14.47	hash=3664365907
+#4e8034|5|BufferGeometry	首实例=34.58,-0.26,-14.47	hash=726179605
 #4e8c36|13581|BufferGeometry	首实例=-25.43,3.30,-20.49	hash=1639689203
 #4e8c36|13824|BufferGeometry	首实例=-26.10,3.65,19.90	hash=481808054
 #4e8c36|13968|BufferGeometry	首实例=14.73,2.89,-20.67	hash=541077325

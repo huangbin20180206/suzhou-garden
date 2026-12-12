@@ -82,6 +82,34 @@ function measureInPage(){
            over: ds.filter(d => d > 0).length };
 }
 
+/* 蜀葵：花串挂在那根直茎上（2026-12-12 同批复核补）。
+   ⚠️ 量具要点：茎是**细长圆柱**，CylinderGeometry(h=1) 的 boundingSphere.radius = 0.5 ——
+   拿"包围球半径 × 缩放"当支撑半径会得到 0.875m 的假球，把真实距离全掩盖掉
+   （第一版量具就这么写错，误报 over05=10）。必须按**线段**量：base → base + (0, scaleY, 0)。 */
+function measureHollyhockInPage(){
+  const g = window.__garden, T = g.THREE;
+  const M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3();
+  let tw = null, hd = null;
+  g.scene.traverse(o => {
+    if (o.name === 'fg_hollyhock_twig' && o.visible) tw = o;
+    if (o.name === 'fg_hollyhock_head' && o.visible) hd = o;
+  });
+  if (!tw || !hd || !hd.count) return { ok: false, why: '当前季节没有蜀葵花（夏季才有）' };
+  const segs = [];
+  for (let i = 0; i < tw.count; i++){ tw.getMatrixAt(i, M); M.decompose(P, Q, S); if (S.y > 1e-3) segs.push({ A: [P.x, P.y, P.z], B: [P.x, P.y + S.y, P.z] }); }
+  if (!segs.length) return { ok: false, why: '蜀葵没有茎（缺陷态：花会悬空）' };
+  const heads = [];
+  for (let i = 0; i < hd.count; i++){ hd.getMatrixAt(i, M); P.setFromMatrixPosition(M); heads.push([P.x, P.y, P.z]); }
+  const d2seg = (p, a, b) => {
+    const ab = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], ap = [p[0]-a[0], p[1]-a[1], p[2]-a[2]];
+    let t = (ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2]) / ((ab[0]**2+ab[1]**2+ab[2]**2) || 1);
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0]-(a[0]+ab[0]*t), p[1]-(a[1]+ab[1]*t), p[2]-(a[2]+ab[2]*t));
+  };
+  const ds = heads.map(h => Math.min(...segs.map(s => d2seg(h, s.A, s.B)))).sort((a, b) => a - b);
+  return { ok: true, n: ds.length, stalks: segs.length, med: ds[Math.floor(ds.length / 2)], max: ds[ds.length - 1] };
+}
+
 /* 旧算法（缺陷态）复算：证明判据抓得住 */
 function measureLegacyInPage(){
   const g = window.__garden, T = g.THREE;
@@ -147,6 +175,20 @@ function measureLegacyInPage(){
     check('H3 自检：旧算法（独立圆锥面）必须被判红',
       legacy.ok && legacy.worst > HEAD_MAX,
       legacy.ok ? `旧算法最远 ${legacy.worst.toFixed(2)}m / 超阈 ${legacy.over}/60 团` : '跳过');
+
+    /* ── 蜀葵：花串必须挂在那根直茎上（夏季才有花） ── */
+    await page.evaluate(async () => {
+      const g = window.__garden;
+      g.setEnv('season', 'summer');
+      const el = document.getElementById('hourSlider');
+      if (el){ el.value = '12'; el.dispatchEvent(new Event('input')); }
+      await new Promise(r => setTimeout(r, 1200));
+    });
+    const hol = await page.evaluate(measureHollyhockInPage);
+    check('H4 夏季能读到蜀葵花与茎', hol.ok === true, hol.ok ? `花 ${hol.n} 朵 / 茎 ${hol.stalks} 根` : String(hol.why));
+    check('H5 蜀葵花贴着茎（离茎线段 ≤ ' + HEAD_MAX + 'm）',
+      hol.ok && hol.max <= HEAD_MAX, hol.ok ? `中位 ${hol.med.toFixed(3)}m / 最远 ${hol.max.toFixed(3)}m` : '跳过');
+
     check('零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
     await page.close();
   } finally {

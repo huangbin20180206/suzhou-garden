@@ -271,6 +271,20 @@ function growDepthMat(uGrow){
   return m;
 }
 
+/* 蜀葵的花茎（2026-12-12 复核修）。
+   ⚠️ 为什么要有它：spike 分支把 6 朵花按 y = h*(0.42…0.98) 竖着排（h 1.35~1.80 ⇒ 跨度 0.57~1.14m），
+   而叶用的是 bladeClump —— **只有叶片、没有茎**，且叶实例贴地（实测 y −0.26~−0.16）。
+   实测 30 朵花里 19 朵离最近的叶 >0.5m、最远 1.15m ⇒ 一串花悬在空气里，底下什么都没有。
+   夏季实拍确认：白/粉球竖着飘在白墙前，下面直接是草地。
+   ⇒ 给每株加一根从地面直上到花顶的细茎，花**贴着这根茎**排。
+   蜀葵本来就是"高杆串花"的形态，这根茎它本来就应该有。 */
+function stalkGeo(){
+  const c = new THREE.CylinderGeometry(0.010, 0.016, 1, 4, 1, true);
+  c.translate(0, 0.5, 0);                 // 底部在原点，向上长 1 个单位（实例缩放 = h*1.02）
+  const g = c.toNonIndexed(); g.deleteAttribute('uv');
+  return g;
+}
+
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const _Y = new THREE.Vector3(0, 1, 0);
 /* 蜡梅骨架只建一次（与 twigGeo 共用 mulberry32(41)）—— 花与枝必须对得上，见 wintersweetSkeleton 注释。 */
@@ -285,9 +299,10 @@ function plantSpecies(key, roots, prng, colsFor){
   const leaves = new THREE.InstancedMesh(leafGeo, leafMat, roots.length);
   const heads = new THREE.InstancedMesh(headGeo(sp.head), headMat, roots.length * sp.perHead);
   let twigs = null;
-  if (sp.twigs || sp.canes){
-    const tm = new THREE.MeshStandardMaterial({ color: sp.canes ? 0x6B5A34 : 0x4A3626, roughness: 0.9 });
-    twigs = new THREE.InstancedMesh(twigGeo(!!sp.canes), tm, roots.length);
+  if (sp.twigs || sp.canes || sp.spike){
+    const tm = new THREE.MeshStandardMaterial({ color: sp.canes ? 0x6B5A34 : sp.spike ? sp.leaf : 0x4A3626, roughness: 0.9 });
+    /* spike（蜀葵）：用直茎几何；其余沿用 twigGeo（分叉枝 / 南天竹茎）。 */
+    twigs = new THREE.InstancedMesh(sp.spike ? stalkGeo() : twigGeo(!!sp.canes), tm, roots.length);
     twigs.castShadow = true; twigs.receiveShadow = true;
   }
   leaves.castShadow = !!sp.shrub; leaves.receiveShadow = true;
@@ -313,6 +328,8 @@ function plantSpecies(key, roots, prng, colsFor){
       if (sp.mound) _s.set(lr * 0.75, h * 0.42, lr * 0.75);   // 牡丹：阔叶一丘，花开在叶上
       else _s.set(lr, h * (sp.spike ? 0.55 : 0.8), lr);
       leaves.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s));
+      /* 蜀葵的直茎：从地面直上到花顶（h*1.0），花串就挂在这根茎上（见 stalkGeo 注释）。 */
+      if (twigs && sp.spike) twigs.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s.set(h, h, h)));
     }
     const pal = colsFor ? colsFor(x, z) : sp.cols;
     for (let k = 0; k < sp.perHead; k++){
