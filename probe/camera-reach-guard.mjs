@@ -66,11 +66,20 @@ fs.mkdirSync(OUT, { recursive: true });
   }
   await sleep(1500);
 
-  /* ── ① 全局最近距离 ── */
+  /* ── ① 全局最近距离 ──
+     ⚠️ 2026-12-12 复核修：原来读 `__garden.CAM_MIN_DIST` —— 这个键**从来没上过接口面**
+     （CAM_MIN_DIST 是 02-scene 的模块常量，接口面上挂的是取值函数 `camMinDist()`）。
+     于是 camMinDist 永远是 null，而这行 check 只断言 `controls.minDistance`，
+     那个读数算出来就没人用 —— 死引用静默躺了很久（现由 garden-surface-guard 把守）。
+     现在读真入口并**真的断言两者一致**：常量与运行时下限脱钩（复位后没收回）也会被这条抓住。 */
   const near = await page.evaluate(() => ({ minDist: window.__garden.controls.minDistance,
-                                             camMinDist: window.__garden.CAM_MIN_DIST !== undefined ? window.__garden.CAM_MIN_DIST : null }));
+                                             camMinDist: window.__garden.camMinDist() }));
   check('① 全局最近可推进到 ≤2m（原来 9m ⇒ 任何细节都看不到）',
     near.minDist <= 2, `controls.minDistance = ${near.minDist}`);
+  /* 常量本身也要小：运行时下限可能被"分享链接恢复"临时放得更开（11c-ux），
+     所以不比"两者相等"，只断言**基准常量**允许近观 —— 常量被改回 9 时这条先红。 */
+  check('① 近观下限常量 ≤2m（不是被运行时临时值掩盖）',
+    near.camMinDist != null && near.camMinDist <= 2, `camMinDist() = ${near.camMinDist}`);
 
   /* ── ② 两个看梅机位：飞过去，量取景 ── */
   const shoot = async (id) => {

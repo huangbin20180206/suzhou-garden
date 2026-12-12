@@ -36,7 +36,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   console.log('document.hidden =', await page.evaluate(() => document.hidden));
   console.log('visibilityState =', await page.evaluate(() => document.visibilityState));
-  console.log('__garden 有 pageHidden? ', await page.evaluate(() => typeof window.__garden.pageHidden));
+  /* 2026-12-12 复核：这里原有一行探"__garden 有 pageHidden?"——接口面上从来没这个键，
+     打印出来永远是 undefined，留着一句会误导下一个读日志的人（"是不是该有？"）。
+     真要判页面可见性，上一行 document.hidden 就是权威来源，够了。 */
   console.log('geom/calls/tris =', JSON.stringify(await page.evaluate(() => ({
     g: window.__garden.renderer.info.memory.geometries,
     t: window.__garden.renderer.info.memory.textures,

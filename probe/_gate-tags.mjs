@@ -36,6 +36,7 @@ export const GATE_TAGS = {
   'probe/theme-tokens-unit.mjs': N(),
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
   'probe/breakpoint-sync.mjs': N(),
+  'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
   'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
   'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
 

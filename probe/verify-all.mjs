@@ -219,6 +219,13 @@ const SUITES = [
      JS 没跟上，在 521~767 的非触控带里 CSS 判窄屏、JS 判桌面 ⇒ 引导替用户展开面板，
      而当时四个门禁视口**一个都不落在那条带里** ⇒ 全绿。纯 node <0.2s，4 条判据带自检。 */
   ['窄屏断点一致性 breakpoint-sync', 'probe/breakpoint-sync.mjs'],
+  /* 2026-12-12 复核补：`window.__garden` 是 140 道浏览器门**唯一的驱动面**，但没有任何东西
+     比对过"探针引用的键还在不在接口面上"。探针写 `__garden.foo`、foo 早改名 ⇒ 运行时 undefined；
+     若那行只是**读数**（`typeof __garden.x === 'function'` 存进变量却没断言），门禁照样全绿。
+     实测抓到 3 处（camera-reach 读从未存在的 CAM_MIN_DIST、postcard-take 读内部接线
+     sharePostcardImage、_shot-calib 探 pageHidden），其中前两处都是"算出来没人用"的哑断言。
+     纯 node <0.3s，4 条判据带自检（往探针里注入不存在键 ⇒ G2 必须红）。 */
+  ['接口面一致性 garden-surface', 'probe/garden-surface-guard.mjs'],
   /* 2026-10-31：`--changed` 的挑选逻辑自检（纯 node <0.2s）。
      守的是"改了什么 ⇒ 该跑哪些门"这张映射本身 —— 它最危险的失败形状是
      **挑少了还全绿**，那比挑错门严重得多。见文件头 --changed 那段说明。 */
@@ -803,6 +810,7 @@ const QUICK = new Set([
   'probe/theme-tokens-unit.mjs',       // 纯 node <10ms（2026-12-08 polish11 面板主题令牌）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/breakpoint-sync.mjs',         // 纯 node <0.2s（2026-12-12 复核）：窄屏断点六处同值
+  'probe/garden-surface-guard.mjs',    // 纯 node <0.3s（2026-12-12 复核）：探针引用的 __garden 键还在不在
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
   'probe/env-nature-unit.mjs',         // 纯 node 单测 <1s（2026-11-24 自然真实）

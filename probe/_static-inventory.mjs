@@ -11,7 +11,7 @@
 // probe/static-migrate-unit.mjs 读本表：MIGRATED/NATIVE 必须不再自建服务器、FAULT/PWA/DEV/PLAIN 必须仍自建（防误迁），
 // 且 probe/*.mjs 里凡是建静态服务器（http.createServer( 或 makeStaticServer(）的文件恰好各属一类。
 export const STATIC_CLASSES = {
-  PWA: ['pwa-cache.mjs', 'pwa-cold-restart.mjs', 'smoke.mjs'],
+  PWA: ['pwa-cache.mjs', 'pwa-cold-restart.mjs', 'smoke.mjs', '_pwa-offline-names.mjs'],
   FAULT: ['basic-enter-guard.mjs', 'loading-guard.mjs', 'preload-guard.mjs', 'warmboot-guard.mjs'],
   DEV: ['serve.mjs'],
   INFRA: ['_harness.mjs', 'static-migrate-unit.mjs'],

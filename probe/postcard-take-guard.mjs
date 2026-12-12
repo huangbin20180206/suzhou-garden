@@ -79,10 +79,15 @@ async function redClusters(page, dataUrl, region){
   /* ── 1. 「分享图」按钮存在且接线正确 ── */
   const { page, errs } = await boot('?hint=0');
   await page.waitForFunction(() => window.__garden.postcardData, null, { timeout: scaleMs(20000) });
+  /* ⚠️ 2026-12-12 复核修：这里原来读 `__garden.sharePostcardImage`，但那个键
+     **从来没上过接口面**（它只挂在 11-loop 的 `HOOKS.sharePostcardImage`，是内部接线）。
+     于是 hasHook 恒为 false，而下面三条 check 谁也没断言它 —— 算出来就没人用。
+     「分享图」真正的判据是**行为**（下面 pathOf 四条：走 share / 剪贴板 / 下载哪条路），
+     不是这个布尔。所以不补接口面（那是把内部接线暴露成事实标准），直接删掉死读数；
+     「有没有死引用」这层由 garden-surface-guard 把守。 */
   const wired = await page.evaluate(() => {
     const b = document.querySelector('#env button[data-act="shareimg"]');
-    return { exists: !!b, label: b ? b.getAttribute('aria-label') : null,
-             hasHook: typeof window.__garden.sharePostcardImage === 'function' };
+    return { exists: !!b, label: b ? b.getAttribute('aria-label') : null };
   });
   check('「分享图」按钮在面板里，带 aria-label', wired.exists && !!wired.label, `${wired.label}`);
   await sleep(200);
