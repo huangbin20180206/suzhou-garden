@@ -2047,6 +2047,15 @@ async function warmBoot(){
     /* 彩排帧：对象已全部揭示，走完整生产路径——后处理链 + 阴影图 + 水面反射 + 主 pass
        + 折射——剩余 program（bloom/GTAO/depth/反射/折射变体）一次编完，animate 首帧零编译。 */
     bloom.enabled = _prevBloom;
+    /* ⚠️ 2026-12-12 复核修：原来这里硬写 `gtaoPass.enabled = true`。
+       彩排帧要编 GTAO 的 program 是对的，但**编完必须回到当前 QOS 档**：
+       否则「启动期就连降 4 档」的机器（核显 + 大屏，QOS 判据常在暖机前就跑完）
+       会带着一个被强行打开的 AO 一路跑到 `restore()`；而 `restore()` 里那句
+       `enabled = QOS.desiredAO()` 只在那次暖机能走到 finally 时生效，
+       且此后 `st.level` 没再变化 ⇒ `apply()` 不再被调用 ⇒ **AO 永久开着**。
+       实测证据（2026-12-12）：level=4（设计上 AO 必须关）而 aoActive()=true；
+       手动 `setQos(4)` 一下立刻变 false —— 证明 apply() 是对的，漏的是这里。
+       修法：彩排帧照常开（编 program），紧跟着按 QOS 当前档还原。 */
     if (gtaoPass) gtaoPass.enabled = true;
     if (waterSurface) waterSurface.onBeforeRender = prevWaterHook;
     /* 彩排帧前先按当前时段把人物显隐摆好（只写 holder.visible + 标脏阴影盒，不推进 _t），
@@ -2064,6 +2073,10 @@ async function warmBoot(){
       renderRefraction();
     } finally {
       if (_propRestore) _propRestore();
+      /* 彩排帧编完就把 AO 交还给 QOS 当前档（见上方长注）。放在这里而不是只靠外层
+         restore()：restore() 会一起还原 bloom/阴影/水钩子，任何一步抛异常都会让它
+         半途而废；这一句只碰一个 bool，单独紧跟彩排帧最稳。幂等，多写一次无害。 */
+      if (gtaoPass) gtaoPass.enabled = QOS.desiredAO();
     }
     setWarmUI(buckets.length, buckets.length);
     await _warmRaf2();

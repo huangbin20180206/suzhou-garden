@@ -35,6 +35,7 @@ export const GATE_TAGS = {
   'probe/gate-coverage-unit.mjs': N(), 'probe/geese-transition-unit.mjs': N(),
   'probe/theme-tokens-unit.mjs': N(),
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
+  'probe/breakpoint-sync.mjs': N(),
   'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
   'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
 

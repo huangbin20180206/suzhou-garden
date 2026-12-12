@@ -214,6 +214,11 @@ const SUITES = [
      本门：C1 全量门数 / C2 quick 门数 / C3 探针文件数 / C1b 门名笔误（SUITES 里写了磁盘上
      不存在的脚本 ⇒ verify-all 会静默少跑一道），外加 3 条负例自检 + 阳性对照。 */
   ['门数一致性 gate-count-sync', 'probe/gate-count-sync.mjs'],
+  /* 2026-12-12 复核补：窄屏断点（768）散落在 CSS 4 条 @media 与 main / 11-loop / 11c-ux /
+     mobile-panel-guard 的 matchMedia 里 —— 六处必须同值。历史上 520→768 那次只改了 CSS，
+     JS 没跟上，在 521~767 的非触控带里 CSS 判窄屏、JS 判桌面 ⇒ 引导替用户展开面板，
+     而当时四个门禁视口**一个都不落在那条带里** ⇒ 全绿。纯 node <0.2s，4 条判据带自检。 */
+  ['窄屏断点一致性 breakpoint-sync', 'probe/breakpoint-sync.mjs'],
   /* 2026-10-31：`--changed` 的挑选逻辑自检（纯 node <0.2s）。
      守的是"改了什么 ⇒ 该跑哪些门"这张映射本身 —— 它最危险的失败形状是
      **挑少了还全绿**，那比挑错门严重得多。见文件头 --changed 那段说明。 */
@@ -787,6 +792,7 @@ const QUICK = new Set([
   'probe/corridor-support-unit.mjs', 'probe/env-state-unit.mjs', 'probe/gate-coverage-unit.mjs', 'probe/geese-transition-unit.mjs',   // 纯 node <0.3s（2026-12-01 P2-P3 补强）
   'probe/theme-tokens-unit.mjs',       // 纯 node <10ms（2026-12-08 polish11 面板主题令牌）
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
+  'probe/breakpoint-sync.mjs',         // 纯 node <0.2s（2026-12-12 复核）：窄屏断点六处同值
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
   'probe/env-nature-unit.mjs',         // 纯 node 单测 <1s（2026-11-24 自然真实）

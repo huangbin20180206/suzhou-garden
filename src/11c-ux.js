@@ -733,6 +733,34 @@ function initSceneBar({ Snd, toggleShortcuts }){
     if (e.target && e.target.closest && e.target.closest('button[data-axis]')) clearSceneMarks();
     setTimeout(syncQuick, 0);
   });
+  /* 面板展开时把本条收起来（2026-12-12 · 复核）。
+     为什么：窄屏下 #ux-scenes 定位在 bottom:10px / left:90px、z-index:9，
+     而 #env 面板是 bottom:10px / left:10px、z-index:8 —— 浮层压在面板上方，
+     实测把「时段」滑杆、季节首颗、天气首颗全挡住了。面板一开就把本条折成那颗
+     「佳境」钮（只占 62px），关掉面板再按用户原来的意图恢复。
+     ⚠️ 不删节点、不改 user 的 collapsed 意向：另存 autoCollapsed，面板关时只撤销自己加的那次折叠。 */
+  let autoCollapsed = false;
+  const envPanel = document.getElementById('env');
+  /* ⑧ 窄屏「看灯笼」浮钮同样会让位（2026-12-12 · 复核）：
+     它钉在 right:10px / bottom:74px，面板展开后右上角正好落在那里 —— 实测盖住「雪霁」半个按钮。
+     面板开着时藏起来（display 由内联样式控制，关面板即还原；不用 visibility 以免仍吃点击）。 */
+  const seeLantern = document.getElementById('see-lantern');
+  const revealFloaters = (open) => {
+    if (open && !bar.classList.contains('collapsed')){
+      bar.classList.add('collapsed'); autoCollapsed = true;
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    } else if (!open && autoCollapsed){
+      bar.classList.remove('collapsed'); autoCollapsed = false;
+      toggleBtn.setAttribute('aria-expanded', 'true');
+    }
+    if (seeLantern) seeLantern.style.display = open ? 'none' : '';
+  };
+  if (envPanel){
+    new MutationObserver(() => revealFloaters(envPanel.classList.contains('expanded')))
+      .observe(envPanel, { attributes: true, attributeFilter: ['class'] });
+    revealFloaters(envPanel.classList.contains('expanded'));   // 初次：面板若已是展开态也要让位
+  }
+
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && document.body.classList.contains('ux-zen')){
       e.preventDefault();

@@ -489,8 +489,9 @@ const GRADE_SOFTEN = { peak:0.45, frames:10 };
 
 const soften = { pr:-1, left:0 };
 /** 产品侧权威开关（本项目套路：要按住一个每帧推进的东西必须走产品侧开关）。
-    换档软化现在**尚未接到 window.__garden**（那个暴露块在 11-loop.js，不在本批写域），
-    所以门禁暂时够不到它；接线的两行由 Chief 决定何时加。 */
+    ⚠️ 2026-12-12 复核：这里原写"尚未接到 window.__garden"，**已过时** ——
+    11-loop.js 的暴露块（第 2280 行）早就有 `setGradeSoftenConfig` 与 `gradeSoftenState`，
+    aa-progressive-guard [P] 支就是靠它们量换档软化的。下面两句是**同一份**引用，不是副本。 */
 export function setGradeSoftenConfig(cfg){
   if (cfg && Number.isFinite(cfg.peak))   GRADE_SOFTEN.peak   = Math.max(0, Math.min(1, cfg.peak));
   if (cfg && Number.isFinite(cfg.frames)) GRADE_SOFTEN.frames = Math.max(0, Math.round(cfg.frames));

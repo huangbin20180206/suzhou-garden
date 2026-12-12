@@ -640,14 +640,10 @@
      ⚠️ 代价边界：521~767px 的桌面窗口会从桌面版式切到窄屏版式（面板近乎通栏 +
         46px 按钮）—— 这正是需求「窄屏 <768px」的含义。≥768px 的桌面档
         （900 / 1280 / 1440 …）**逐字不变**：全部桌面门禁视口都 ≥800px。
-     ⚠️⚠️ 口径必须同步（本轮未动，属其他写域）：产品侧 guideTouchUI()
-        （src/11-loop.js:1931）与门禁 probe/mobile-panel-guard.mjs:86 仍写死
-        `(max-width:520px), (hover:none)` 这条 matchMedia 表达式，
-        它们是「同一条媒体查询」的复制品（见 README:672 与 mobile-panel-guard 头部注释）。
-        该表达式与本断点在 521~767 非触控带不一致（CSS 判窄屏 / JS 判桌面
-        ⇒ 引导会替用户展开面板）。门禁四个视口是 390 / 820 / 900 / 1440，
-        **没有一个落在该带内**，故不会红；但要保住「同一条媒体查询」这条不变量，
-        这两处的 520px 应一并改成 768px。 */
+     ✅ 口径已同步（2026-12-12 复核）：产品侧 guideTouchUI()（src/11-loop.js）与门禁
+        probe/mobile-panel-guard.mjs 的 matchMedia 都已抬到 768，与本断点一致。
+        这条"同一条媒体查询"的不变量现在由 `node probe/breakpoint-sync.mjs` 守着 ——
+        谁再把某一处改回旧值，那门会红（自检 B3 已证明它抓得住）。 */
   @media (max-width:768px),(hover:none) {
     #env{ left:10px; right:auto; bottom:10px;
       /* 触屏档：圆球与轨道都放大（拇指比鼠标指针钝得多）。三处定位公式共用这两个变量，
