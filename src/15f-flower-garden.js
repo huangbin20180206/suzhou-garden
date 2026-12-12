@@ -31,6 +31,7 @@ import { makeWallRun, makeWallCap } from './03-factory.js';
 import { SITE_LABELS } from './03a-names.js';
 import { groundHeight } from './05-water.js';
 import { fbm3 } from './06h-rock.js';
+import { inSwingClear } from './15g-swing.js';
 
 /* 范围、北墙、牡丹台、曲径（世界坐标；南 = +z 一侧靠马厩） */
 export const FG = Object.freeze({
@@ -269,6 +270,9 @@ function plantSpecies(key, roots, prng, colsFor){
   let hi = 0;
   roots.forEach(([x, z, by], i) => {
     const y = (by !== undefined ? by : gy(x, z)) + 0.01;
+    /* 秋千让位（2026-12-11 · 15g SWING.clear）：随机照抽、实例照占，只把这一株缩成 0 ——
+       私有流的抽数与实例序号一位不变，其余每一株的位置 / 颜色逐字不变。 */
+    const clr = inSwingClear(x, z), hi0 = hi;
     const h = sp.h[0] + (sp.h[1] - sp.h[0]) * prng();
     const yaw = prng() * Math.PI * 2;
     _q.setFromAxisAngle(_Y, yaw);
@@ -312,6 +316,12 @@ function plantSpecies(key, roots, prng, colsFor){
       heads.setMatrixAt(hi, _m4.compose(_p.set(hx, hy, hz), _q, _s.set(hr, hr, hr)));
       heads.setColorAt(hi, _c.setHex(pal[(prng() * pal.length) | 0]));
       hi++;
+    }
+    if (clr){
+      _s.set(0, 0, 0); _q.identity();
+      leaves.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s));
+      if (twigs) twigs.setMatrixAt(i, _m4.compose(_p.set(x, y, z), _q, _s));
+      for (let j = hi0; j < hi; j++) heads.setMatrixAt(j, _m4.compose(_p.set(x, y, z), _q, _s));
     }
   });
   for (const m of [leaves, heads, twigs]) if (m){ m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }

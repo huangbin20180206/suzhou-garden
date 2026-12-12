@@ -187,6 +187,7 @@ const CARRIAGE_SIT = Object.assign({}, SIT, {
   skirtLen: 1.0, skirtRad: 1.02, lift: 0.10,
 });
 function curSit(a){
+  if (SWG.riding && (a.def.id === 'madam' || a.def.id === 'maid')) return SWING_SIT;
   if (a.def.id === VISIT.coachId) return COACH_SIT;
   /* ⚠️ 上下车的那段 trip 里 ride 已经被 startTrip 清掉，而 sitW 还在 0.8 左右 ——
      只认 ride 会在起跳瞬间把 drop 从 0.395 切回 HALL_SIT 的 0.12（整个人弹起 0.27m）。
@@ -2178,6 +2179,152 @@ function tickFollow(a, dt){
   a.step += a.moved;
   a.moveW = approach(a.moveW, 1, dt / 0.40);
 }
+/* ══ 花圃秋千：夫人携丫鬟赏花后荡秋千（2026-12-11 · polish19 · 老黄）══════════════════════
+   架子在 15g-swing.js（位置与取景理由见其文件头）。这里只管"人"：
+     off   —— 照常赏花。夫人在赏花路线第 5 站 [40.35,−12.9] 驻足时，若冷却已到 ⇒ go；
+     go    —— 两人各自走到坐板东侧 0.62m 的站位（坐位 z 各 ±0.30），转身面朝东（背对坐板）；
+     mount —— 1.2s 退坐上板（startTrip 纯插值，sitTarget=1 同步缓落）；
+     swing —— 摆角 θ = A(t)·sin(ωt)，ω = √(g/绳长)（单摆，周期 ≈3.0s）。A 在 5s 内荡起到 0.40rad（23°），
+              荡 SWING_RIDE 秒，再用 7s 收住；人随坐板走（ride 通道写 pos/y/yaw + 绕 z 的倾角）；
+     dismount —— 摆停后 1.2s 起身回站位，放回原路线（夫人从第 5 站接着走，丫鬟恢复跟随）。
+   坐姿：SWING_SIT（SIT 的腿/裙参数 + 端坐 lean）。全程不投影（ride 通道本就算"在动"）。
+   ⚠️ 启用条件：HOOKS.swingSpec 存在（15g 已装配、?swing=0 未关）且不在 node 仿真里 ——
+      probe/_actor-sim 不装配 15g ⇒ 导演层恒 off，重播基线逐帧不变；webdriver 下默认也关
+      （画面门禁不受"夫人此刻在不在秋千上"影响），?swing=1 强开。
+   ⚠️ 中途夫人被时辰门控收起（不可见）⇒ 立即复位：下板、回站位、摆角归零。 */
+const SWING_SIT = Object.assign({}, SIT, { lean: 0.10, headDown: 0.05 });
+const SWING_AMP = 0.40, SWING_RIDE = 26, SWING_UP = 5, SWING_DOWN = 7, SWING_STOP = [40.35, -12.9];
+const SWING_COOL = [95, 160];
+const SWING_DIR_ON = (() => {
+  try {
+    const m = /[?&]swing=([01])\b/.exec(location.search);
+    if (m) return m[1] === '1';
+    if (typeof globalThis.process !== 'undefined' && globalThis.process.versions && globalThis.process.versions.node) return false;
+    return !navigator.webdriver;
+  } catch { return false; }
+})();
+const SWG = { st: 'off', t: 0, cool: 40, theta: 0, n: 0, riding: false, at: [0, 0] };   // at[i]：go 相位就位度（0 走 / 1 转身 / 2 就位）
+const SWING_FACE = Math.PI / 2;            // 面朝 +x（yaw = atan2(dx, dz)）
+function swingSpot(i){
+  const S = HOOKS.swingSpec;
+  return { x: S.x + 0.62, z: S.z + S.seat[i] };
+}
+/* 坐在板上第 i 位时（摆角 θ）人物原点（脚底）的世界位姿：
+   原点相对转轴的局部偏移 = (0, 板面 − 坐着时髋离脚底的高 + 髋下皮 0.09, seat[i])，再绕 z 转 θ。
+   髋高 hipH 由步态几何反推（legDrop = hipH·(1−cos amp)，见 loadActor），不另存字段。 */
+function swingPose(a, i, theta){
+  const S = HOOKS.swingSpec;
+  const hipH = a.legDrop > 1e-6 ? a.legDrop / (1 - Math.cos(a.amp)) : a.def.height * 0.52;
+  const ly = S.boardTop - (hipH - SWING_SIT.drop - 0.09);
+  const c = Math.cos(theta), sn = Math.sin(theta);
+  return { x: S.x - ly * sn, y: S.pivotY + ly * c, z: S.z + S.seat[i], yaw: SWING_FACE, tilt: theta };
+}
+function swingWalk(a, tx, tz, dt){
+  const dx = tx - a.pos.x, dz = tz - a.pos.z, dist = Math.hypot(dx, dz);
+  a.moved = 0;
+  if (dist < 0.04){
+    a.moveW = approach(a.moveW, 0, dt / 0.45);
+    return Math.abs(angDiff(SWING_FACE, a.yaw)) < 0.06 ? 2 : (turnToward(a, SWING_FACE, dt), 1);
+  }
+  let dy = angDiff(Math.atan2(dx, dz), a.yaw);
+  const dTurn = GAIT.turn * dt;
+  if (Math.abs(dy) > TURN_GATE){
+    a.yaw += dy > 0 ? dTurn : -dTurn;
+    a.step += dt * 0.17;
+    a.moveW = approach(a.moveW, 0.32, dt / 0.3);
+    return 0;
+  }
+  a.yaw += Math.max(-dTurn, Math.min(dTurn, dy));
+  const v = 0.46 * WALK_K * (1 - 0.5 * (Math.abs(dy) / TURN_GATE));
+  const k = Math.min(1, (v * dt) / dist);
+  a.pos.x += dx * k; a.pos.z += dz * k;
+  a.moved = v * dt; a.step += a.moved;
+  a.moveW = approach(a.moveW, 1, dt / 0.40);
+  return 0;
+}
+/* tickRoute 入口调用：go 相位里两人的走路由这里接管（返回 true = 本帧已处理） */
+function swingOwns(a, dt){
+  if (SWG.st !== 'go') return false;
+  const i = a.def.id === 'madam' ? 0 : a.def.id === 'maid' ? 1 : -1;
+  if (i < 0) return false;
+  const sp = swingSpot(i);
+  SWG.at[i] = swingWalk(a, sp.x, sp.z, dt);
+  return true;
+}
+function swingReset(M, D){
+  for (const [a, i] of [[M, 0], [D, 1]]){
+    if (!a) continue;
+    a.ride = null; a.trip = null; a.sitTarget = 0; a.sitW = 0;
+    if (SWG.st !== 'off' && SWG.st !== 'go'){ const sp = swingSpot(i); a.pos.x = sp.x; a.pos.z = sp.z; }
+    a.holder.rotation.z = 0;
+  }
+  SWG.st = 'off'; SWG.t = 0; SWG.theta = 0; SWG.riding = false;
+  SWG.cool = SWING_COOL[0] + (SWING_COOL[1] - SWING_COOL[0]) * det(SWG.n++ + 7.7);
+  if (HOOKS.setSwingAngle) HOOKS.setSwingAngle(0);
+}
+function tickSwingDirector(dt){
+  if (!SWING_DIR_ON || !HOOKS.swingSpec) return;
+  const M = actorRef('madam'), D = actorRef('maid');
+  if (!M || !D) return;
+  if (!M.holder.visible){ if (SWG.st !== 'off') swingReset(M, D); else if (HOOKS.setSwingAngle) HOOKS.setSwingAngle(0); return; }
+  SWG.t += dt;
+  if (SWG.st === 'off'){
+    SWG.cool -= dt;
+    /* 无人时绳板随风极轻地晃（±0.025rad），一眼看得出是吊着的 */
+    if (HOOKS.setSwingAngle) HOOKS.setSwingAngle(0.025 * Math.sin(_t * 0.9) * Math.sin(_t * 0.23));
+    if (SWG.cool <= 0 && M.waitT > 0.5 && Math.hypot(M.pos.x - SWING_STOP[0], M.pos.z - SWING_STOP[1]) < 0.12){
+      SWG.st = 'go'; SWG.t = 0; SWG.at[0] = 0; SWG.at[1] = 0;
+      M.holder.rotation.order = 'ZYX'; D.holder.rotation.order = 'ZYX';
+    }
+    return;
+  }
+  if (SWG.st === 'go'){
+    if (HOOKS.setSwingAngle) HOOKS.setSwingAngle(0);
+    if (SWG.t > 40){ swingReset(M, D); return; }           // 兜底：40s 还没就位（被玩家挡住等）就放弃
+    if (SWG.at[0] === 2 && SWG.at[1] === 2){
+      SWG.st = 'mount'; SWG.t = 0; SWG.riding = true;
+      for (const [a, i] of [[M, 0], [D, 1]]){
+        const q = swingPose(a, i, 0);
+        a.sitTarget = 1;
+        startTrip(a, q, 1.2, null);
+      }
+    }
+    return;
+  }
+  if (SWG.st === 'mount'){
+    if (!M.trip && !D.trip){ SWG.st = 'swing'; SWG.t = 0; }
+    else return;
+  }
+  if (SWG.st === 'swing'){
+    const t = SWG.t, T1 = SWING_UP + SWING_RIDE;
+    const A = SWING_AMP * (t < SWING_UP ? ease01(t / SWING_UP) : t < T1 ? 1 : 1 - ease01((t - T1) / SWING_DOWN));
+    const w = Math.sqrt(9.8 / HOOKS.swingSpec.rope);
+    SWG.theta = A * Math.sin(w * t);
+    HOOKS.setSwingAngle(SWG.theta);
+    for (const [a, i] of [[M, 0], [D, 1]]){
+      const q = swingPose(a, i, SWG.theta);
+      a.ride = q; a.pos.x = q.x; a.pos.z = q.z; a.y = q.y; a.yaw = q.yaw;
+      a.moveW = 0; a.moved = 0; a.sitTarget = 1;
+    }
+    /* 收住后等到摆角过零附近再起身（不在半空下板） */
+    if (t > T1 + SWING_DOWN && Math.abs(SWG.theta) < 0.01){
+      SWG.st = 'dismount'; SWG.t = 0;
+      HOOKS.setSwingAngle(0);
+      for (const [a, i] of [[M, 0], [D, 1]]){
+        const sp = swingSpot(i);
+        a.sitTarget = 0; a.holder.rotation.z = 0;
+        startTrip(a, { x: sp.x, y: groundHeight(sp.x, sp.z), z: sp.z, yaw: SWING_FACE }, 1.2, null);
+      }
+    }
+    return;
+  }
+  if (SWG.st === 'dismount' && !M.trip && !D.trip && M.sitW < 0.02 && D.sitW < 0.02){
+    SWG.riding = false;
+    M.waitT = 1.5;                         // 回第 5 站（target 未变）接着往牡丹台走
+    swingReset(M, D);
+  }
+}
+
 function tickRoute(a, dt){
   /* 并排段由导演层按弧长直接摆位（见 tickVisit 的 pair 相）——
      这里必须**整个让开**：tickRoute 是会写 moveW 的，两边都写就会一直打架。
@@ -2188,6 +2335,7 @@ function tickRoute(a, dt){
     a.moveW = approach(a.moveW, 0, dt / 0.45);
     return;
   }
+  if (swingOwns(a, dt)) return;
   if (a.def.follow){ tickFollow(a, dt); return; }
   const r = a.def.route;
   a.moved = 0;
@@ -4733,6 +4881,7 @@ function advance(dt){
      2026-10-27 的"游园穿模"就是这么来的）。这里直接用真实位移兜底。 */
   for (const a of ACTORS){ a._px = a.pos.x; a._pz = a.pos.z; }
   tickVisit(dt);
+  tickSwingDirector(dt);
   const q = _poseQ;            // 裙骨段直接用；_poseE 由 setS 写
   for (const a of ACTORS){
     /* ── 人物可见性门控（2026-11-07 老黄："夜间人物应该都休息了，不出现；只有灯会和烟花
@@ -4884,6 +5033,7 @@ function advance(dt){
     }
     a.holder.position.set(a.pos.x, a.y + bob + hopY - hopCrouch * 0.07, a.pos.z);
     a.holder.rotation.y = a.yaw;
+    if (a.ride && a.ride.tilt !== undefined) a.holder.rotation.z = a.ride.tilt;   // 秋千：随坐板绕 z 摆（order ZYX，见 tickSwingDirector）
 
     /* 跪坐权重 0→1 平滑过渡（换姿势不能"啪"一下跪下） */
     if (a.kneelTarget > a.kneelW) a.kneelW = Math.min(a.kneelTarget, a.kneelW + dt * 2.2);
@@ -5784,6 +5934,12 @@ export function actorFidgetState(){
 
 /* 探针用：把 sim 快进 seconds 秒（软件渲染只有 1~3fps，实时等 6s 只走了 0.2s 的 sim）。
    与 tickActors 走同一份 advance()，不吃随机数、不改环境。 */
+/* 调试 / 截图：立刻让夫人到第 5 站驻足、冷却清零 ⇒ 下一步就去荡秋千（导演层未启用时无效果）。返回当前相位。 */
+export function actorSwingKick(){
+  const M = actorRef('madam');
+  if (M && SWG.st === 'off'){ M.pos.x = SWING_STOP[0]; M.pos.z = SWING_STOP[1]; M.waitT = 3; SWG.cool = 0; }
+  return { on: SWING_DIR_ON && !!HOOKS.swingSpec, st: SWG.st, theta: +SWG.theta.toFixed(3) };
+}
 export function actorStep(seconds, quantum){
   if (!ACTORS.length) return;
   const q = quantum || 1 / 60;

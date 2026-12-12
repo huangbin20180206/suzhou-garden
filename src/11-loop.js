@@ -20,6 +20,7 @@ import { worldLights } from './12d-lantern.js';
 import { windClock, advanceWindClock, updateWind, WIND_DIR, WIND_FORCE, FORCE_TIERS, DIR_N, DIR_STEP, forceBand, windGain, updateWindDir, updateWindForce } from './2b-wind.js';
 import { MIST, MIST_WHITE } from './06j-herbs.js';
 import { tickFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
+import { tickFarWater } from './07b-farwater.js';
 import { perchingAnchors } from './06d-corridor.js';
 import { assetFailures } from './06e-assets.js';
 import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound } from './06f-ripple.js';
@@ -1408,6 +1409,7 @@ function frameWork(){
   updatePostRain(dt, t);                 // 雨后痕迹：屋檐滴水 + 积水（雨还在下时零成本 return）
   updateAmbient(dt, t);                  // 环境小品：夜萤火虫 + 飘落花瓣/秋叶（门禁不满足时各自早退）
   tickFlowerGarden();                    // 马厩后花圃：按物候通道写生长量（值变了才写）
+  tickFarWater(dt);                      // 远山飞瀑 / 河：流纹时间 + 天光；船沿河推进（07b）
 
   /* 蜻蜓：游弋航迹 + 高频振翅。
      ⚠️ 季节/天气把它藏起来时（dragonflyShow=0：冬季、暴雨、风雪）不必再算航迹 —— 原来照算不误。 */
