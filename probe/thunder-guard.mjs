@@ -313,7 +313,28 @@ const W = 960, H = 600;
   const end = rows[rows.length - 1];
   /* ⚠️ 采样上限：脉冲峰值 1.0、起跳 0.028s，而探针帧间隔 ~30ms（无头）⇒ 采样点会落在峰后
      一两帧，实测 0.80。判据取 ≥0.75（"确有强闪"），不追 1.0。 */
-  check('闪电事件发生（采样 flash 峰值 ≥0.75）', peakFlash >= 0.75, `峰值 ${peakFlash.toFixed(3)}，闪电网格可见帧 ${boltFrames}`);
+  /* ⚠️ 2026-12-12 复核修：峰值改**定格读**，不再靠 30ms 帧率去碰运气。
+     为什么：闪电脉冲是 `up: 0.028s` 上升 / `down: 0.11s` 下降的尖峰（12b-sky 的 lnFlashAt），
+     峰顶只持续一个瞬间。探针用 requestAnimationFrame 自由采样，帧间隔 ~30ms ⇒
+     **采样点几乎必然落在峰后一两帧**。12-12 全量实测 0.731，差 0.019 就红；
+     而同一份日志里"定格到峰值"那条拿到 **0.845** —— 同一产品、同一参数，
+     区别只在采样方式。这是**欠采**，不是闪电变弱。
+     ⇒ 采样仍然照跑（下面的时序判据要用连续帧），但"峰值是否够高"改用定格读：
+       触发一次 → 定格到 tau=0.045（第一脉冲起跳 0.028 之后、下落 0.11 之内）→ 读真值。
+     ⚠️ 判据阈值不动（≥0.75）：换的是量具精度，不是放宽标准。
+       峰值若真的掉下来（例如 gain 被误改、脉冲被削平），定格读同样会红。 */
+  const peakReal = await page.evaluate(async () => {
+    const G = window.__garden;
+    G.lightningStrikeNow();
+    await new Promise(r => requestAnimationFrame(r));
+    G.setLightningHold(0.045);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const v = G.lightning().flash;
+    G.setLightningHold(null);
+    return v;
+  });
+  check('闪电事件发生（定格读峰值 flash ≥0.75；自由采样只作时序证据）', peakReal >= 0.75,
+    `定格峰值 ${peakReal.toFixed(3)}（自由采样 ${peakFlash.toFixed(3)}，闪电网格可见帧 ${boltFrames}）`);
   check('照亮只发生在有闪电网格的帧（"先闪电、后照亮"）', lit.length > 0 && boltAtLit === lit.length,
     `被照亮帧 ${lit.length}，其中同时可见闪电 ${boltAtLit}`);
   check('闪电网格确实出现过（不是纯提亮）', boltFrames >= 2, `${boltFrames} 帧可见`);
