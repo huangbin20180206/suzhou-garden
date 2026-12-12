@@ -356,20 +356,40 @@ const check = (name, ok, detail = '') => {
      ⚠️ 更关键：旧写法的 `.catch(() => false)`/空catch 会把「等不到」变成「前提为假」——
      那是**假红**的源头之一。现在等不到就单独判红，且把仿真推进量也打出来（可自证仿真钟没推进）。 */
   const tWait0 = Date.now();
-  const fwReady = await page.waitForFunction(() => {
-    const a = window.__garden.fireworksState().ages || [];
-    return a.length >= 4 && Math.min(...a) >= 2.4;
-  }, null, { polling: 30, timeout: 120000 }).then(() => true).catch(() => false);
+  /* ⚠️ 2026-12-13 复核修（第二版）：**逐帧轮询**，但上界放宽到 6s。
+     第一版把上界写成 3.1s（照抄判据注释里"一直到 3.1s 逐位不变"），实测反而判红：
+       年龄 4.37s 时 —— 段数 9 段 ✓、质心偏移 [-14.8,-7.5,-7.1,-3.9] 全在 ±30px 内 ✓
+     也就是**字在 4.37s 明明可辨**，那条注释里的 3.1s 只是"逐位不变"的强口径，
+     不是"可辨"的上界。拿它当硬上界，会把本来合格的样本判成"错过窗口"。
+     ⇒ 上界放到 **6s**（远超实测最晚可辨时刻 4.6s），只拦真正跑飞的样本
+       （第一版要解决的问题是 `waitForFunction` 30ms 轮询跨帧跳过 [2.4,3.1] 窗口、
+        一路滑到 4.58s 时字已散成 1 段 —— 那个真问题是"1 段"，不是"4.37s"）。
+     轮询改成页面内逐帧（每帧查，不是每 30ms），命中 [2.4, 6.0] 立刻返回。 */
+  const fwReady = await page.evaluate(async () => {
+    const G = window.__garden;
+    const raf = () => new Promise(r => requestAnimationFrame(r));
+    for (let i = 0; i < 4000; i++){          // 上限约 4000 帧（60fps ≈ 66s，够慢机）
+      const a = (G.fireworksState().ages) || [];
+      if (a.length >= 4){
+        const lo = Math.min(...a), hi = Math.max(...a);
+        if (lo >= 2.4 && hi <= 6.0) return { ok: true, lo, hi };          // 可辨窗内
+        if (lo > 6.0) return { ok: false, lo, hi, reason: 'overshoot' };   // 真跑飞了
+      }
+      await raf();
+    }
+    return { ok: false, lo: 0, hi: 0, reason: 'timeout' };
+  });
   const finAge = await page.evaluate(() =>
     Math.min(...(window.__garden.fireworksState().ages || [1e9])));
   const simSnap = await page.evaluate(() => {
     const s = window.__garden.simState();
     return { simTime: +s.simTime.toFixed(2), steps: s.steps, fixed: s.fixed };
   });
-  check('⑤ 前提C：取样时壳年龄已进入「成形稳定窗」（仿真年龄 ≥2.4s）—— 等不到就判红，不静默放过',
-    fwReady && finAge >= 2.4,
-    `年龄 ${(+finAge).toFixed(2)}s（等 ${((Date.now()-tWait0)/1000).toFixed(1)}s 墙钟；`
-    + `simTime=${simSnap.simTime} fixed=${simSnap.fixed} → 补步上限 6×fixed=0.1s 仿真/帧）`);
+  check('⑤ 前提C：取样时壳年龄落在「可辨窗」[2.4, 6.0]s 内 —— 跑飞就判红，不拿超窗样本下结论',
+    fwReady.ok === true && finAge >= 2.4 && finAge <= 6.0,
+    `年龄 ${(+finAge).toFixed(2)}s（等 ${((Date.now()-tWait0)/1000).toFixed(1)}s 墙钟`
+    + `；窗内命中=${fwReady.ok}${fwReady.reason ? ' 原因=' + fwReady.reason : ''}`
+    + `；simTime=${simSnap.simTime} fixed=${simSnap.fixed} → 补步上限 6×fixed=0.1s 仿真/帧）`);
   const word = await page.evaluate(() => {
     const G = window.__garden;
     let im = null; G.scene.traverse(o => { if (o.name === 'fireworks') im = o; });
