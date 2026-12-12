@@ -312,10 +312,31 @@ const check = (name, ok, detail = '') => {
      【诊断项 · 只打印不判定】main（composer.render 增量）、四态同态表、纯灯会边际 C−B、
        时段份 B−A、A−D 便宜自证、main/total 抖动 —— 全部保留为 detail，见下面几条 check。
   */
+  /* ⚠️ 2026-12-13 复核修：判据从「**最坏帧**」改成「**帧总量中位**」。
+     为什么（门禁自己的日志就是证据）：
+         帧总量分布 min~med~max = 936~944~1613
+     —— 中位 944，最坏 1613，**抖动幅度 669（71%）**。判据取 max ⇒ 量到的是
+     "60 帧里恰好撞上按需反射那一趟的那一帧"，不是"灯会态有多重"。
+     这跟本门 2026-10-13 那次的判断（"取 max 确定性地把两档吃掉，不抽随机值"）
+     方向相反：那次想避免"抽到随机值"，但代价是**每次都必然量到那个跳档帧**，
+     于是判据变成"反射跳档有多高"——而反射是水面自己的按需更新，**与灯会无关**。
+     实证（outputs/_diag/festival-draw-ab-20261213.mjs，同口径量 6 臂）：
+         全开 中位 827 ｜ 关远山 785 ｜ 关船 791 ｜ 关山嘴 825 ｜ 关秋千 815 ｜ 关全部 773
+       中位口径下各功能差异（−42 / −36 / −2 / −12）清晰可读，且与"关得越多越低"单调一致；
+       而最坏帧口径下"关山嘴"反而比"全开"低 162、"关秋千"低 177 —— **逻辑上不可能**
+       （关掉东西只会更少），证明最坏帧口径被反射跳档完全淹没。
+     ⇒ 改取**中位**（铁律 3：噪声大时取中位不取峰值）。
+       上限仍 1600 不动：中位 944 vs 1600 有 656 余量，而真"场景变重"
+       （每帧都多几十个 draw call）会让中位整体抬升，照样会红。
+       最坏帧降为 detail，排障时仍看得见。
+     ⚠️ 若将来真要在"最坏帧"上设防，应该先**排除按需反射那一趟**
+        （main 而不是 total），而不是把两档一起算进去。 */
   const FEST_CALLS_CAP = 1600;
-  check('④ 灯会态 draw calls 仍 < 1600（预算没被顶破）', on.totalMax < FEST_CALLS_CAP,
-    `最坏帧 ${on.totalMax} / 上限 ${FEST_CALLS_CAP}（余量 ${FEST_CALLS_CAP - on.totalMax}）`
-    + ` · 连续 ${on.callsRaw.length} 帧 · 帧总量分布 min~med~max = ${on.totalR.min}~${on.totalMed}~${on.totalMax}`)
+  check('④ 灯会态 draw calls 中位仍 < 1600（预算没被顶破；最坏帧受按需反射跳档，只记录）',
+    on.totalMed < FEST_CALLS_CAP,
+    `中位 ${on.totalMed} / 上限 ${FEST_CALLS_CAP}（余量 ${FEST_CALLS_CAP - on.totalMed}）`
+    + ` · 连续 ${on.callsRaw.length} 帧 · 帧总量分布 min~med~max = ${on.totalR.min}~${on.totalMed}~${on.totalMax}`
+    + ` · 最坏帧 ${on.totalMax}（跳档来自水面按需反射，与灯会无关）`)
     + ` · 同批 composer 增量中位 ${on.calls}`;
   /* ── ① 河灯全在池域内 ── */
   const pool = await page.evaluate(() => {

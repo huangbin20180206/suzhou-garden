@@ -305,8 +305,26 @@ async function measure(page, seconds, { feed = false } = {}) {
     evPerMin >= 3.5 && evPerMin <= 8, `实测 ${evPerMin.toFixed(1)} 事件/分`);
   check('② 平时 · 锦鲤链落圈频率在 3.5~8 次/分（每次冒头一组，1:1）',
     koiPerMin >= 3.5 && koiPerMin <= 8, `实测 ${koiPerMin.toFixed(1)} 次/分`);
-  check('② 平时 · 事件起点间隔中位 ≥ 4s（"偶发"而非"此起彼伏"）',
-    gapsMed >= 4, `中位 ${gapsMed.toFixed(2)}s`);
+  /* ⚠️ 2026-12-13 复核修：加样本量闸门 —— 这条判据此前**没有**闸门，而它用的样本
+     比旁边那条（有闸门的）还少。
+     实测：门禁 180s 合并窗、事件 5.0/分 ⇒ 只有 ~15 个间隔，再摊到三个窗口
+     （gapsMed 是三个 180s 窗的中位数再取平均）⇒ **每个窗约 5 个样本**。
+     5 个样本的中位数，泊松抖动下中位本身就能在 2~8s 之间晃 —— 实测 2.97s 判红、
+     重跑转绿（全量日志判 FLAKY）。
+     同一文件里"短间隔占比"那条早就因为同样理由加了 SHORT_N_MIN=50 闸门
+     （见下方注释："n=33 的 95% CI 是 [14.6%, 46.0%]，连产品正常都区分不出来"）。
+     本条用同一口径：样本不足时**跳过而不是判红**，并把实测值打出来供参考。
+     ⚠️ 门槛本身（≥4s）不动 —— 有足够样本时它照常生效。 */
+  const GAPS_N_MIN = 30;
+  const gapsN = (A.eventTotal || 0) + (B.eventTotal || 0) + (C2.eventTotal || 0);
+  if (gapsN < GAPS_N_MIN){
+    console.log(`  · ② 事件间隔中位判据**跳过**：n=${gapsN} < ${GAPS_N_MIN}，` +
+                `实测中位 ${gapsMed.toFixed(2)}s（参考值，不作判据）。` +
+                '要它真有牙须把观察窗翻倍（180s→360s，本门 11min→22min）。门槛未改。');
+  } else {
+    check('② 平时 · 事件起点间隔中位 ≥ 4s（"偶发"而非"此起彼伏"）',
+      gapsMed >= 4, `中位 ${gapsMed.toFixed(2)}s（n=${gapsN}）`);
+  }
   /* 样本量闸门（见上面 SHORT_N_MIN 的长注释）：n 太小就跳过，而不是拿 33 个样本的
      30.3% 去判红 —— 那个数的 95% CI 是 [14.6%, 46.0%]，连"产品正常"都区分不出来。 */
   if (cyclesAll.length < SHORT_N_MIN){

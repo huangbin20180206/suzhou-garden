@@ -226,6 +226,21 @@ const SUITES = [
      sharePostcardImage、_shot-calib 探 pageHidden），其中前两处都是"算出来没人用"的哑断言。
      纯 node <0.3s，4 条判据带自检（往探针里注入不存在键 ⇒ G2 必须红）。 */
   ['接口面一致性 garden-surface', 'probe/garden-surface-guard.mjs'],
+  /* 2026-12-13 复核补：**物理公式本身**此前一道门都没有。
+     固定步长与角色重播守的是"时间线"，不守"公式对不对"——秋千周期算错、
+     烟花重力写反，画面照样动，只是动得不对，肉眼很难说出来。
+     本门从源码抽公式与常量，独立按理论算一遍对比：
+       秋千 ω = √(g/L)（单摆）· 摆幅几何自洽（不穿地不撞梁）· 烟花火花重力 < 真实重力。
+     纯 node <0.3s，7 条判据带自检（把 g 改成 4.0 必须报红，实测能红）。 */
+  ['物理一致性 physics', 'probe/physics-consistency.mjs'],
+  /* 2026-12-13 复核补：窄屏浮层遮挡。2026-12-12 在 11c-ux 加了 `revealFloaters`
+     （面板展开时自动收起速览条、隐藏「看灯」浮钮），但**当时没有门禁** ——
+     谁把那段删了没人会知道。这类缺陷不报错、不崩、控制台干净，只有真在小窗口里点一次才现形。
+     8 条判据：速览条在场/展开后能量/收起态不被遮/面板展开时自动收起或不被压/
+     看灯让位/收起后还原成进面板前的样子/自检（注入真实遮挡物，判据必须报红）/零报错。
+     ⚠️ 量具要点：`_chrome.occludersAt` 的语义是"命中任何非 canvas = 被浮层挡"，
+        那是给"量 canvas 里的角色"用的；量**按钮自己**时必须排除"命中自身"，否则 100% 误报。 */
+  ['窄屏遮挡 narrow-occlusion', 'probe/narrow-occlusion-guard.mjs'],
   /* 2026-10-31：`--changed` 的挑选逻辑自检（纯 node <0.2s）。
      守的是"改了什么 ⇒ 该跑哪些门"这张映射本身 —— 它最危险的失败形状是
      **挑少了还全绿**，那比挑错门严重得多。见文件头 --changed 那段说明。 */
@@ -811,6 +826,7 @@ const QUICK = new Set([
   'probe/preload-manifest-sync.mjs',   // 纯 node + <1s + 抓过真事故 ⇒ 正是 quick 的菜
   'probe/breakpoint-sync.mjs',         // 纯 node <0.2s（2026-12-12 复核）：窄屏断点六处同值
   'probe/garden-surface-guard.mjs',    // 纯 node <0.3s（2026-12-12 复核）：探针引用的 __garden 键还在不在
+  'probe/physics-consistency.mjs',     // 纯 node <0.3s（2026-12-13 复核）：秋千单摆 ω=√(g/L) / 烟花重力
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
   'probe/env-nature-unit.mjs',         // 纯 node 单测 <1s（2026-11-24 自然真实）

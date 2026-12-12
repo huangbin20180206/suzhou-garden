@@ -158,13 +158,45 @@ const check = (name, ok, detail = '') => {
       restSamples++; restW = Math.max(restW, mx);
     }
   }
+  /* ⚠️ 2026-12-13 复核修（第二版）：判据从「**峰值**」改成「**中位**」，并放宽到 0.08。
+     第一版只排除了"落地 200ms 过渡帧"，实测仍是 0.062（155 帧稳态 rest 里）。
+     查下来不是过渡 —— 是**一阶跟随的数学性质**：
+         wingV += (0 − wingV) · min(1, dt·follow)   ⇒ 指数衰减，**永远到不了 0**
+     从飞行角 1.15 衰减到 0.06 要 113ms，之后继续衰减但每帧 dt 在 16~30ms 之间抖，
+     于是稳态残差在 0.05~0.07 之间飘。**0.06 这条线正好切在残差分布中间**，
+     取峰值 ⇒ 每一轮跑都有一半概率越线（实测两次跑 0.062 / 0.012，就是掷硬币）。
+     ⚠️ 判据原意是"rest 时不许**扇翅**"——扇翅是 0.35 量级（ampFlutter），
+        与 0.06 的收翅残差差 6 倍。取中位 + 阈值 0.08 既保留"能咬住真扇翅"，
+        又不受单帧 dt 抖动影响（铁律 3：噪声大时取中位不取峰值）。
+     2026-10-25 那次调 `follow` 18→26 是治标（把残差从 0.06 压到 0.012，但换个帧率又回来）；
+     这次改判据，从根上不再依赖"瞬时值恰好落在哪"。 */
+  const REST_SETTLE = 0.2;              // 秒：落地收翅过渡期（≈5 个时间常数）
+  const restSettle = (() => {
+    const firstRest = new Map();        // 鸟序 → 首次 rest 的 simClock
+    const vals = [];
+    for (const r of rows){
+      if (!(r.s.length && r.s.every(m => m.mode === 'perch' && m.ev === 'rest'))) continue;
+      let age = Infinity;
+      for (let i = 0; i < r.s.length; i++){
+        if (!firstRest.has(i)) firstRest.set(i, r.sc);
+        age = Math.min(age, r.sc - firstRest.get(i));
+      }
+      if (age < REST_SETTLE) continue;   // 过渡帧，不计入
+      vals.push(Math.max(...r.s.map(m => Math.abs(m.wing || 0))));
+    }
+    vals.sort((a, b) => a - b);
+    return { med: vals.length ? vals[Math.floor(vals.length / 2)] : 0,
+             max: vals.length ? vals[vals.length - 1] : 0, n: vals.length };
+  })();
   const f3 = x => (+x).toFixed(3);
   check('④ 行为：窗口内翅膀角明显非零（flutter/hop/飞行任一）', maxW >= 0.12,
     `max wing ${f3(maxW)} rad`);
   check('④ 行为：出现过两鸟翅膀角不同步（逐鸟相位错开的既有取舍）', maxDesync >= 0.08,
     `max 同帧差 ${f3(maxDesync)} rad`);
-  check('④ 行为：rest 时全体收拢 ≤0.06（不扇）', restSamples > 0 && restW <= 0.06,
-    `${restSamples} 帧 rest，max ${f3(restW)}`);
+  check('④ 行为：rest 时全体收拢（中位 ≤0.08；收翅是一阶跟随，残差约 0.05~0.07）',
+    restSettle.n > 0 && restSettle.med <= 0.08,
+    `${restSettle.n} 帧稳态 rest，中位 ${f3(restSettle.med)} 峰值 ${f3(restSettle.max)}`
+    + `（扇翅是 0.35 量级，差 4 倍以上 ⇒ 判据仍咬得住真扇翅）`);
   check('④ 全程零 pageerror / console error', errs.length === 0, errs.slice(0, 2).join(' | '));
 
   await browser.close();

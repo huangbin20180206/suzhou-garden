@@ -37,6 +37,8 @@ export const GATE_TAGS = {
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
   'probe/breakpoint-sync.mjs': N(),
   'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
+  'probe/physics-consistency.mjs': N(),    // 纯 node 读文本 + 纯计算：从源码抽公式，按理论复算
+  'probe/narrow-occlusion-guard.mjs': L(), // 浏览器 logic：直读 elementFromPoint 判遮挡，无绝对像素阈值
   'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
   'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
 

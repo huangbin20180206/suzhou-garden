@@ -60,6 +60,7 @@ export const STATIC_CLASSES = {
     'weather-coverage.mjs', 'willow-audit.mjs', 'wind-audit.mjs', 'wisteria-color.mjs', 'zfight-scan.mjs',
     // 2026-12-12 复核：生来就走 makeStaticServer
     'farwater-swing-guard.mjs', 'flower-perch-guard.mjs', '_flower-support-survey.mjs',
+    'narrow-occlusion-guard.mjs',   // 2026-12-13：生来就走 makeStaticServer
   ],
   PLAIN: [],
 };
