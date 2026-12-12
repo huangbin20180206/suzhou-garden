@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { launchChromium, launchPersistent } from './_harness.mjs';
+import { launchPersistent } from './_harness.mjs';
 
 /* 第二阶段：真实"冷启动离线"验证。
    与 pwa-cache.mjs 的差别：使用**持久化用户数据目录**，先在线安装 SW 并预热缓存，
@@ -31,13 +31,25 @@ await new Promise(resolve => server.listen(PORT, '127.0.0.1', resolve));
 
 let browser;
 let phase = 'online-warmup';
+/* 每次从**空目录**开始装。不清的话，本机遗留的旧档案会让阶段 2 直接过 —— 那测的是
+   上次的缓存而不是这次的安装（见上面阶段 1 那段长注）。 */
+await fs.rm(userDataDir, { recursive: true, force: true });
 try {
   const errors = [];
 
-  /* ── 阶段 1：在线访问一次，让 SW 安装并预热缓存（使用持久化 profile）── */
-  browser = await launchChromium(chromium);
-  const context = await browser.newContext({ viewport: { width: 480, height: 640 } });
-  const page = await context.newPage();
+  /* ── 阶段 1：在线访问一次，让 SW 安装并预热缓存（使用持久化 profile）──
+     ⚠️⚠️ 2026-12-12 复核修：原来这里用 `launchChromium` + `browser.newContext()` ——
+     **临时 profile**，SW 注册与 18 个 GLB 缓存全装在临时目录里，浏览器一关就没了。
+     而阶段 2 开的是 `launchPersistent(userDataDir)` ⇒ 那个目录是空的：
+       实测阶段 2 的 `navigator.serviceWorker.controller` 为 null，`reload` 直接
+       `ERR_INTERNET_DISCONNECTED`，随后 120s 等 `.done` 超时。
+     ⚠️ 更麻烦的是**它并不是每次红**：本机 `outputs/pwa-profile/` 里有更早某次
+       跑出来的陈旧档案时，阶段 2 能接管、能离线、也能过 —— 于是这道门看起来是绿的。
+       换句话说它测的是"上次遗留的缓存还能不能用"，不是"这次装得好不好"。
+     本门一直不在 verify-all 的链上（链外门），所以这个"看似绿"没人发现。
+     ⇒ 现在两阶段共用同一个持久 profile，且**先清空**，保证每次都是冷装。 */
+  browser = await launchPersistent(chromium, userDataDir, { viewport: { width: 480, height: 640 } });
+  const page = await browser.newPage();
   page.on('pageerror', e => errors.push(`[${phase}] ${e.message}`));
   await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.__garden && document.getElementById('loading').classList.contains('done'), null, { timeout: 90000 });
