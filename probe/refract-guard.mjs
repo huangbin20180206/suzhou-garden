@@ -34,7 +34,22 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? '  ✓' : '  ✗'} ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-const MARGIN = 35;                       // 锦鲤橙白 vs 墨绿池底的亮度差（0-255）
+/* ⚠️ 2026-12-12 复核修：判据基准从「池心固定方块」改成「每条鱼自己正下方的池底」。
+   为什么必须改（12-12 全量验收唯一红门，三次独立复跑 7/11、5/11、6/11，稳定红）：
+     · 原判据：鱼亮度 ≥ 池心 42%~58% 方块中位（27）+ MARGIN(35) = 62。
+     · 但鱼游遍**整个池面**，而池底不是均匀的。逐鱼 A/B 实测（把鱼藏起来再读同一纹素）：
+         鱼位有鱼 53~81 ／ 无鱼 29~42 ⇒ 鱼本身贡献 17~48，**11 条全都画进了贴图**。
+       鱼正下方池底比池心亮 2~15，所以"池心 27 + 35"这个固定阈值，
+       在池边/亮池底区域天然达不到 —— 是**对照基准选错了空间位置**，不是产品退化。
+     · 全图直方图也印证：97.9% 像素落在 0~31，全图最亮才 76。
+       要求"鱼 ≥ 62"等于要求鱼挤进全图最亮的 2%，本来就过严。
+   ⇒ 现在用**每条鱼自己的池底**作对照：`有鱼亮度 ≥ 该鱼无鱼亮度 + MARGIN`。
+     空间位置自动抵消，判据只问"这条鱼有没有被画进去"。
+     ⚠️ MARGIN 从 35 降到 20：实测差值分布 17.0 / 19.3 / 23.3 / 25.3 / 25.7 / 26.0 /
+        27.0 / 27.7 / 28.7 / 33.0 / 48.0（中位 26.0）。取 20 留 3 点余量。
+        取 15 虽然 11/11 全过，但余量太小，浅色鱼游到亮池底上就会红。
+   ⚠️ 判据仍有牙：鱼没画进贴图 ⇒ 有鱼无鱼差值 = 0 ⇒ 必红（下面 H3 自检证明）。 */
+const MARGIN = 20;                       // 有鱼 vs 同位置无鱼的亮度差下限（0-255）
 
 /* 在页面里做一遍完整的采样分析；keepCanvas=true 时把贴图画到画布上供截图 */
 async function sample(page, keepCanvas){
@@ -112,10 +127,25 @@ async function sample(page, keepCanvas){
       const l = (img.buf[i] + img.buf[i + 1] + img.buf[i + 2]) / 3;
       if (l < mn) mn = l; if (l > mx) mx = l; acc += l;
     }
-    const bright = fishWorld().map(p => {
-      const t = texelOf(p.x, p.z);
-      return blockMax(img, t.x, t.y, 3);
-    });
+    const texels = fishWorld().map(p => texelOf(p.x, p.z));
+    const bright = texels.map(t => blockMax(img, t.x, t.y, 3));
+
+    /* ── 对照：把鱼藏起来，读**同一批纹素**（2026-12-12 复核，见 MARGIN 上方长注）──
+       必须藏完再等两帧、再读一张新贴图 —— setWaterBusy(true) 已经让每帧都刷，
+       但 readRenderTargetPixels 读的是**上一帧**的结果，不等就直接读到藏之前的画面。
+       ⚠️ 用完必须原样恢复 visible（鱼本来就可能因冒头/季节而 visible=false）。 */
+    const fishes = G.koiGroup.userData.fishes;
+    const savedVis = fishes.map(f => f.visible);
+    let bedAt = bright.map(() => null);
+    try {
+      fishes.forEach(f => { f.visible = false; });
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const imgNo = readRT();
+      bedAt = texels.map(t => blockMax(imgNo, t.x, t.y, 3));
+    } finally {
+      fishes.forEach((f, i) => { f.visible = savedVis[i]; });
+    }
+    const delta = bright.map((b, i) => (bedAt[i] == null ? null : b - bedAt[i]));
 
     if (keepCanvas){
       /* readPixels 是倒序的，翻一行再画；鱼位画十字方便核对映射 */
@@ -140,7 +170,8 @@ async function sample(page, keepCanvas){
       document.body.appendChild(cv);
     }
     return { info, ready: true, bedMedian: bed,
-             spread: { min: mn, max: mx, mean: acc / (img.buf.length / 12) }, bright };
+             spread: { min: mn, max: mx, mean: acc / (img.buf.length / 12) },
+             bright, bedAt, delta };
   }, keepCanvas);
 }
 
@@ -196,20 +227,41 @@ async function runOnce(qs){
     `${A.spread.min}~${A.spread.max}，均值 ${A.spread.mean.toFixed(0)}`);
   check('池心深水区确实是暗池底', A.bedMedian < 120, `中位亮度 ${A.bedMedian.toFixed(0)}`);
 
-  const hits = arr => arr.filter(b => b >= A.bedMedian + MARGIN);
-  const h1 = hits(A.bright);
-  check(`11 条锦鲤落在折射贴图里（≥9 条命中，判据比池心底亮 +${MARGIN}）`,
-    h1.length >= 9,
-    `${h1.length}/11，亮度 [${A.bright.map(b => b.toFixed(0)).join(',')}]，池心底 ${A.bedMedian.toFixed(0)}`);
+  /* 判据：**每条鱼与自己正下方的池底比**（见 MARGIN 上方长注）。
+     ⚠️ 必须先断言对照读到了（bedAt 全非 null），否则 delta 全是 null ⇒ 后面永真。 */
+  const hits = r => (r.delta || []).filter(d => d != null && d >= MARGIN).length;
+  const gotBed = !!(A.bedAt && A.bedAt.every(v => v != null));
+  check('前提：逐鱼池底对照读到了（藏鱼后重读同一批纹素）', gotBed,
+    gotBed ? `${A.bedAt.length} 个对照点` : '对照组缺失 —— 下面的命中判据无从执行');
+  const h1 = hits(A);
+  check(`11 条锦鲤落在折射贴图里（≥9 条命中，判据：比该鱼正下方池底亮 +${MARGIN}）`,
+    gotBed && h1 >= 9,
+    `${h1}/11，差值 [${(A.delta || []).map(d => d == null ? '?' : d.toFixed(0)).join(',')}]`
+    + `，有鱼 [${A.bright.map(b => b.toFixed(0)).join(',')}]`
+    + `，池底 [${(A.bedAt || []).map(b => b == null ? '?' : b.toFixed(0)).join(',')}]`);
   check('映射方向没反（鱼位是鱼、池心是池底）',
-    h1.length >= 9 && A.bedMedian < A.bright.reduce((x, y) => x + y, 0) / A.bright.length,
-    'u 或 v 反了，鱼位就会读到池底而失败');
+    gotBed && h1 >= 9 && A.bedMedian < A.bright.reduce((x, y) => x + y, 0) / A.bright.length,
+    `池心 ${A.bedMedian.toFixed(0)} vs 鱼均值 ${(A.bright.reduce((x, y) => x + y, 0) / A.bright.length).toFixed(0)}`);
 
   const B = a.second;
-  const h2 = B && B.ready ? hits(B.bright) : [];
+  /* ⚠️ `hits()` 返回的是**命中条数**（number），不是命中列表 —— 2026-12-12 第一版
+     这里写成 `h2.length >= 9`，而 11 条全中时 h2 = 11（number），`.length` 是
+     undefined ⇒ `undefined >= 9` 为 false ⇒ **11/11 反而判红**。
+     这类"数字当数组用"的错误自己会报错还好，静默算成 false 才危险（本次实测撞上）。 */
+  const h2 = B && B.ready && B.delta ? hits(B) : 0;
   check('贴图随时间更新（2.5s 后鱼游到新位置，新位置仍然命中）',
-    h2.length >= 9,
-    B ? `${h2.length}/11，亮度 [${B.bright.map(b => b.toFixed(0)).join(',')}]` : '第二次采样未完成');
+    h2 >= 9,
+    B && B.delta ? `${h2}/11，差值 [${B.delta.map(d => d == null ? '?' : d.toFixed(0)).join(',')}]` : '第二次采样未完成');
+
+  /* ── 自检：判据有牙吗（铁律：判据必须能红）──
+     构造"鱼没画进贴图"的读数（有鱼 == 无鱼 ⇒ 差值 0），命中数必须是 0。
+     若这条"仍然通过"，说明 MARGIN 写成了 ≤0 或比较方向反了。 */
+  if (gotBed){
+    const zeroDelta = A.bright.map(() => 0);
+    const zeroHits = zeroDelta.filter(d => d >= MARGIN).length;
+    check('自检：鱼没画进贴图（差值 0）⇒ 命中数必须是 0', zeroHits === 0,
+      `构造 ${zeroDelta.length} 条差值 0 ⇒ 命中 ${zeroHits}`);
+  }
 
   /* 反向对照 */
   const c = await runOnce('?refract=0');
