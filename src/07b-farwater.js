@@ -27,9 +27,13 @@ import { MAT } from './01-materials.js';
 const QS = (() => { try { return location.search || ''; } catch { return ''; } })();
 export const FARWATER_ON = !/[?&]farwater=0\b/.test(QS);
 const BOATS_ON = FARWATER_ON && !/[?&]boats=0\b/.test(QS);
+const SPUR_ON = FARWATER_ON && !/[?&]spur=0\b/.test(QS);
 
 /* 主峰：方位 az（弧度，x = cos·r，z = sin·r），宽 W、高 H。垭口（瀑布口）在卡片局部 t = PEAK.col。 */
-export const PEAK = Object.freeze({ az: -1.06, r: 66.0, W: 42, H: 15, col: 0.50 });
+/* r 66 → 76（W/H 同比放大，屏上大小不变）：r=66 时河沿峰脚只在卡片前 1~2.6m，河宽 14~23m ⇒ 对岸半条河其实在
+   卡片**后面**，而峰卡不写深度 ⇒ 河与船直接画在山脚上（Kyle 2026-12-11 指出遮挡存疑，量出来属实）。
+   挪到 76 后整条河（含两岸）都在峰前 ≥1.3m（probe 见 CHANGELOG polish19b），仍在近层远山（78m）之前。 */
+export const PEAK = Object.freeze({ az: -1.06, r: 76.0, W: 48, H: 17, col: 0.50 });
 /* 河道中线（世界 x,z）：起点 = 瀑底（由 PEAK 推出，见 riverPts），其后的控制点都在地面网格（x ±52 / z ±39.5）之外。 */
 const RIVER_TAIL = [[40, -52], [48, -47], [56, -42], [61, -33], [63, -22], [64, -10]];
 const RIVER_HEAD = [[18, -58.5], [4, -55.5], [-12, -59], [-28, -54], [-46, -59]];
@@ -124,26 +128,37 @@ function farMat(frag, extra = {}){
    白练：中线随高度轻摆（崖面不是直的），宽度上窄下宽；纵向流纹 vn(x·22, y·7 + t·1.7) 往下走。
    水雾：底部 22% 一团横向铺开的白雾，按时间翻涌。山脚溶雾色同远山（fogColor），整体乘天光 uAmb。 */
 function makeFall(){
-  const top = ridgeAt(PEAK.col) - 0.4, FH = top + 1.0, FW = 14.0;
+  const top = ridgeAt(PEAK.col) - 0.4, FH = top + 1.0, FW = 16.0;
   const geo = new THREE.PlaneGeometry(FW, FH, 1, 1);
   geo.translate(0, FH / 2 - 1.0, 0);
   const mat = farMat(`
     float y = vUv.y;
     float cx = 0.5 + 0.018 * sin(y * 7.0) + 0.012 * sin(y * 17.0 + 1.3);
-    float hw = mix(0.085, 0.050, smoothstep(0.0, 1.0, y));
+    float hw = mix(0.105, 0.062, smoothstep(0.0, 1.0, y));
     float d = abs(vUv.x - cx) / hw;
+    /* 白练要醒目得靠"黑衬白"：瀑后一道湿崖（淡墨，比峰身深），白水压在墨上。写意里画瀑布是留白，
+       留白的前提是两边有墨 —— 第一版白水直接放在浅灰峰身 + 白雾上，对比不够，静帧几乎看不见。 */
+    float cliff = (1.0 - smoothstep(1.1, 2.9, d + 0.35 * vn(vec2(y * 6.0, vUv.x * 9.0)))) * smoothstep(0.10, 0.30, y) * (1.0 - smoothstep(0.90, 1.0, y));
     float core = 1.0 - smoothstep(0.55, 1.0, d);
-    float streak = vn(vec2(vUv.x * 38.0, y * 9.0 + uTime * 1.7)) * 0.6 + vn(vec2(vUv.x * 90.0, y * 22.0 + uTime * 2.6)) * 0.4;
-    float a = core * (0.50 + 0.50 * streak);
+    /* 流纹：两层速度不同的纵向噪声往下走；门限拉开，出现一截截"断白"，动起来一眼能看出在流。 */
+    float s1 = vn(vec2(vUv.x * 38.0, y * 9.0 + uTime * 2.4));
+    float s2 = vn(vec2(vUv.x * 90.0, y * 22.0 + uTime * 3.6));
+    float streak = smoothstep(0.25, 0.85, s1 * 0.6 + s2 * 0.4);
+    float a = core * (0.55 + 0.45 * streak);
     a *= 1.0 - smoothstep(0.95, 1.0, y);                       // 瀑口：从垭口里"出来"
-    float mistY = 1.0 - smoothstep(0.0, 0.26, y);
-    float billow = vn(vec2(vUv.x * 6.0 - uTime * 0.12, y * 5.0 - uTime * 0.35));
-    float mw = exp(-pow((vUv.x - 0.5) / (0.16 + 0.22 * (1.0 - y / 0.26)), 2.0));
-    float mist = mistY * mw * (0.35 + 0.45 * billow);
-    a = max(a * (1.0 - 0.55 * mistY), mist);
-    vec3 col = mix(vec3(0.90, 0.93, 0.93), vec3(0.80, 0.85, 0.86), streak) * uAmb;
-    col = mix(col, fogColor, 0.18 + 0.30 * mistY);
-    gl_FragColor = vec4(col, a * 0.92);
+    float mistY = 1.0 - smoothstep(0.0, 0.30, y);
+    float billow = vn(vec2(vUv.x * 6.0 - uTime * 0.12, y * 5.0 - uTime * 0.45));
+    float spray = vn(vec2(vUv.x * 14.0 + uTime * 0.2, y * 10.0 - uTime * 0.9));
+    float mw = exp(-pow((vUv.x - 0.5) / (0.18 + 0.26 * (1.0 - y / 0.30)), 2.0));
+    float mist = mistY * mw * (0.40 + 0.40 * billow + 0.20 * spray);
+    vec3 white = mix(vec3(0.97, 0.98, 0.98), vec3(0.84, 0.88, 0.89), 1.0 - streak);
+    vec3 ink = vec3(0.24, 0.28, 0.28);
+    float aw = max(a * (1.0 - 0.55 * mistY), mist);
+    float ac = cliff * 0.80 * (1.0 - aw);
+    vec3 col = (white * aw + ink * ac) / max(1e-3, aw + ac);
+    col *= uAmb;
+    col = mix(col, fogColor, 0.12 + 0.30 * mistY * (1.0 - aw * 0.5));
+    gl_FragColor = vec4(col, min(1.0, aw + ac) * 0.95);
   `);
   const m = new THREE.Mesh(geo, mat);
   const lx = (PEAK.col - 0.5) * PEAK.W;
@@ -156,7 +171,7 @@ function makeFall(){
 
 function riverPts(){
   const lx = (PEAK.col - 0.5) * PEAK.W;
-  const f = cardToWorld(lx, 2.2);
+  const f = cardToWorld(lx, 8.5);            // 河心离卡 8.5m：汇入处半宽 5.5~7m，对岸仍在峰前，瀑底水雾正好压在岸上
   return [[f.x, f.z]].concat(RIVER_TAIL);
 }
 /* 河：中线 = 瀑底 → RIVER_TAIL（往东南绕出画面右侧）；另一支 RIVER_HEAD 是上游（从西边来、在瀑底汇合）。
@@ -290,11 +305,51 @@ function makeBoats(){
   return g;
 }
 
+
+/* 山嘴：上游近岸一道低矮的岬角，**不透明、写深度** —— 船从它后面驶过时被真挡住（"帆影出山"）。
+   远山卡片一律半透明不写深度，挡不住任何东西；要让船"绕到山后"，挡它的那块必须写深度。
+   位置：上游河心 (−28,−54) 的近岸一侧（朝园子），在地面网格（z −39.5）之外；高 7.5m 盖得住 6m 帆船的桅。
+   底部 2.6m 以下落在高度雾里，自然溶进地平白雾，不会像一块硬纸板立在地上。 */
+const SPUR = Object.freeze({ x: -25.0, z: -47.5, W: 24, H: 7.5 });
+function makeSpur(){
+  const { W, H } = SPUR;
+  const sh = new THREE.Shape();
+  sh.moveTo(-W / 2, -1.0);
+  const n = 40;
+  for (let k = 0; k <= n; k++){
+    const t = k / n;
+    /* 西高东低：主丘在 0.32，往东一路拖成缓坡入水（山嘴指向下游） */
+    const y = H * (Math.exp(-Math.pow((t - 0.32) / 0.20, 2.0)) * 0.95 + Math.exp(-Math.pow((t - 0.12) / 0.10, 2.0)) * 0.35
+              + 0.30 * Math.max(0, 1 - Math.abs(t - 0.62) / 0.38)) * Math.pow(Math.sin(Math.PI * t), 0.6);
+    sh.lineTo(-W / 2 + W * t, Math.max(-1.0, y - 0.2));
+  }
+  sh.lineTo(W / 2, -1.0); sh.closePath();
+  const geo = new THREE.ShapeGeometry(sh);
+  const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+  for (let j = 0; j < pos.count; j++){ uv[j * 2] = (pos.getX(j) + W / 2) / W; uv[j * 2 + 1] = (pos.getY(j) + 1.0) / (H + 1.0); }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const mat = farMat(`
+    float y = vUv.y;
+    float tex = vn(vec2(vUv.x * 26.0, y * 9.0)) * 0.6 + vn(vec2(vUv.x * 70.0, y * 4.0)) * 0.4;
+    /* 近浓远淡：山嘴（~55m）比近层远山（78m）近，墨要更重，否则读成"远处一座淡山" */
+    vec3 top = vec3(0.17, 0.21, 0.21), foot = vec3(0.38, 0.44, 0.44);
+    vec3 col = mix(foot, top, smoothstep(0.0, 0.55, y)) * (0.90 + 0.18 * tex);
+    col = mix(col, fogColor, 0.10) * uAmb;
+    gl_FragColor = vec4(col, 1.0);
+  `);
+  mat.transparent = false; mat.depthWrite = true; mat.side = THREE.DoubleSide;
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(SPUR.x, 0, SPUR.z); m.lookAt(0, 0, 0);
+  m.name = 'farSpur'; m.userData.noMerge = true; m.castShadow = false; m.receiveShadow = false; m.raycast = () => {};
+  return m;
+}
+
 export function makeFarWater(){
   const g = new THREE.Group(); g.name = 'farWater';
   if (!FARWATER_ON) return g;
   g.add(makePeak());
   g.add(makeFall());
+  if (SPUR_ON) g.add(makeSpur());
   const R = makeRiver();
   g.add(R.mesh);
   _curve = R.curve; _len = R.L;
