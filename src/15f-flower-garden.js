@@ -171,6 +171,30 @@ function shrubMound(){
   const g = mergeGeometries(parts); g.scale(1, 0.9, 1); g.computeVertexNormals(); return g;
 }
 /* 枝条（蜡梅冬天先花后叶，枝要看得见）/ 竹状茎（南天竹）：几根从根部扇出的细枝，局部高 1 */
+/* 蜡梅的分叉骨架（2026-12-12 复核修）。
+   ⚠️ 为什么要有它：花头原来按 `a=随机整圈 / lean∈[0.3,0.7] / t∈[0.3,1]` 独立撒一个圆锥面，
+   而枝是**固定 9 根、朝均等分布的 9 个方向**——两个随机流互不知情，于是实测 60 团花里
+   26 团离最近的枝 >0.5m、最远 0.95m。冬季叶落尽（gardenWintersweetLeaf=0）后，
+   这些花就只剩"悬在枝丛外的空中"一种读法。老黄 2026-12-12 圈出来的就是它。
+   ⇒ 现在花头**从这张骨架挑一根枝、沿枝取一点**，天然贴着枝。
+   ⚠️ 骨架必须与 twigGeo 用**同一个私有流**（mulberry32(41)）与同一套抽数顺序：
+     先建骨架、再拿去画几何，两处不可能再各算各的。 */
+function wintersweetSkeleton(){
+  const pr = mulberry32(41), n = 9, branches = [];
+  for (let i = 0; i < n; i++){
+    const a = i / n * Math.PI * 2 + pr() * 0.5, lean = 0.30 + pr() * 0.35;
+    const L = 0.8 + pr() * 0.25;
+    branches.push({ a, lean, L });
+  }
+  return branches;
+}
+/* 枝上一点：dir(a,lean) 是几何里 rotateZ(lean) 再 rotateY(a) 之后的方向（单位向量）。
+   返回世界偏移（未乘叶高缩放 h*0.9，调用方自己乘，和几何的 _s.set(h*0.9,h,h*0.9) 对齐）。 */
+function branchPoint(br, t){
+  const sl = Math.sin(br.lean), cl = Math.cos(br.lean);
+  const lx = sl * br.L * t, ly = cl * br.L * t;
+  return { x: Math.cos(br.a) * lx, y: ly, z: -Math.sin(br.a) * lx };
+}
 function twigGeo(canes){
   const parts = [], pr = mulberry32(canes ? 52 : 41);
   const n = canes ? 7 : 9;
@@ -249,6 +273,8 @@ function growDepthMat(uGrow){
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 const _Y = new THREE.Vector3(0, 1, 0);
+/* 蜡梅骨架只建一次（与 twigGeo 共用 mulberry32(41)）—— 花与枝必须对得上，见 wintersweetSkeleton 注释。 */
+const WINTERSWEET_BRANCHES = wintersweetSkeleton();
 
 /* 一个品种：roots = [[x,z,(baseY)], …]（baseY 缺省取地形；牡丹台上的给台面高） */
 function plantSpecies(key, roots, prng, colsFor){
@@ -291,10 +317,17 @@ function plantSpecies(key, roots, prng, colsFor){
     const pal = colsFor ? colsFor(x, z) : sp.cols;
     for (let k = 0; k < sp.perHead; k++){
       let hx, hy, hz;
-      if (sp.twigs){                                           // 蜡梅花：贴枝散布
-        const a = prng() * Math.PI * 2, t = 0.3 + prng() * 0.7, lean = 0.3 + prng() * 0.4;
-        hx = x + Math.cos(a) * Math.sin(lean) * t * h * 0.9; hz = z + Math.sin(a) * Math.sin(lean) * t * h * 0.9;
-        hy = y + Math.cos(lean) * t * h * 0.95;
+      if (sp.twigs){                                           // 蜡梅花：**贴真实枝**散布（见 wintersweetSkeleton）
+        /* 抽数个数与旧实现完全一致（3 次/花）：a/t/lean 三个随机数照抽，铁律 1 不破；
+           只把它们的**含义**从"圆锥面上的独立一点"改成"挑一根枝 + 沿枝的位置 + 侧向抖动"，
+           于是花落在枝上而不是枝外的空气里。 */
+        const br = WINTERSWEET_BRANCHES[(prng() * WINTERSWEET_BRANCHES.length) | 0];
+        const t = 0.25 + prng() * 0.75;
+        const j = (prng() - 0.5) * 0.12;                       // 侧向小抖动（≈花梗），别让一团花挤在一条线上
+        const bp = branchPoint(br, t);
+        const k = h * 0.9;                                     // 与几何缩放 _s.set(h*0.9,h,h*0.9) 同比例
+        hx = x + bp.x * k + Math.cos(br.a) * j; hz = z + bp.z * k - Math.sin(br.a) * j;
+        hy = y + bp.y * k;
       } else if (sp.canes){                                    // 南天竹果：茎顶垂成一串串
         const c = k % 6, a = c / 6 * Math.PI * 2 + yaw, rr0 = lr * 0.45;
         hx = x + Math.cos(a) * rr0 + (prng() - 0.5) * 0.06; hz = z + Math.sin(a) * rr0 + (prng() - 0.5) * 0.06;
