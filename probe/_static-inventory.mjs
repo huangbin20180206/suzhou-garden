@@ -58,6 +58,8 @@ export const STATIC_CLASSES = {
     'thunder-guard.mjs', 'touch-target-guard.mjs', 'tour-guard.mjs', 'turtle-wake-guard.mjs',
     'viewpoint-visibility.mjs', 'visit-carriage-guard.mjs', 'visual-check.mjs', 'volumetric-fog-guard.mjs',
     'weather-coverage.mjs', 'willow-audit.mjs', 'wind-audit.mjs', 'wisteria-color.mjs', 'zfight-scan.mjs',
+    // 2026-12-12 复核：生来就走 makeStaticServer
+    'farwater-swing-guard.mjs',
   ],
   PLAIN: [],
 };

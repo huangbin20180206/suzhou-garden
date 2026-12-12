@@ -41,6 +41,8 @@ export const GATE_TAGS = {
 
   // ── 浏览器 · logic：状态 / 几何 / 计数 / 自身前后对比 ──
   'probe/runtime-edge-guard.mjs': L(), 'probe/shadow-cover.mjs': L(), 'probe/smoke.mjs': L(),
+  /* 2026-12-12：判据全是"读数/计数/相对自身前后对比"，无绝对像素阈值 ⇒ logic 而非 pixel。 */
+  'probe/farwater-swing-guard.mjs': L(),
   'probe/tour-guard.mjs': L(), 'probe/viewpoint-visibility.mjs': L(), 'probe/horse-motion-guard.mjs': L(),
   'probe/stable-regression-guard.mjs': L(), 'probe/gl-warning-guard.mjs': L(),
   'probe/mobile-panel-guard.mjs': L(), 'probe/touch-target-guard.mjs': L(), 'probe/safe-area-guard.mjs': L(),
