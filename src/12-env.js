@@ -96,6 +96,24 @@ function setLastFitPos(){
 }
 const SUN_LIGHT_D = 68;                                      // 主光离原点的距离（旧月光分支同值）
 let _shadowDefer = false;              // 仅 advanceReel 调 applyEnv 期间为 true（见 M7 注释）
+/* 光阴流转节流（polish22）：演示⑧⑨站每 0.1s 拨一天，太阳随 doy 移位 ⇒ applyEnv 原来几乎每帧
+   拟合 + 重渲 6144² 阴影。开着时与流转同口径：只记 fitDirty，由 lapseShadowTick 按 4Hz 统一做。
+   ?lapseshadow=all 退回旧行为（每帧）。 */
+let _lapseDefer = false, _lapseAcc = 0;
+const LAPSE_SHADOW_ALL = (() => { try { return new URLSearchParams(location.search).get('lapseshadow') === 'all'; } catch { return false; } })();
+export function setShadowLapse(on){
+  const was = _lapseDefer;
+  _lapseDefer = !!on && !LAPSE_SHADOW_ALL; _lapseAcc = 0;
+  if (was && !_lapseDefer){ flushShadowFit(); renderer.shadowMap.needsUpdate = true; }   // 收尾：别停在旧影上
+}
+export function shadowLapseOn(){ return _lapseDefer; }
+export function lapseShadowTick(dt){
+  if (!_lapseDefer) return false;
+  _lapseAcc += dt;
+  if (_lapseAcc < 0.25) return false;
+  _lapseAcc = 0; flushShadowFit(); renderer.shadowMap.needsUpdate = true;
+  return true;
+}
 /* ══ 地表与空气的统一写口（2026-11-24 · 视觉打磨批次 2 · B / C）══════════════════════════════════
    积雪 / 湿地 / 空气含水量这三件事都要"预设直出值 ∨ 余韵水位"，且稳态里余韵还在走 ——
    applyEnv 只在过渡 / 流转期间被调，所以单独成一个写口：applyEnv 末尾调一次，11-loop 每帧 tickLinger 之后再调一次。
@@ -272,7 +290,7 @@ export function applyEnv(p){
     /* 2026-10-29（审查 M7）：流转中 advanceReel 每帧调本函数、光向每帧都超阈值 ⇒ 原来每帧
        全量重渲 6144² 阴影，它那边的 4Hz 节流形同虚设。流转时只记脏，拟合+重渲交给 advanceReel
        按 4Hz 做（不拟合就不重渲：shadow.matrix 只在阴影 pass 里更新，图与矩阵始终配套）。 */
-    if (_shadowDefer){ sun.userData.fitDirty = true; }
+    if (_shadowDefer || _lapseDefer){ sun.userData.fitDirty = true; }
     else {
       setLastFitPos();
       fitShadowCamera();

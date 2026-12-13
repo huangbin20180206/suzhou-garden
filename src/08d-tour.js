@@ -837,6 +837,7 @@ function demoStep(){
   demoCredits(!!s.credits);
   if (s.cam) flyTo(new THREE.Vector3(...s.cam.pos), new THREE.Vector3(...s.cam.target), 1.6, s.cam.minDist || CAM_MIN_DIST, 'demo');
   else if (s.view) gotoViewpoint(s.view, 1.4, 'demo');
+  HOOKS.demoLapseEnd?.();                       // 翻站时上一站若在光阴流转中，先收尾（polish22）
   DEMO.year = s.year ? { t: 0, last: Math.round(s.year.from), label: '' } : null;
   DEMO.wait = s.dwell;
   DEMO.pending = s.awaitVisit || null;
@@ -889,6 +890,7 @@ export function demoToggle(){
 }
 export function demoStop(done = false){
   DEMO.on = false; DEMO.wait = 0; DEMO.pending = null; DEMO.year = null;
+  HOOKS.demoLapseEnd?.();
   /* 演完（done）：终章的烟花与片尾留在画面上，讲的人收尾时背景还亮着；手动停：全部收掉。 */
   if (!done){
     hideCaption('demo');
@@ -947,6 +949,7 @@ export function updateDemo(dt){
       const lab = yearLapseLabel(doy, st.year.kind);
       if (lab !== Y.label){ Y.label = lab; setCaption({ title: st.title, text: lab }, 'demo'); }
     }
+    if (Y.t >= st.year.secs) HOOKS.demoLapseEnd?.();   // 日子走完：关阴影节流、补当日一张（polish22）
     return;
   }
   if (demoHold()) return;                       // 讲者控制：停在本站，等翻页

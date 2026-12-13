@@ -13,7 +13,7 @@ import { composer, gtaoPass, AO_ENABLED, collectAOSkip, bloom, setHFogEnabled, s
 import { WIND, waterNormalTex, waterSurface, MAT, WET_MATS } from './01-materials.js';
 import { updateBreathEnv, tickFigureBreath } from './06n-breath.js';
 import { natureGates, koiBreachRate, windNature, KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
-import { ENV, applyState, realSeasonBoot, setRealSeason, realSeasonState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev } from './12-env.js';
+import { ENV, applyState, realSeasonBoot, setRealSeason, realSeasonState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev, setShadowLapse, shadowLapseOn, lapseShadowTick } from './12-env.js';
 import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.js';
 /* 路灯摇曳要读 worldLights（2026-10-18）。方向单纯：12d-lantern 不 import 本模块 ⇒ 不成环。 */
 import { worldLights } from './12d-lantern.js';
@@ -685,8 +685,10 @@ HOOKS.demoSetEnv = (s) => {
 };
 /* 光阴流转（polish21）：演示站里按帧推进日子，短过渡（dur）让花木连续地长，不逐日跳。 */
 HOOKS.demoSetDoy = (doy, dur = 0.25) => {
-  try { applyState({ doy }, { via: 'demo', dur }); } catch { /* 拨不动不拦演示 */ }
+  try { setShadowLapse(true); applyState({ doy }, { via: 'demo', dur }); } catch { /* 拨不动不拦演示 */ }
 };
+/* 光阴流转一站走完 / 演示停下：关节流并补一张当前日子的阴影（polish22）。 */
+HOOKS.demoLapseEnd = () => { try { setShadowLapse(false); } catch { /* 不拦 */ } };
 /* 手动停演示：演示开的烟花 / 灯会收掉（演完自然结束时保留终章的烟花，让画面停在高潮上）。 */
 HOOKS.demoCleanup = () => {
   try {
@@ -1040,6 +1042,7 @@ function frameWork(){
   /* 时光流转：hour 自己走。必须放在 ENV.t 过渡分支**之前**并自己调 applyEnv ——
      那个分支只在 ENV.t<1 时推进画面，单改 ENV.hour 没人会重申（画面会静止不动）。 */
   if (REEL.on) advanceReel(dt);
+  lapseShadowTick(dt);                          // 光阴流转期阴影 4Hz（未开时立即返回）
   // 水面涟漪（法线缓慢漂移）
   // 环境时序：3 秒缓动过渡（从当前实际画面出发，连点也不会跳）
   if (ENV.t < 1){
@@ -1051,8 +1054,11 @@ function frameWork(){
        这里只补"投影物集合变了 / 过渡末帧 / 每 6 帧兜底"三种（2026-11-26，见 00a transitionShadowDue；
        ?shadowtrans=all 回到每帧）。 */
     const pr = presenceRev();
-    if (transitionShadowDue({ mode: PERF.shadowTrans, presenceChanged: pr !== _transPresRev,
-                              done: ENV.t >= 1, frame: _transShadowN++ })){
+    /* 光阴流转期（polish22）：日子每 0.1s 换一次、每次 0.2s 过渡 ⇒ done 每 0.2s 一次、6 帧兜底也在刷；
+       改由 lapseShadowTick 按 4Hz 统一出图，只有投影物集合变了才立刻补。 */
+    if (shadowLapseOn() ? pr !== _transPresRev
+        : transitionShadowDue({ mode: PERF.shadowTrans, presenceChanged: pr !== _transPresRev,
+                                done: ENV.t >= 1, frame: _transShadowN++ })){
       renderer.shadowMap.needsUpdate = true;
     }
     _transPresRev = pr;
