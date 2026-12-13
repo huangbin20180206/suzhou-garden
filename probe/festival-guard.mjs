@@ -336,8 +336,15 @@ const check = (name, ok, detail = '') => {
     on.totalMed < FEST_CALLS_CAP,
     `中位 ${on.totalMed} / 上限 ${FEST_CALLS_CAP}（余量 ${FEST_CALLS_CAP - on.totalMed}）`
     + ` · 连续 ${on.callsRaw.length} 帧 · 帧总量分布 min~med~max = ${on.totalR.min}~${on.totalMed}~${on.totalMax}`
-    + ` · 最坏帧 ${on.totalMax}（跳档来自水面按需反射，与灯会无关）`)
-    + ` · 同批 composer 增量中位 ${on.calls}`;
+    + ` · 最坏帧 ${on.totalMax}（跳档来自水面按需反射，与灯会无关）`
+    + ` · 同批 composer 增量中位 ${on.calls}`);
+  /* ④b 2026-12-13 polish20：中位口径挡不住"偶发尖峰"（要过半帧都变重才红）。
+     按上面注释自己给的路子补一条**最坏帧**判据，但只量 main（composer.render 增量，
+     不含水面按需反射那一趟），尖峰类回归照样咬得住。
+     （顺带修：原来 composer 中位那段字符串写在 check(...) 括号外，被丢掉了。） */
+  check('④b 灯会态 composer 增量最坏帧 < 1600（排除按需反射，守偶发尖峰）',
+    on.mainR.max < FEST_CALLS_CAP,
+    `main 最坏帧 ${on.mainR.max} / 上限 ${FEST_CALLS_CAP} · main 分布 ${on.mainR.min}~${on.calls}~${on.mainR.max}`);
   /* ── ① 河灯全在池域内 ── */
   const pool = await page.evaluate(() => {
     const pos = window.__fg.riverPos();

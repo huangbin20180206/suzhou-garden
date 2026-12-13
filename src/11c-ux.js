@@ -745,7 +745,11 @@ function initSceneBar({ Snd, toggleShortcuts }){
      它钉在 right:10px / bottom:74px，面板展开后右上角正好落在那里 —— 实测盖住「雪霁」半个按钮。
      面板开着时藏起来（display 由内联样式控制，关面板即还原；不用 visibility 以免仍吃点击）。 */
   const seeLantern = document.getElementById('see-lantern');
-  const revealFloaters = (open) => {
+  /* ⚠️ 2026-12-13 polish20：只在窄屏/触屏版式让位。桌面版式里佳境条在右上、面板在左下，
+     本无重叠；原版不分版式，桌面一开面板佳境条也被折起。条件与 index.html 窄屏 @media 同一条。 */
+  const _mqFloat = (() => { try { return matchMedia('(max-width:768px), (hover:none)'); } catch { return null; } })();
+  const revealFloaters = (openRaw) => {
+    const open = openRaw && !!(_mqFloat && _mqFloat.matches);
     if (open && !bar.classList.contains('collapsed')){
       bar.classList.add('collapsed'); autoCollapsed = true;
       toggleBtn.setAttribute('aria-expanded', 'false');

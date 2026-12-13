@@ -305,6 +305,23 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
         那个 250ms。
         ⇒ 带宽改 6Mbps（下载段 ~3.5s ⇒ 预计中位 ~80ms，3 倍余量）。
         标定脚本：outputs/_diag/preload-neg-sweep.mjs（扫 5 档，1.5Mbps 复现 296ms）。 */
+  /* ── 臂 D：正例臂（polish20 · 2026-12-13）──────────────────────────────────
+     臂 A 在本地零等待时 ① 必然跳过（见上），于是 ① 只剩臂 C 的**负例**：
+     负例只证明"撤掉合并会变密"，不证明"产品现在确实合并了" —— 若有人把产品的 250ms
+     改成 50ms，臂 A 跳过、臂 C 照样 <250 判绿，① 全程无人看守。
+     臂 D 用与臂 C **同一条限速链路**、但**不撤合并**：必然走进下载段，① 必须真成立。 */
+  console.log('\n【臂 D：正例臂（100ms 延迟 + 20Mbps）—— 保留 250ms 采样合并】');
+  const D = await run(chromium, port, { slowM: true });
+  const WD = D.pg.w.map(([t, w]) => [t, parseFloat(w)]).filter(([, v]) => !Number.isNaN(v));
+  const dlD = WD.filter(([, v]) => v < 45);
+  const gapsD = [];
+  for (let i = 1; i < dlD.length; i++) gapsD.push(dlD[i][0] - dlD[i - 1][0]);
+  const gMedD = med(gapsD);
+  check('① 正例臂：限速链路下载段采样 ≥3 个（否则本臂判不出）', dlD.length >= 3, `${dlD.length} 个`);
+  check('① 正例臂：限速链路下载段中位间隔 ≥ 250ms（产品确实在合并）',
+    dlD.length >= 3 && gMedD >= 250, `中位 ${gMedD?.toFixed(0)}ms（n=${gapsD.length}）`);
+  check('臂 D 零 pageerror / console error', D.errs.length === 0, D.errs[0] || '');
+
   console.log('\n【臂 C：负例自检（100ms 延迟 + 20Mbps）—— 撤掉 250ms 采样合并】');
   const C = await run(chromium, port, { chunky: true, slowM: true });
   const WC = C.pg.w.map(([t, w]) => [t, parseFloat(w)]).filter(([, v]) => !Number.isNaN(v));

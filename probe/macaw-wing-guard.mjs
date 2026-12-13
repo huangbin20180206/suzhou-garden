@@ -158,7 +158,8 @@ const check = (name, ok, detail = '') => {
       restSamples++; restW = Math.max(restW, mx);
     }
   }
-  /* ⚠️ 2026-12-13 复核修（第二版）：判据从「**峰值**」改成「**中位**」，并放宽到 0.08。
+  /* 【已被下方 polish20 第三版推翻，留作史料】
+     ⚠️ 2026-12-13 复核修（第二版）：判据从「**峰值**」改成「**中位**」，并放宽到 0.08。
      第一版只排除了"落地 200ms 过渡帧"，实测仍是 0.062（155 帧稳态 rest 里）。
      查下来不是过渡 —— 是**一阶跟随的数学性质**：
          wingV += (0 − wingV) · min(1, dt·follow)   ⇒ 指数衰减，**永远到不了 0**
@@ -171,17 +172,27 @@ const check = (name, ok, detail = '') => {
      2026-10-25 那次调 `follow` 18→26 是治标（把残差从 0.06 压到 0.012，但换个帧率又回来）；
      这次改判据，从根上不再依赖"瞬时值恰好落在哪"。 */
   const REST_SETTLE = 0.2;              // 秒：落地收翅过渡期（≈5 个时间常数）
+  /* ⚠️ 2026-12-13 polish20：真因不是"一阶跟随到不了 0"。
+     收翅 wingV += (0 − wingV)·min(1, dt·26)，0.2s 后残差只剩起点的 e^−5.2 ≈ 0.5%
+     （从 ampHop 0.30 起算 ≈ 0.002），不可能稳在 0.05~0.07。
+     毛病在过渡期的计时：上一版只记每只鸟**第一次** rest 的时刻，之后每次
+     flutter / hop → rest 的切换都不再扣 0.2s 过渡，于是刚收翅那几帧（0.3 → 0.06）
+     被当成「稳态」，峰值就落在 0.06 线附近来回掷硬币。
+     修：按每只鸟**本段 rest 的起点**计时（离开 rest 就重置），判据恢复为**峰值 ≤ 0.06**，
+     并保留中位作参考。 */
   const restSettle = (() => {
-    const firstRest = new Map();        // 鸟序 → 首次 rest 的 simClock
+    const runStart = new Map();         // 鸟序 → 本段 rest 起点 simClock（离开 rest 即删）
     const vals = [];
     for (const r of rows){
+      for (let i = 0; i < r.s.length; i++){
+        const m = r.s[i];
+        if (m.mode === 'perch' && m.ev === 'rest'){ if (!runStart.has(i)) runStart.set(i, r.sc); }
+        else runStart.delete(i);
+      }
       if (!(r.s.length && r.s.every(m => m.mode === 'perch' && m.ev === 'rest'))) continue;
       let age = Infinity;
-      for (let i = 0; i < r.s.length; i++){
-        if (!firstRest.has(i)) firstRest.set(i, r.sc);
-        age = Math.min(age, r.sc - firstRest.get(i));
-      }
-      if (age < REST_SETTLE) continue;   // 过渡帧，不计入
+      for (let i = 0; i < r.s.length; i++) age = Math.min(age, r.sc - runStart.get(i));
+      if (age < REST_SETTLE) continue;   // 任一只鸟还在收翅过渡里，不计入
       vals.push(Math.max(...r.s.map(m => Math.abs(m.wing || 0))));
     }
     vals.sort((a, b) => a - b);
@@ -193,8 +204,8 @@ const check = (name, ok, detail = '') => {
     `max wing ${f3(maxW)} rad`);
   check('④ 行为：出现过两鸟翅膀角不同步（逐鸟相位错开的既有取舍）', maxDesync >= 0.08,
     `max 同帧差 ${f3(maxDesync)} rad`);
-  check('④ 行为：rest 时全体收拢（中位 ≤0.08；收翅是一阶跟随，残差约 0.05~0.07）',
-    restSettle.n > 0 && restSettle.med <= 0.08,
+  check('④ 行为：rest 稳态全体收拢（每段 rest 扣 0.2s 收翅过渡后，峰值 ≤0.06）',
+    restSettle.n > 0 && restSettle.max <= 0.06,
     `${restSettle.n} 帧稳态 rest，中位 ${f3(restSettle.med)} 峰值 ${f3(restSettle.max)}`
     + `（扇翅是 0.35 量级，差 4 倍以上 ⇒ 判据仍咬得住真扇翅）`);
   check('④ 全程零 pageerror / console error', errs.length === 0, errs.slice(0, 2).join(' | '));

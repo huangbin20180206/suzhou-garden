@@ -64,20 +64,35 @@ const check=(name,ok,detail='')=>{results.push({name,ok});console.log(`  ${ok?'�
     `low=${low.gtao} mid=${mid.gtaoScale} high=${high.gtaoScale}`);
 
   // 用户锁定：性能模式把 QOS 锁在最低档，连喂低 fps 不再变化；高画质锁 L0。
+  /* ⚠️ polish20（2026-12-13）：探针下 QOS_IMMUNE 恒真 ⇒ sample() 首行 return，原断言锁不锁都过（恒真）；
+     且改档只 queue、由帧首 flush() 落地，同步读 level 本来就不会变。
+     现在：① 临时解除免疫（qosLiftImmune，仅调试面）；② 每轮喂完手动 flush；
+     ③ 先跑**正例臂**：自动模式下喂低 fps 必须真降档 —— 证明后两条"不变"不是因为量具瞎了。 */
   const lock=await page.evaluate(async()=>{
     const g=window.__garden;
+    g.setQualityMode('auto'); g.setQos(0);
+    const lifted=g.qosLiftImmune(true);
+    const a0=g.qualityState().level;
+    for(let i=0;i<20;i++) g.qosSample(10);
+    g.qosFlush();
+    const auto=g.qualityState();
     g.setQualityMode('performance');
     const p=g.qualityState();
     for(let i=0;i<20;i++) g.qosSample(10);
+    g.qosFlush();
     const perf=g.qualityState();
     g.setQualityMode('high');
     const h=g.qualityState();
     for(let i=0;i<20;i++) g.qosSample(10);
-    return {p,perf,h,after:g.qualityState()};
+    g.qosFlush();
+    const after=g.qualityState();
+    g.qosLiftImmune(false);
+    return {lifted,a0,auto,p,perf,h,after,restored:g.qualityState().immuneLifted};
   });
-  check('性能模式锁定最低 QOS 档', lock.p.mode==='performance'&&lock.p.locked&&lock.perf.level===lock.p.level,JSON.stringify(lock.perf));
-  check('高画质模式锁定 L0', lock.h.mode==='high'&&lock.h.locked&&lock.h.level===0&&lock.after.level===0,JSON.stringify(lock.after));
-
+  check('锁档正例臂：解除免疫后自动模式喂低 fps 真降档（量具有牙）',
+    lock.lifted===true&&lock.auto.level>lock.a0,`L${lock.a0}→L${lock.auto.level}`);
+  check('性能模式锁定最低 QOS 档', lock.p.mode==='performance'&&lock.p.locked&&lock.perf.level===lock.p.level&&lock.perf.pendingLevel<0,JSON.stringify({level:lock.perf.level,pending:lock.perf.pendingLevel}));
+  check('高画质模式锁定 L0', lock.h.mode==='high'&&lock.h.locked&&lock.h.level===0&&lock.after.level===0&&lock.after.pendingLevel<0&&lock.restored===false,JSON.stringify({level:lock.after.level,pending:lock.after.pendingLevel,lifted:lock.restored}));
   await page.click('#env .drawer-toggle');
   const ui=await page.evaluate(()=>[...document.querySelectorAll('[data-quality]')].map(b=>({mode:b.dataset.quality,pressed:b.getAttribute('aria-pressed'),on:b.classList.contains('on')})));
   check('画质按钮具备完整无障碍状态', ui.length===4&&ui.every(b=>b.pressed==='true'||b.pressed==='false'),JSON.stringify(ui));

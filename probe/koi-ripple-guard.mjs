@@ -112,7 +112,7 @@ async function measure(page, seconds, { feed = false } = {}) {
       return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
     return { wall: (performance.now() - t0) / 1000, sim: G.simClock(),
              koi: slice.length, events: ev.length, starts: st.length,
-             gapsMed: med(gaps), cyclesMed: med(cycles),
+             gapsMed: med(gaps), gaps, cyclesMed: med(cycles),
              /* 原始间隔数组：调用方跨窗口**汇总后取单一中位**（不是平均各窗中位 ——
                 那样会放大偏差，见文件头 ②）。 */
              cycles,
@@ -287,9 +287,16 @@ async function measure(page, seconds, { feed = false } = {}) {
       const s = [...cyclesAll].sort((a, b) => a - b);
       return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
     })();
-  const gapsMed = (isFinite(A.gapsMed) && isFinite(B.gapsMed) && isFinite(C2.gapsMed)
-    && A.gapsMed + B.gapsMed + C2.gapsMed > 0)
-    ? (A.gapsMed + B.gapsMed + C2.gapsMed) / 3 : A.gapsMed;
+  /* ⚠️ 2026-12-13 polish20：原来是「三窗各取中位再平均」—— 每窗只有 14~18 个间隔，
+     三个小样本中位的平均比合并后的单一中位抖得多（文件头 ② 早就警告过"不是平均各窗中位"，
+     cycles 那条照做了，gaps 这条漏了）。全量 FLAKY 2.97s 就出在这里。
+     改为跨窗汇总原始间隔后取**单一中位**（n≈45）；闸门 GAPS_N_MIN 仍在，兜住异常短跑。 */
+  const gapsAll = [...(A.gaps || []), ...(B.gaps || []), ...(C2.gaps || [])].filter(x => isFinite(x) && x > 0);
+  const gapsMed = (() => {
+    if (!gapsAll.length) return NaN;
+    const s = [...gapsAll].sort((a, b) => a - b);
+    return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+  })();
   const pair2pct = (A.pair2 + B.pair2 + C2.pair2)
     / Math.max(1, A.eventTotal + B.eventTotal + C2.eventTotal) * 100;
 
@@ -316,7 +323,7 @@ async function measure(page, seconds, { feed = false } = {}) {
      本条用同一口径：样本不足时**跳过而不是判红**，并把实测值打出来供参考。
      ⚠️ 门槛本身（≥4s）不动 —— 有足够样本时它照常生效。 */
   const GAPS_N_MIN = 30;
-  const gapsN = (A.eventTotal || 0) + (B.eventTotal || 0) + (C2.eventTotal || 0);
+  const gapsN = gapsAll.length;
   if (gapsN < GAPS_N_MIN){
     console.log(`  · ② 事件间隔中位判据**跳过**：n=${gapsN} < ${GAPS_N_MIN}，` +
                 `实测中位 ${gapsMed.toFixed(2)}s（参考值，不作判据）。` +

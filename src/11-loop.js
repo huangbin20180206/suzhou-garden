@@ -539,6 +539,16 @@ const QOS = (()=>{
      这样"换缓冲"和"画这一帧"发生在同一个 rAF 里，浏览器不可能合到半张空画布。
      用户手动切画质仍走 apply()（同步）—— 那是一次性动作，门禁也是在同步读状态。 */
   let pending = -1;
+  /* polish20（2026-12-13）：探针语义下 QOS_IMMUNE 恒真 ⇒ sample() 第一行就 return，
+     desktop-quality-guard 的「锁档后喂低 fps 不变档」断言因此**恒真**（锁不锁都不变）。
+     给门禁一个**仅限调试面**的临时解除：只改 st.active 的推导，不碰 QOS_IMMUNE 本身，
+     其余所有读 QOS_IMMUNE 的地方（换档软化、AA）不受影响。产品路径永远是 false。 */
+  let _immuneLift = false;
+  function liftImmune(v){
+    _immuneLift = !!v;
+    st.active = !(QOS_IMMUNE && !_immuneLift) && st.mode === 'auto';
+    return st.active;
+  }
   function queue(level){ pending = level; }
   function flush(){
     if (pending < 0) return;
@@ -562,7 +572,7 @@ const QOS = (()=>{
     const m = ['auto','high','balanced','performance'].includes(mode) ? mode : 'auto';
     st.mode = m;
     st.locked = m !== 'auto';
-    st.active = !QOS_IMMUNE && m === 'auto';
+    st.active = !(QOS_IMMUNE && !_immuneLift) && m === 'auto';
     st.low = st.high = st.cool = 0;
     /* 回落路径的计数属于"自动模式下的当前序列"：用户手动切档就清零。
        但 failAt（某档在这台机器上撑不住的记忆）**不清** —— 那是设备能力，不是本次会话的选择，
@@ -617,7 +627,8 @@ const QOS = (()=>{
              /* 回落路径的读数（2026-12-10）：门禁/控制台要能断言"降档后 fps 52 会回升"、
                 "?qosrecover=0 时不会"。recoverFps = down+margin（60Hz 下 = 50）。 */
              recoverOn:QOS_RECOVER_ON, recoverFps:qosThresholds(REFRESH.hz).down + QOS_RECOVER.margin,
-             recoverStreak:st.recover || 0, failAt:{ ...(st.failAt || {}) } };
+             recoverStreak:st.recover || 0, failAt:{ ...(st.failAt || {}) },
+             pendingLevel:pending, immuneLifted:_immuneLift };
   }
   const saved = (()=>{ if (GPU_TIER_FORCED) return 'auto'; try { return localStorage.getItem('garden.quality.v1') || 'auto'; } catch { return 'auto'; } })();
   setMode(saved);
@@ -631,7 +642,7 @@ const QOS = (()=>{
     _peek.pixelRatioScale = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, st.level))].scale;
     return _peek;
   }
-  return { sample, apply, flush, setMode, state, peek, desiredAO };
+  return { sample, apply, flush, setMode, state, peek, desiredAO, liftImmune };
 })();
 HOOKS.setQuality = QOS.setMode;
 HOOKS.qualityState = QOS.state;
@@ -2276,6 +2287,8 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                   qosState: () => QOS.state(), setQos: (lv) => QOS.apply(lv),
                   qualityState: () => QOS.state(), setQualityMode: (m) => QOS.setMode(m),
                   qosSample: (fps) => QOS.sample(fps),
+                  /* polish20：锁档门的正例臂要真跑自适应 —— 只在调试面（__garden 本身就只在调试面暴露）。 */
+                  qosFlush: () => QOS.flush(), qosLiftImmune: (v) => QOS.liftImmune(v),
                   hidden: () => pageHidden, gpuName: GPU_NAME, softwareGL: SOFTWARE_GL,
                   /* 固定步长仿真（2026-09-25）：门禁要在**低帧率**下验证“仿真速度不膨胀”，
                      但无头浏览器很难稳定造出 20fps ⇒ 暴露纯函数让它直接按指定 dt 步进。 */
