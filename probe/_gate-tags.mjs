@@ -39,6 +39,10 @@ export const GATE_TAGS = {
   'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
   'probe/physics-consistency.mjs': N(),    // 纯 node 读文本 + 纯计算：从源码抽公式，按理论复算
   'probe/narrow-occlusion-guard.mjs': L(), // 浏览器 logic：直读 elementFromPoint 判遮挡，无绝对像素阈值
+  /* 2026-12-13 复核：这两道此前只挂在 `npm run audit` 上，而 verify-all 与 CI 从不调 audit
+     ⇒ 「存在但从未运行」。都是纯 node、零 Chromium（audit-selftest 只 spawn 子 node 进程）。 */
+  'probe/mat-key-guard.mjs': N(),       // 纯 node 读文本：src 里 MAT.<键> 引用 vs 01-materials 定义
+  'probe/audit-selftest.mjs': N(),      // 纯 node：import-audit 的 4 条负例（整树复制到临时目录，~28s）
   'probe/changed-map-unit.mjs': N(), 'probe/import-audit.mjs': N(), 'probe/wind-trajectory.mjs': N(),
   'probe/shadow-product-gate.mjs': N(), 'probe/playwright-args-guard.mjs': N(),
 

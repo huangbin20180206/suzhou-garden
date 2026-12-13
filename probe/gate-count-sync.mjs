@@ -14,19 +14,29 @@
 //
 // ── 判据 ────────────────────────────────────────────────────────────────
 //   C1 全量门数：README 里所有「N 道门」的 N 必须等于 SUITES.length
-//   C2 quick 门数：README 里所有「verify:quick = N」「现在 N 道」（quick 语境）必须等于 QUICK.size
+//   C2 quick 门数：README 里所有「verify:quick = N」「现在 N 道」「N 道快门」必须等于 QUICK.size
 //   C3 探针文件数：「探针 M 个 .mjs」的 M 必须等于 probe/*.mjs 实际个数（±0）
 //   C4 自检：把真值 +1 喂进去必须报红（探针自证判据有牙）
+//   C5 源码模块数：「场景代码 N 个模块」必须等于 src/*.js 实际
+//   C6 三层分布（2026-12-13 复核补）：README「门禁分层」表里 纯 node / 浏览器 logic /
+//      浏览器 pixel 三个数字，必须分别等于 `probe/_gate-tags.mjs` 的真实标签计数，且三者之和
+//      = SUITES.length。此前这张表整整差 13 道（写 43/49/38=130，实际 48/57/38=143），
+//      而**没有任何东西在看它** —— 它是本项目「读者会拿它估 CI 耗时」的那类数字。
+//   C7 自检（三层）：把三层表的某一格改掉必须报红（C6 也得有牙）
 //
 // ⚠️ 边界（如实声明）：本门只判**数字**，不判文字描述是否还准确
 //    （"门禁表下面那张表也不是全量"这种陈述它管不着）。
 // ⚠️ 只认这几种**明确指代总数**的写法，避免把"3 道门""6 项断言"这类局部数字误判：
 //      「全部 88 道门」「84 道门」「**84 道**」「verify:quick = 12」「12 道快门」「探针 85 个 .mjs」
 //    —— 其余的「N 道」一律不管（那是子集口径，强行统一只会逼着人去写废话）。
+// ⚠️ 2026-12-13 复核发现：上面这条注释一直写着认「N 道快门」，但**实现里没有这一条**
+//    （注释比实现宽）—— 于是 README 的「34 道快门」在 QUICK 早已是 50 的情况下躺了很久。
+//    现在真的认了，并补了负例 E 证明它抓得住。
 // 用法: node probe/gate-count-sync.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GATE_TAGS } from './_gate-tags.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -45,12 +55,23 @@ function collect(){
   const probeCount = fs.readdirSync(path.join(ROOT, 'probe')).filter(f => f.endsWith('.mjs')).length;
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   const moduleCount = fs.readdirSync(path.join(ROOT, 'src')).filter(f => f.endsWith('.js')).length;
-  return { suites, quick, probeCount, moduleCount, readme };
+  /* 三层计数直接从标签表算 —— 那是分类的唯一真值（见 _gate-tags.mjs 头注释）。 */
+  const tiers = { node: 0, logic: 0, pixel: 0 };
+  for (const p of suites){
+    const t = GATE_TAGS[p];
+    if (!t) continue;                               // 缺标签由 gate-tags-unit 判红，这里不管
+    if (!t.browser) tiers.node++;
+    else if (t.tag === 'logic') tiers.logic++;
+    else tiers.pixel++;
+  }
+  return { suites, quick, probeCount, moduleCount, tiers, readme };
 }
 
-/* ── 判据纯函数：入参是四份材料，出参是 checks[]（便于自检喂变异副本） ── */
-function audit({ suites, quick, probeCount, moduleCount, readme , truth }){
-  const T = { moduleCount, ...(truth || { suites: suites.length, quick: quick.length, probeCount }) };
+/* ── 判据纯函数：入参是材料，出参是 checks[]（便于自检喂变异副本） ── */
+function audit({ suites, quick, probeCount, moduleCount, tiers, readme , truth }){
+  /* 真值默认取材料本身；`truth` 只覆盖它显式给出的那几个键（自检用） */
+  const T = { moduleCount, suites: suites.length, quick: quick.length, probeCount, tiers,
+              ...(truth || {}) };
   const checks = [];
   const ck = (name, ok, detail) => checks.push({ name, ok, detail });
 
@@ -69,10 +90,13 @@ function audit({ suites, quick, probeCount, moduleCount, readme , truth }){
        ? `${badTotal.length} 处不符：${badTotal.map(m => `「${m[0].replace(/\*/g, '')}」`).join('、')}`
        : `${totalHits.length} 处提及全部一致（${T.suites} 道）`);
 
-  /* C2：quick 门数。认两种写法：`verify:quick` = N  /  「现在 **N 道**」 */
+  /* C2：quick 门数。认三种写法：`verify:quick` = N / 「现在 **N 道**」/「N 道快门」
+     ⚠️ 第三种是 2026-12-13 补的：文件头注释一直声称认它，实现里却没有，
+        README 的「34 道快门」因此躲过了每一次检查（真值当时已是 50）。 */
   const quickHits = [
     ...[...readme.matchAll(/verify:quick`?\s*=\s*(\d+)/g)].map(m => ({ raw: m[0], n: Number(m[1]) })),
     ...[...readme.matchAll(/现在\s*\*\*(\d+)\s*道\*\*/g)].map(m => ({ raw: m[0], n: Number(m[1]) })),
+    ...[...readme.matchAll(/(\d+)\s*道快门/g)].map(m => ({ raw: m[0], n: Number(m[1]) })),
   ];
   const badQuick = quickHits.filter(h => h.n !== T.quick);
   ck(`C2 quick 门数：README 的 quick 口径全部等于 QUICK.size（${T.quick}）`,
@@ -98,6 +122,30 @@ function audit({ suites, quick, probeCount, moduleCount, readme , truth }){
      badMod.length
        ? `${badMod.length} 处不符：${badMod.map(m => `「${m[0]}」`).join('、')}`
        : `${modHits.length} 处提及全部一致（${T.moduleCount} 个）`);
+
+  /* C6：三层分布（2026-12-13 复核补）。README「门禁分层」那张表写着
+     纯 node N / 浏览器 logic N / 浏览器 pixel N —— 它此前整张表差 13 道（43/49/38=130 vs 真值 48/57/38=143），
+     而没有任何门在看它。危害与 C1 同型：读者拿它估 CI 耗时分片、判断"某类门到底几道"。
+     判据：三个格子分别等于标签表的真实计数，且**三者之和 = SUITES.length**（防"分层漏记"）。 */
+  const tierHits = {
+    node:  [...readme.matchAll(/纯\s*node\s*\|?\s*(\d+)/g)].map(m => Number(m[1])),
+    logic: [...readme.matchAll(/(?:浏览器\s*)?logic\s*\|?\s*(\d+)/g)].map(m => Number(m[1])),
+    pixel: [...readme.matchAll(/(?:浏览器\s*)?pixel\s*\|?\s*(\d+)/g)].map(m => Number(m[1])),
+  };
+  const tierBad = [];
+  for (const k of ['node', 'logic', 'pixel']){
+    if (!tierHits[k].length) tierBad.push(`${k} 一格都没解析到（表被改写？）`);
+    for (const n of tierHits[k]) if (n !== T.tiers[k]) tierBad.push(`${k} 写 ${n}，实际 ${T.tiers[k]}`);
+  }
+  const tierSum = T.tiers.node + T.tiers.logic + T.tiers.pixel;
+  /* 和必须等于全量门数：少了说明"分层表漏了一类"（比如新加的门全被算成 pixel），
+     那比单个格子写错更隐蔽 —— 格子各自对得上、加起来却不够。 */
+  if (tierSum !== T.suites) tierBad.push(`三层之和 ${tierSum} ≠ SUITES.length ${T.suites}`);
+  ck(`C6 三层分布：README 的 纯 node / logic / pixel 三格 = 标签表实际（${T.tiers.node}/${T.tiers.logic}/${T.tiers.pixel}）`,
+     tierBad.length === 0,
+     tierBad.length
+       ? `${tierBad.length} 处不符：${tierBad.slice(0, 6).join('；')}`
+       : `三格全部一致，和 ${tierSum} = SUITES.length`);
 
   /* C1b：解析层自证 —— SUITES 里每一条都得是磁盘上真实存在的文件。
      没有这一条的话，门名改成笔误会让 verify-all 静默少跑一道（它不检查存在性，只 spawn）。 */
@@ -135,12 +183,24 @@ function selfcheck(base){
   if (!rC || rC.ok) fails.push('变异 C（塞一条不存在的门名）竟未让 C1b 报红 —— 判据没牙');
   else console.log(`  ✓ 负例 C：SUITES 里写错一个门名 ⇒ C1b 报红 — ${rC.detail}`);
 
+  /* 变异 D（2026-12-13）：三层表某个格子写错 ⇒ C6 必须红。
+     这条守的是"分层表整张差 13 道却没人发现"那个事故的形状 —— 真值说 logic 该是 49，README 写着 57。 */
+  const rD = pick(audit({ ...base, truth: { tiers: { ...base.tiers, logic: base.tiers.logic - 8 } } }), 'C6');
+  if (!rD || rD.ok) fails.push('变异 D（真值说逻辑层少 8 道，README 没跟）竟未让 C6 报红 —— 判据没牙');
+  else console.log(`  ✓ 负例 D：三层表的逻辑层对不上 ⇒ C6 报红 — ${rD.detail}`);
+
+  /* 变异 E：真值三层之和 ≠ SUITES.length（= 标签表漏登记了一道门）。
+     阴性对照证明"加起来"这一条真要能红，而不是被单格比较顺手掩盖。 */
+  const rE = pick(audit({ ...base, truth: { tiers: { ...base.tiers, pixel: base.tiers.pixel - 1 } } }), 'C6');
+  if (!rE || rE.ok) fails.push('变异 E（三层之和比全量少 1）竟未让 C6 报红 —— 只比单格会漏掉"漏归类"');
+  else console.log(`  ✓ 负例 E：三层之和比全量少 1 ⇒ C6 报红 — ${rE.detail}`);
+
   const rOk = audit(base);
   const redOnClean = rOk.filter(c => !c.ok);
   if (redOnClean.length) fails.push(`阳性对照失败：未变异的输入不该红，却红了 ${redOnClean.length} 项（${redOnClean.map(c => c.name.split('：')[0]).join('、')}）`);
   else console.log(`  ✓ 阳性对照：未变异的输入 ${rOk.length} 项全绿`);
 
-  console.log(`\n[gate-count-sync] 自检 ${fails.length === 0 ? 'ALL PASS' : 'FAILED'}（3 变异 + 1 阳性对照）`);
+  console.log(`\n[gate-count-sync] 自检 ${fails.length === 0 ? 'ALL PASS' : 'FAILED'}（5 变异 + 1 阳性对照）`);
   for (const f of fails) console.log(`  ✗ ${f}`);
   return fails.length === 0;
 }

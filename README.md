@@ -51,7 +51,7 @@ npm run unit         # 纯函数、运行边界、服务器与人物回放单元
 npm run unit:coverage # 画质/分享/路径/环境缓存模块覆盖率（零新增依赖）
 npm run test:edges   # 启动故障、生产移动端、分享接管与运行中缩放
 npm test             # 无头回归 56 项（Playwright 加载真实页面做断言）
-npm run verify       # **一条命令串行跑全部 143 道门**（≈90m，交付前必跑；2026-10-13 实测 91 分钟）
+npm run verify       # **一条命令串行跑全部 145 道门**（≈90m，交付前必跑；2026-10-13 实测 91 分钟）
 
 npm run build:vendor # 重新打包 vendor.js（three + addons → 本地 ESM）
 npm run build:prod   # 生产模块构建 → dist/（src 逐模块 esbuild 压缩、保留 ESM 模块图；dist/manifest.json 记 sha256；dist/sw.js 的 CACHE 加构建哈希后缀；只用相对路径，可子路径部署）
@@ -175,7 +175,8 @@ localStorage；**驻足卡**桌面 Esc / 手机下滑或点卡外关闭，关掉
 **工程侧**
 启动失败兜底 UI · 几何合并前机器校验（属性计数 / 索引越界 / 非有限坐标）·
 WebGL 上下文恢复 · 移动端 320px 布局与 `aria-pressed` · `window.__garden` 调试口（供采集脚本与测试驱动）·
-无头回归门禁 **143 道**（`npm run verify` 串行运行；实际结果以当次日志为准。按 `probe/_gate-tags.mjs` 分三层：纯 node 48 道 / 浏览器 logic 57 道 / 浏览器 pixel 38 道，运行边界见「门禁分层」）。2026-10-18 新增三道：巡游端到端 tour-guard / 院门口石狮 lion-guard / 控制台噪声 gl-warning-guard。
+无头回归门禁 **145 道**（`npm run verify` 串行运行；实际结果以当次日志为准。按 `probe/_gate-tags.mjs` 分三层：纯 node 50 道 / 浏览器 logic 57 道 / 浏览器 pixel 38 道，运行边界见「门禁分层」）。2026-10-18 新增三道：巡游端到端 tour-guard / 院门口石狮 lion-guard / 控制台噪声 gl-warning-guard。
+（2026-12-13 新增两道纯 node 门：材质键存在性 mat-key-guard / 拆分守卫负例自检 audit-selftest —— 它们此前只挂在 `npm run audit` 上，而 `npm run verify` 与 CI 从不调用 audit，等于"存在但从未运行"。）
 （口径基准：**2026-10-04**。门数以 `verify-all.mjs` 的 `SUITES` 表为唯一真值 —— 想拿准数就数它，
 别信本文里的数字：这段话自己就漂过七次，30 → 52 → 56 → 57 → 58 → 59 → 67。）
 **2026-10-04 本批收口**：把 8 道"**有牙、能跑、却一直不在链上**"的结论门收回 `SUITES`
@@ -184,7 +185,7 @@ WebGL 上下文恢复 · 移动端 320px 布局与 `aria-pressed` · `window.__g
 `peach-form`（桃的四季形态）· `night-sky`（月轮仰角/月相/星点）· `koi-behavior`（行为层
 偏移不破轨道域）· `desktop-quality`（画质档单一真值）· `turtle-wake`（泳龟尾迹水位 12~24 次/分）。
 全部先单跑复核通过（本机 Intel Iris Xe / low 档）：8/8 · 6/6 · 7/7 · 26/26 · 14/14 · 26/26 · 10/10 · 16/16。
-其中三道 <30s 的（PMREM / 定步长 / Fresnel）同时并进 `verify:quick`（现在 **50 道**）。
+其中三道 <30s 的（PMREM / 定步长 / Fresnel）同时并进 `verify:quick`（现在 **51 道**）。
 ⚠️ **同批明确"不入链"**：`probe/willow-audit.mjs` —— 它只打印柳冠覆盖率统计，**没有任何阈值判据**
 （源码里只有两处 `process.exit`，都是"找不到柳树组/探针炸了"），跑 4 分钟也不会失败。
 没有牙的门进链只会拖长链、并制造"我有覆盖"的错觉；要它入链得先给它定判据（另立一项）。
@@ -289,7 +290,7 @@ RenderPass → GTAO(仅独显档) → UnrealBloom → GradeShader(对比/分离�
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，见「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 74 个模块（2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-07 实数 46156），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 74 个模块（2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 README 里那两条破环通则
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -302,7 +303,7 @@ suzhou-garden/
 │                        ＋ thunder.mp3（懒加载的点缀音效）。其余全部程序化生成
 ├─ probe/                探针 224 个 .mjs：门禁 / 审计 / 样张 / 诊断（串行跑，并行会争渲染资源）
 │                        ⚙️ 一次性诊断脚本归档在 `probe/_attic/<日期>/`（不入库，搬回原路径即复原）
-│  ├─ verify-all.mjs     **一条命令串行跑全部 143 道门**（`npm run verify`，≈90m，2026-10-13 实测 91 分钟；门数以它的 SUITES 表为准）
+│  ├─ verify-all.mjs     **一条命令串行跑全部 145 道门**（`npm run verify`，≈90m，2026-10-13 实测 91 分钟；门数以它的 SUITES 表为准）
 │  ├─ check.mjs          语法门禁：index.html 只许一行入口 src/main.js + src/*.js 逐个 node --check + no-undef
 │  ├─ codeonly-unit.mjs  语法判定单元门禁：`_codeonly.mjs` 的"什么算引用"契约（判宽=假红、判窄=假绿，两个方向都静默）
 │  ├─ import-audit.mjs   拆分守卫（4 条判据，见「单文件拆模块」）：漏 import / 给 import 绑定赋值 /
@@ -473,8 +474,8 @@ suzhou-garden/
 | 覆盖率 | `npm run unit:coverage` | 画质判定、分享编解码、共享路径解析器与环境缓存的 V8 覆盖率，含故障注入单测 |
 | 运行边界 | `npm run test:edges` | 非 localhost 且 webdriver=false 的生产交互、启动故障与同页 resize |
 | 回归 | `npm test` | Playwright 无头加载真实页面，**56 项断言**，退出码即结论 |
-| 全量 | `npm run verify` | **一条命令串行跑全部 143 道门**（check → codeonly-unit → **preload-manifest-sync** → import-audit → wind-trajectory → shadow-cover → smoke → pageerror-guard → reel-guard → lamp-guard → mist-guard → … → **pwa-cache** → … → legibility-guard），任何一个红整体非零退出。**门数口径**：`verify-all.mjs` 的 `SUITES.length`（2026-10-12 实测 **77**，2026-10-13 新增烘焙产物前提门与 playwright-args-guard 后为 **79**，2026-10-15 新增 unit-pure 与 vendor-fresh 后为 **81**，2026-10-18 新增 tour-guard / lion-guard / gl-warning-guard 后为 **84**，2026-10-24 新增 viewpoint-visibility 与 visit-carriage-guard 及门数一致性 gate-count-sync 后为 **89**，2026-10-31 新增花历 env-phenology-unit / 日轨月相 env-solar-unit 后为 **91**，同日登记固定步长 fixed-step-unit / 到访重播 actor-replay-unit 后为 **93**，2026-10-31 新增 --changed 映射自检 changed-map-unit 后为 **94**，2026-11-16/17 登记第一人称行走 walk-guard / walk-real-guard 与四季四联 seasons-postcard 后为 **98**，2026-11-23 新增环境叠加 env-blend-unit 后为 **99**，2026-11-24 新增自然真实 env-nature-unit 后为 **100**，同日新增到访边界 visit-edge-unit 后为 **101**，同日第 4 批新增交互体验 ux-pure-unit 后为 **102**；2026-11-27 新增服务器边界、运行边界单测和生产浏览器回归后为 **105**；同日追加环境缓存、输入生命周期、PWA 模块安装、单元清单完整性，并补登记合批/写意单元后为 **111**；2026-11-28 拆大循环新增音景 / 明信片搬家单元后为 **113**，同日新增探针静态服务器迁移等价单元后为 **114**，再加性能对照统计 perf-ab-unit 后为 **115**，上下文恢复内核 ctx-restore-unit 与恢复矩阵 context-restore-guard 后为 **117**，生产模块构建 build-prod-unit 后为 **118**；2026-11-29 新增移动端生命周期 mobile-lifecycle-guard 后为 **119**；`verify:quick` = 50）。⚠️ 完整清单以 `verify-all.mjs` 的 `SUITES` 表为准（下面这张表也已不是全量） |
-| 分层 | `npm run verify:quick` | 34 道快门（≈5 分钟）：check / codeonly-unit / preload-manifest-sync / import-audit / **env-phenology-unit** / **env-solar-unit** / **env-blend-unit** / **env-nature-unit** / **fixed-step-unit** / **actor-replay-unit** / **visit-edge-unit** / **ux-pure-unit** / **static-server-unit** / **runtime-edge-unit** / **env-cache-unit** / **walk-input-unit** / **sw-module-unit** / **unit-inventory-unit** / **batch-plan-unit** / **art-license-unit** / **sound-module-unit** / **postcard-module-unit** / **static-migrate-unit** / **perf-ab-unit** / **ctx-restore-unit** / smoke / pageerror / **figure-foot-guard** / layout-fingerprint / random / **pmrem-env** / **fixed-timestep** / **water-fresnel** —— 日常改动后的兜底 |
+| 全量 | `npm run verify` | **一条命令串行跑全部 145 道门**（check → codeonly-unit → **preload-manifest-sync** → import-audit → wind-trajectory → shadow-cover → smoke → pageerror-guard → reel-guard → lamp-guard → mist-guard → … → **pwa-cache** → … → legibility-guard），任何一个红整体非零退出。**门数口径**：`verify-all.mjs` 的 `SUITES.length`（2026-10-12 实测 **77**，2026-10-13 新增烘焙产物前提门与 playwright-args-guard 后为 **79**，2026-10-15 新增 unit-pure 与 vendor-fresh 后为 **81**，2026-10-18 新增 tour-guard / lion-guard / gl-warning-guard 后为 **84**，2026-10-24 新增 viewpoint-visibility 与 visit-carriage-guard 及门数一致性 gate-count-sync 后为 **89**，2026-10-31 新增花历 env-phenology-unit / 日轨月相 env-solar-unit 后为 **91**，同日登记固定步长 fixed-step-unit / 到访重播 actor-replay-unit 后为 **93**，2026-10-31 新增 --changed 映射自检 changed-map-unit 后为 **94**，2026-11-16/17 登记第一人称行走 walk-guard / walk-real-guard 与四季四联 seasons-postcard 后为 **98**，2026-11-23 新增环境叠加 env-blend-unit 后为 **99**，2026-11-24 新增自然真实 env-nature-unit 后为 **100**，同日新增到访边界 visit-edge-unit 后为 **101**，同日第 4 批新增交互体验 ux-pure-unit 后为 **102**；2026-11-27 新增服务器边界、运行边界单测和生产浏览器回归后为 **105**；同日追加环境缓存、输入生命周期、PWA 模块安装、单元清单完整性，并补登记合批/写意单元后为 **111**；2026-11-28 拆大循环新增音景 / 明信片搬家单元后为 **113**，同日新增探针静态服务器迁移等价单元后为 **114**，再加性能对照统计 perf-ab-unit 后为 **115**，上下文恢复内核 ctx-restore-unit 与恢复矩阵 context-restore-guard 后为 **117**，生产模块构建 build-prod-unit 后为 **118**；2026-11-29 新增移动端生命周期 mobile-lifecycle-guard 后为 **119**；`verify:quick` = 51）。⚠️ 完整清单以 `verify-all.mjs` 的 `SUITES` 表为准（下面这张表也已不是全量） |
+| 分层 | `npm run verify:quick` | 51 道快门（≈5 分钟）：check / codeonly-unit / preload-manifest-sync / import-audit / changed-map-unit / **env-phenology-unit** / **env-solar-unit** / **env-solarterm-unit** / **env-blend-unit** / **env-nature-unit** / **fixed-step-unit** / **actor-replay-unit** / **visit-edge-unit** / **ux-pure-unit** / **static-server-unit** / **runtime-edge-unit** / **env-cache-unit** / **walk-input-unit** / **sw-module-unit** / **unit-inventory-unit** / **batch-plan-unit** / **art-license-unit** / **sound-module-unit** / **postcard-module-unit** / **static-migrate-unit** / **perf-ab-unit** / **build-prod-unit** / **ctx-restore-unit** / **audit-fix-unit** / **health-unit** / **gate-tags-unit** / **release-unit** / **selftest-unit** / **perf-budget-unit** / **corridor-support-unit** / **env-state-unit** / **gate-coverage-unit** / **geese-transition-unit** / **theme-tokens-unit** / **breakpoint-sync** / **garden-surface-guard** / **physics-consistency** / **mat-key-guard** / smoke / pageerror / **figure-foot-guard** / layout-fingerprint / random / **pmrem-env** / **fixed-timestep** / **water-fresnel** —— 日常改动后的兜底（个数与清单一律以 `verify-all.mjs` 的 `QUICK` 集合为准） |
 | 分层 | `node probe/verify-all.mjs --gates=mist-guard,hill-guard` | 只跑指定门（对 path 与 label 做子串匹配；**匹配不到就响亮报错**，不许"0 道门全绿"） |
 | 视觉 | 截图比对 | 新截图命名带版本号（`-v2`），与 `outputs/shots-*` 基线对比 |
 | 专项 | `node probe/willow-audit.mjs` | 柳冠俯视覆盖率（扇区 × 环带射线求交，不依赖软渲染像素） |
@@ -535,8 +536,8 @@ PWA 三件套可取且注册不报错 · 导览巡游启停与字幕联动 · QO
 
 | 层 | 门数 | 在哪跑 | 判据性质 | 结论效力 |
 |---|---|---|---|---|
-| 纯 node | 43 | 推送即跑（CI `node-gates`，约 3~5 分钟）；本机 `npm run verify:quick` 覆盖其大部分 | 语法 / 纯函数 / 清单 / 台账 | 红即真红 |
-| 浏览器 logic | 49 | 推送即跑（CI 6 分片，Linux SwiftShader 软渲染）；本机 `node probe/verify-all.mjs --tag=logic --kind=browser` | 状态 / 几何 / 计数 / 自身前后对比 | 断言红按回归处理；`Timeout … exceeded` 先查等待上限 |
+| 纯 node | 50 | 推送即跑（CI `node-gates`，约 3~5 分钟）；本机 `npm run verify:quick` 覆盖其大部分 | 语法 / 纯函数 / 清单 / 台账 | 红即真红 |
+| 浏览器 logic | 57 | 推送即跑（CI 6 分片，Linux SwiftShader 软渲染）；本机 `node probe/verify-all.mjs --tag=logic --kind=browser` | 状态 / 几何 / 计数 / 自身前后对比 | 断言红按回归处理；`Timeout … exceeded` 先查等待上限 |
 | 浏览器 pixel | 38 | 只手动（CI 勾选 pixel 或 PR 打 `browser-gates` 标签） | 绝对像素 / 亮度阈值 / 本机录制基线 / GPU 绝对耗时 / 墙钟实时窗口 | 软渲染结果仅参考，正式验收以本机真 GPU 独占 `npm run verify` 为准 |
 
 软渲染开园 160~380s，CI 设 `HARK_TIMEOUT_SCALE=6`：**只放大"最多等多久"**（`scaleMs()`），判据数值不动。
@@ -710,7 +711,11 @@ logic 浏览器门里 ≥25s 的 `timeout` / `setDefaultTimeout` / `Date.now()` 
 - **现状**：`npm test` 已断言 320px 视口下面板收进视口、无横向溢出、`aria-pressed` 齐全、命中区 ≥38px；但**真机触控、iOS Safari、横屏、低端安卓**未专项验收。
 - **待做**：iOS Safari / Android 中低端各一台：单指旋转、双指缩放、面板换行、横屏布局、长时间运行的发热与降帧。
 - **落点**：`@media (max-width:768px),(hover:none)` 段与 `GPU_TIER` 判定（断点于 2026-10-12 由 520 抬到 768，补 521~767px 且 `hover:hover` 那一带）。
-- **附带项**：`GPU_TIER` 目前是**一次性静态判定**（渲染器字符串正则），笔记本双显卡常跑在核显上（实测 Intel Iris Xe 仅 22.6fps）。建议补「帧率滞回自动升降档 + `visibilitychange` 暂停」，这是移动端体验的关键一环（审计 P01 / P07）。
+- **附带项（✅ 已落地，2026-12-13 更新）**：`GPU_TIER` 仍是一次性静态判定（渲染器字符串正则）——那是**初始档位**，本来就该在启动时定一次。当初担心的两件事现在都有实现：
+  - **帧率滞回自动升降档**：`src/11-loop.js` 的 QOS（4 档，降档连续 6 窗口 fps < 目标×75%，升档连续 12 窗口 > 目标×96.5%，变档后冷却 10 窗口）。2026-12-10 还补了"降档后回落路径"（`?qosrecover=0` 可关回旧行为）。
+  - **`visibilitychange` 暂停**：`src/11-loop.js` 里 `pageHidden` 为真时**不推进仿真、不渲染**（移动端长时间挂后台是发热与掉电主因）。
+  - 剩下真正没做的只有**实机验收**（上面「待做」那一条），本机自动化测不出来。
+  - ⚠️ 这段文字此前一直写着"建议补"，而两项早就实现了 —— `src/10-post.js` 的注释里记着同一个坑（旧注释害得"帧率滞回"被当成未完项）。改 README 时请顺着源码核一遍，别信这一段的旧结论。
 
 ### P1-2 夜 + 浓雾下远山比天空略亮 ✅ 已完成（2026-09-19）
 
@@ -823,7 +828,7 @@ logic 浏览器门里 ≥25s 的 `timeout` / `setDefaultTimeout` / `Date.now()` 
 
 - 改动只允许落在 `index.html` / `build-entry.js` / `package.json` / `probe/*` / `src/*`；`vendor.js` 由 `npm run build:vendor` 重新生成，**不手改**。
 - 每次交付前必须自己先跑通 `npm run check` + `npm run audit` + `npm test`（当前基线：**smoke 52/52 ALL PASS**）；
-  凡动到跨模块引用 / 启动时序 / 资产 / `sw.js`，再加 `npm run verify`（143 道门）。
+  凡动到跨模块引用 / 启动时序 / 资产 / `sw.js`，再加 `npm run verify`（145 道门）。
 - 任何新增依赖或资源必须本地化，禁止外部 CDN（国内网络为前提）。
 - 视觉改动用 `outputs/shots-*` 版本化截图做前后对比；新截图带 `-vN` 后缀。
 

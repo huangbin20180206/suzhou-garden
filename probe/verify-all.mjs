@@ -246,6 +246,16 @@ const SUITES = [
      **挑少了还全绿**，那比挑错门严重得多。见文件头 --changed 那段说明。 */
   ['改动挑门映射 changed-map-unit', 'probe/changed-map-unit.mjs'],
   ['拆分守卫 import-audit',   'probe/import-audit.mjs'],
+  /* ── 2026-12-13 复核补 · 把两道「存在但从未运行」的门收进链 ──────────────
+     背景：`mat-key-guard`（守 `MAT.<键>` 引用必须真有定义）与 `audit-selftest`
+     （import-audit 的负例自检）此前只挂在 `npm run audit` 上，而 `npm run verify` 与
+     CI 的两个工作流**从不调用 audit** —— 于是这两道门只在有人记得手动跑时才存在。
+     这不是假设：`_audit-selftest` 上一轮就因此让负例 D 静默失效了一整批。
+     危害形状与本项目 12-09 那次「上元灯夜白光」同源：不报错、不崩溃、门禁全绿。
+     ⚠️ 两道都是纯 node、零浏览器；`audit-selftest` 约 28s（要整树复制到系统临时目录
+        跑 4 个负例，只改副本、对真仓库零写入），故**不进 quick**。 */
+  ['材质键存在性 mat-key-guard', 'probe/mat-key-guard.mjs'],
+  ['拆分守卫负例自检 audit-selftest', 'probe/audit-selftest.mjs'],
   ['风场轨迹 wind-trajectory','probe/wind-trajectory.mjs'],
   /* ⚠️ 2026-10-13 新增 · 烘焙产物前提门（纯 node 快门）
      上一条守的是「该不该烘焙」（跑浏览器，15s+）；本条守「前提有没有变」，
@@ -827,6 +837,7 @@ const QUICK = new Set([
   'probe/breakpoint-sync.mjs',         // 纯 node <0.2s（2026-12-12 复核）：窄屏断点六处同值
   'probe/garden-surface-guard.mjs',    // 纯 node <0.3s（2026-12-12 复核）：探针引用的 __garden 键还在不在
   'probe/physics-consistency.mjs',     // 纯 node <0.3s（2026-12-13 复核）：秋千单摆 ω=√(g/L) / 烟花重力
+  'probe/mat-key-guard.mjs',           // 纯 node ~0.3s（2026-12-13 复核）：MAT.<键> 引用必须真有定义 —— 守"静默白光"
   'probe/env-phenology-unit.mjs', 'probe/env-solar-unit.mjs', 'probe/env-solarterm-unit.mjs',   // 纯 node 单测 <0.2s
   'probe/env-blend-unit.mjs',          // 纯 node 单测 <1s（2026-11-23 环境叠加）
   'probe/env-nature-unit.mjs',         // 纯 node 单测 <1s（2026-11-24 自然真实）

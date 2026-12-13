@@ -1,6 +1,6 @@
 // import-audit 的负例自检（2026-10-02 加）：把源码故意改坏，确认 ② 段的"缺 import"判据
 // **真的会报红** —— 修既存红门时最怕的就是把门修成永远绿的。
-// 用法: node probe/_audit-selftest.mjs
+// 用法: node probe/audit-selftest.mjs
 //
 // 2026-12-09（polish15）两处改写：
 //   ① **不再往真 src/ 写坏代码再靠 finally 还原**。旧写法中途被 kill（Ctrl+C / 超时 / 停电）
@@ -9,6 +9,11 @@
 //      只改副本 —— 对真仓库零写入。
 //   ② **接进 `npm run audit`**。它此前从来没被任何门禁调用过，是个孤儿脚本；
 //      于是负例 D 失效了一整批都没人知道（写死的签名串跟不上 createWalk 的参数增删）。
+//   ③（2026-12-13 复核）**再接进 `verify-all` 的 SUITES**，并去掉文件名的 `_` 前缀。
+//      上一轮修的是"第一层孤儿"（没人调 audit）；修完它自己仍是第二层孤儿 ——
+//      `npm run verify` 与 CI 都只跑 SUITES 里的门，而本文件不在 SUITES 里。
+//      为什么连文件名一起改：`probe/_*.mjs` 在本项目的约定里是"工具/夹具，不入链"
+//      （见 _selfcheck-fail.mjs 头注释），留着下划线会让人以为它不该进链。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
