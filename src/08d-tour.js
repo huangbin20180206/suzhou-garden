@@ -7,6 +7,10 @@ import { world, camera, controls, renderer, CAM_MIN_DIST, CAM_HOME, PROBE_DRIVEN
 import { groundHeight } from './05-water.js';
 import { envEl } from './12-env.js';
 import { artisticNoteFor } from './16b-artistic-note.js';
+/* polish21 光阴流转：日子 → 节气 / 候 / 花事。三个都是零依赖纯函数模块（只 import 12h），不成环。 */
+import { doyOf, dateOfDoy, SITE } from './12h-solar.js';
+import { solarTermOf, bjMidnightMs } from './12j-solarterm.js';
+import { phenoChannels } from './12g-phenology.js';
 /* 第 4 批：减弱动效单例 + 自动运镜时长（零依赖模块，不新增环） */
 import { MOTION, autoFlyDur } from './00c-ux.js';
 /* 景点显示名（机位按钮/字幕）集中在 03a-names，主堂/凉亭改名只改那一处 */
@@ -617,7 +621,48 @@ export const DEMO_STEPS = [
   { view: 'bridge', season: 'spring', time: 'dusk', weather: 'drizzle', dwell: 6.0,
     title: '七、春 · 雨 · 石拱桥',
     text: '细雨时天光会变，水面起涟漪，露天的人会自己回屋。' },
+  /* ── polish21（2026-12-13 · 12-24 分享"WOW"）：两站「光阴」+ 终章 + 片尾 ──
+     光阴站 = 相机定住，日子按帧往前走（year.from 起 year.days 天，用 year.secs 秒走完），
+     字幕实时换成「月日 · 节气 · 候 · 花事」。花历、节气、太阳轨迹都是真算的，不是动画。
+     ⚠️ 飞完才开始走日子（与 dwell 同一条"飞行不计时"）；走完再停 dwell 秒。 */
+  { cam: { pos: [-14.5, 2.6, 6.5], target: [-19.8, 2.4, 4.2], minDist: 1.2 },   // 西岸那株：白粉墙作底、竹与柳作衬（截图定）
+    doy: doyOf(2, 10), time: 'morning', weather: 'clear', dwell: 2.5,
+    year: { from: doyOf(2, 10), days: 180, secs: 18, kind: 'peach' },
+    title: '八、光阴 · 一树桃',
+    text: '花苞、盛开、落英、新叶、青果、熟桃 —— 日子是按真实节气一天天走的。' },
+  { cam: { pos: [40.0, 5.6, -7.5], target: [40.0, 0.3, -12.6], minDist: 1.2 },
+    doy: doyOf(1, 25), time: 'noon', weather: 'clear', dwell: 2.5,
+    year: { from: doyOf(1, 25), days: 360, secs: 24, kind: 'garden' },
+    title: '九、光阴 · 花圃一年',
+    text: '一畦一季：蜡梅、迎春、二月兰、牡丹、芍药、萱草、绣球、玉簪、秋海棠、菊、山茶……四季不空。' },
+  { view: 'fireworks', season: 'winter', time: 'night', weather: 'clear', festival: true, fireworks: true, dwell: 13.0,
+    title: '十、终章 · 上元灯火',
+    text: '正月十五，满园灯火。' },
+  { view: 'fireworks', festival: true, fireworks: true, dwell: 10.0, credits: true,
+    title: '这座园子是怎么来的',
+    text: '人定方向与审美，AI 写代码、建模、调光、写测试。程序化生成，无一张现成场景图；四季、昼夜、天气、节令都是算出来的。' },
 ];
+/* ── 光阴流转的字幕：日子 → 「3月5日 · 惊蛰 · 桃始华 · 桃花初绽」──
+   节气按 SITE.year（2027）的北京日期算；花事从 12g 的花历通道里读（与画面上真正长出来的是同一组数）。 */
+const PEACH_STAGE = (c) =>
+  c.peachFruitShow > 0.05 ? (c.peachFruitRipe > 0.75 ? '水蜜桃熟' : c.peachFruitRipe > 0.2 ? '青桃泛红' : '青果渐大')
+  : c.peachBlossomShow > 0.05 ? (c.peachBloomOpen < 0.6 && c.peachShow < 0.1 ? '花苞初绽' : c.peachBloomOpen >= 0.95 ? '桃花满枝' : '落英缤纷')
+  : c.peachShow > 0.05 ? '新叶初展' : '枝上芽苞';
+const GARDEN_NAMES = [['gardenWintersweet', '蜡梅'], ['gardenCamellia', '山茶'], ['gardenNarcissus', '水仙'], ['gardenJasmine', '迎春'],
+  ['gardenOrycho', '二月兰'], ['gardenPeony', '牡丹'], ['gardenPaeonia', '芍药'], ['gardenHollyhock', '蜀葵'], ['gardenHydrangea', '绣球'],
+  ['gardenDaylily', '萱草'], ['gardenHosta', '玉簪'], ['gardenBegonia', '秋海棠'], ['gardenMum', '菊'], ['gardenNandinaBerry', '南天竹果']];
+export function yearLapseLabel(doy, kind = 'peach'){
+  const { month, day } = dateOfDoy(doy);
+  let term = '';
+  try { const st = solarTermOf(bjMidnightMs(SITE.year, month, day) + 12 * 3600000); term = ` · ${st.name} · ${st.houText}`; } catch { /* 节气算不出就只写日子 */ }
+  const c = phenoChannels(doy);
+  let what;
+  if (kind === 'garden'){
+    const on = GARDEN_NAMES.filter(([k]) => (c[k] || 0) > 0.5).map(([, n]) => n);
+    what = on.length ? on.slice(0, 4).join('、') : '书带草常绿';
+  } else what = PEACH_STAGE(c);
+  return `${month}月${day}日${term} · ${what}`;
+}
 
 const TOUR_CAPTIONS = {
   hero:     { title: '立峰 · 云根', text: '古人谓石为云之根 —— 池南水际一峰特置，配石矶底座与岸上题名「云根」。石上金刚鹦鹉是写意点景，并非江南本土鸟类。' },
@@ -788,8 +833,11 @@ function demoStep(){
   if (!s){ demoStop(true); return; }
   demoApplyEnv(s);
   /* 字幕复用同一套（setCaption 是模块内的），owner 用 'demo' —— 与 tour/season 互不踩 */
-  setCaption({ title: s.title, text: s.text }, 'demo');
-  gotoViewpoint(s.view, 1.4, 'demo');
+  setCaption({ title: s.title, text: s.year ? yearLapseLabel(s.year.from, s.year.kind) : s.text }, 'demo');
+  demoCredits(!!s.credits);
+  if (s.cam) flyTo(new THREE.Vector3(...s.cam.pos), new THREE.Vector3(...s.cam.target), 1.6, s.cam.minDist || CAM_MIN_DIST, 'demo');
+  else if (s.view) gotoViewpoint(s.view, 1.4, 'demo');
+  DEMO.year = s.year ? { t: 0, last: Math.round(s.year.from), label: '' } : null;
   DEMO.wait = s.dwell;
   DEMO.pending = s.awaitVisit || null;
   /* 站号/总数写进按钮，讲的人一眼知道还剩几站 */
@@ -802,9 +850,37 @@ function demoStep(){
    现在拆成两个语义：
      · demoStart()  —— **幂等启动**（自动启动用它；已在演就不重来，绝不反向停止）
      · demoToggle() —— 按钮/控制台用（按一次开、再按一次停） */
+/* 片尾卡（polish21）：在字幕之上加一张"版心"——数字不写死（会过期），只讲做法。样式见 index.html #demoCredits。 */
+function demoCredits(on){
+  try {
+    let el = document.getElementById('demoCredits');
+    if (!on){ if (el) el.classList.remove('show'); return; }
+    if (!el){
+      el = document.createElement('div'); el.id = 'demoCredits';
+      el.innerHTML = '<b>拙政 · 远香</b><span>一座用 AI 写出来的园子</span>' +
+        '<i>Three.js 程序化建模 · 四季物候 · 二十四节气 · 人物与马的自动演出 · 上百道自动检查</i>';
+      document.body.appendChild(el);
+    }
+    el.classList.add('show');
+  } catch { /* 无 DOM（node 单测） */ }
+}
+/* 讲者控制（polish21）：`&hold=1` = 每站停住不自动走，翻页笔 / 方向键翻站（PageDown·→ 下一站，PageUp·← 上一站）。
+   不带 hold 时翻页键同样可用（提前跳站）。 */
+export function demoHold(){
+  try { return /[?&]hold=1(?:&|#|$)/.test(location.search); } catch { return false; }
+}
+export function demoJump(d){
+  if (!DEMO.on) return false;
+  const n = Math.max(0, Math.min(DEMO_STEPS.length - 1, DEMO.idx + d));
+  if (n === DEMO.idx) return false;
+  DEMO.idx = n; DEMO.pending = null; DEMO.awaitT = 0;
+  demoStep();
+  return true;
+}
 export function demoStart(){
   if (DEMO.on) return;                     // 幂等：已在演就不动它
   DEMO.on = true; DEMO.idx = 0; DEMO.wait = 0; DEMO.pending = null; DEMO.awaitT = 0;
+  try { document.body.classList.add('demo-on'); } catch { /* node */ }
   if (TOUR.on) tourStop();                 // 与巡游互斥（两套都在飞相机会打架）
   demoStep();
 }
@@ -812,8 +888,14 @@ export function demoToggle(){
   if (DEMO.on) demoStop(); else demoStart();
 }
 export function demoStop(done = false){
-  DEMO.on = false; DEMO.wait = 0; DEMO.pending = null;
-  hideCaption('demo');
+  DEMO.on = false; DEMO.wait = 0; DEMO.pending = null; DEMO.year = null;
+  /* 演完（done）：终章的烟花与片尾留在画面上，讲的人收尾时背景还亮着；手动停：全部收掉。 */
+  if (!done){
+    hideCaption('demo');
+    demoCredits(false);
+    try { document.body.classList.remove('demo-on'); } catch { /* node */ }
+    try { HOOKS.demoCleanup?.(); } catch { /* 收不动不拦 */ }
+  }
   if (!done) cancelCamFly('demo');
   const b = envEl && envEl.querySelector('button[data-act="tour"]');
   if (b){
@@ -829,6 +911,8 @@ export function demoMaybeAuto(){
   try {
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && DEMO.on){ e.preventDefault(); demoStop(); }
+      else if (DEMO.on && (e.key === 'PageDown' || e.key === 'ArrowRight')){ e.preventDefault(); demoJump(1); }
+      else if (DEMO.on && (e.key === 'PageUp' || e.key === 'ArrowLeft')){ e.preventDefault(); demoJump(-1); }
     });
   } catch { /* 无 window（node 单测）就不挂 */ }
   demoStart();
@@ -851,6 +935,21 @@ export function updateDemo(dt){
     }
   }
   DEMO.awaitT = 0;
+  /* 光阴流转：先把日子走完，再开始倒数 dwell */
+  const st = DEMO_STEPS[DEMO.idx], Y = DEMO.year;
+  if (st && st.year && Y && Y.t < st.year.secs){
+    Y.t = Math.min(st.year.secs, Y.t + dt);
+    const k = Y.t / st.year.secs, e = k * k * (3 - 2 * k) * 0.25 + k * 0.75;   // 头尾略缓
+    const doy = Math.round(st.year.from + e * st.year.days);
+    if (doy !== Y.last){
+      Y.last = doy;
+      HOOKS.demoSetDoy?.(((doy - 1) % 365 + 365) % 365 + 1, 0.2);
+      const lab = yearLapseLabel(doy, st.year.kind);
+      if (lab !== Y.label){ Y.label = lab; setCaption({ title: st.title, text: lab }, 'demo'); }
+    }
+    return;
+  }
+  if (demoHold()) return;                       // 讲者控制：停在本站，等翻页
   DEMO.wait -= dt;
   if (DEMO.wait <= 0){ DEMO.idx++; demoStep(); }
 }

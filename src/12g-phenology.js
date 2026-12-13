@@ -32,7 +32,18 @@ export const PHENO = {
   peachBlossom: [[7.4, 0], [8.0, 0.7], [8.5, 1], [9.8, 1], [10.5, 0.3], [11.0, 0]],         // 桃花 3下~4上
   peachPetal:   [[9.0, 0], [10.0, 0.4], [10.8, 1], [11.5, 0.5], [12.3, 0]],                 // 落花：花期尾声最多
   peachLeaf:    [[8.5, 0], [9.5, 0.15], [10.5, 0.6], [11.5, 1], [30.0, 1], [31.5, 0.4], [32.5, 0]],  // 先花后叶，11 月落尽
-  peachFruit:   [[17.0, 0], [17.8, 0.6], [18.3, 1], [20.6, 1], [21.2, 0.3], [21.6, 0]],     // 水蜜桃 7 月
+  /* 桃果全程（2026-12-13 polish21 · 老黄："桃树发芽 — 桃花 — 青桃 — 熟桃"）：旧曲线只有 7 月熟桃一段，
+     5~6 月树上空着。现在花谢后（4 下）就坐果，青果一路长大、7 月转红 —— 大小 / 熟度另走两条标量曲线。
+     ⚠️ 四季代表日的取值逐位不变：春 4/12（x≈10.1）= 0、夏 7/10（x≈18.9）= 1、秋冬 = 0（env-phenology-unit 锁着）。 */
+  peachFruit:   [[11.4, 0], [12.0, 0.8], [12.6, 1], [20.6, 1], [21.2, 0.3], [21.6, 0]],     // 坐果 4下 → 采收 7 月底
+  peachFruitSize:[[11.4, 0.22], [13.5, 0.42], [16.0, 0.78], [17.8, 1], [21.6, 1], [22.4, 0.22]],  // 标量：幼果 → 成果
+  peachFruitRipe:[[15.8, 0], [17.2, 0.5], [18.0, 0.86], [18.6, 1], [21.6, 1], [22.4, 0]],         // 标量：青 → 红晕
+  /* 桃花开放度（标量）：花期前段是"花苞"（小、色深），盛花 = 1，谢花时收小（花瓣在落）。春代表日 = 1。 */
+  peachBloomOpen:[[7.0, 0.22], [8.0, 0.42], [8.6, 1], [10.4, 1], [11.0, 0.55], [12.0, 0.22]],
+  /* 青梅（只红梅挂果；腊梅是蜡梅科，不结梅子）：4 中坐果，6 月入梅时转黄 —— "黄梅时节家家雨"。 */
+  plumFruit:     [[10.8, 0], [11.6, 0.8], [12.3, 1], [16.4, 1], [17.0, 0.4], [17.6, 0]],
+  plumFruitSize: [[10.8, 0.45], [12.6, 0.8], [14.0, 1], [17.6, 1], [18.0, 0.45]],
+  plumFruitRipe: [[14.4, 0], [15.4, 0.6], [15.9, 1], [17.6, 1], [18.0, 0]],
   wisteriaBloom:[[9.5, 0], [10.0, 0.6], [10.5, 1], [12.6, 1], [13.2, 0.3], [13.6, 0]],      // 紫藤花 4中~5上
   wisteriaLeaf: [[10.0, 0], [10.8, 0.5], [11.8, 1], [30.5, 1], [31.5, 0.4], [32.3, 0]],     // 紫藤叶 4~11 月（落叶藤本）
   lotusLeaf:    [[8.2, 0], [9.0, 0.25], [10.0, 0.55], [11.0, 0.85], [11.6, 1], [28.5, 1], [30.0, 0.5], [31.5, 0.1], [32.0, 0]],  // 荷叶 3 月中出水、4 月中铺满
@@ -57,6 +68,17 @@ export const PHENO = {
   gardenWintersweet:[[3.4, 1], [4.0, 0.4], [4.5, 0], [33.3, 0], [34.0, 0.7], [34.6, 1]],       // 蜡梅 12中~2上（同园中腊梅曲线）
   gardenWintersweetLeaf:[[9.0, 0], [10.5, 0.7], [11.5, 1], [30.5, 1], [32.0, 0.2], [33.0, 0]], // 蜡梅叶：4 月展叶、11 月落尽（冬天只剩枝与花）
   gardenNandinaBerry:[[0.0, 1], [6.0, 1], [7.5, 0.3], [8.5, 0], [29.5, 0], [31.0, 0.6], [32.0, 1]], // 南天竹红果 11~3 月
+  /* ── 花圃补档（2026-12-13 polish21 · 老黄："花圃四季更迭，常绿常彩"）：旧花历 8 月下 ~ 9 月、2 月中 ~ 3 月上
+     两段没有当季的花。补四种苏州宅园常见花：迎春（早春）、芍药（牡丹之后）、玉簪（盛夏墙阴）、秋海棠（夏末秋初）。
+     ⚠️ ?garden2=0 时这四种不建（逃生口，见 15f）。 */
+  gardenJasmine:    [[3.6, 0], [4.3, 0.6], [4.8, 1], [7.2, 1], [7.9, 0.3], [8.4, 0]],          // 迎春 2中~3中
+  gardenJasmineLeaf:[[7.4, 0], [8.6, 0.6], [9.6, 1], [30.5, 1], [32.0, 0.3], [33.0, 0]],       // 迎春叶：花后展叶
+  gardenPaeonia:    [[11.9, 0], [12.3, 0.6], [12.7, 1], [14.0, 1], [14.6, 0.3], [15.0, 0]],    // 芍药 5上~5中（"立夏三朝看芍药"）
+  gardenPaeoniaLeaf:[[8.2, 0], [9.5, 0.5], [10.8, 1], [28.5, 1], [30.0, 0.3], [31.0, 0]],      // 芍药叶 3下~10 月
+  gardenHosta:      [[19.2, 0], [19.8, 0.6], [20.3, 1], [24.6, 1], [25.3, 0.3], [25.8, 0]],    // 玉簪 7中~8下
+  gardenHostaLeaf:  [[9.5, 0], [10.6, 0.5], [11.6, 1], [29.5, 1], [30.8, 0.3], [31.5, 0]],     // 玉簪叶 4~10 月
+  gardenBegonia:    [[22.3, 0], [23.0, 0.6], [23.5, 1], [27.8, 1], [28.6, 0.3], [29.0, 0]],    // 秋海棠 8中~10上
+  gardenBegoniaLeaf:[[15.5, 0], [16.8, 0.6], [17.8, 1], [29.5, 1], [30.6, 0.3], [31.2, 0]],    // 秋海棠叶 6~10 月
 };
 
 const ss = (t) => t * t * (3 - 2 * t);
@@ -113,6 +135,8 @@ export function phenoChannels(doy){
     plumRedShow: red, plumYellowShow: yellow, plumBlossomShow: Math.max(red, yellow),
     peachBlossomShow: v('peachBlossom'), peachPetalShow: v('peachPetal'),
     peachShow: v('peachLeaf'), peachFruitShow: v('peachFruit'),
+    peachFruitSize: v('peachFruitSize'), peachFruitRipe: v('peachFruitRipe'), peachBloomOpen: v('peachBloomOpen'),
+    plumFruitShow: v('plumFruit'), plumFruitSize: v('plumFruitSize'), plumFruitRipe: v('plumFruitRipe'),
     wisteriaBloom: v('wisteriaBloom'), wisteriaShow: v('wisteriaLeaf'),
     lilyShow: v('lotusLeaf'), lotusShow: flower, lotusPodShow: Math.max(flower, pod),
     lotusBud: stage[0] === 'lotusBud' ? stage[1] : 0,
@@ -124,6 +148,9 @@ export function phenoChannels(doy){
     gardenHydrangeaLeaf: v('gardenHydrangeaLeaf'), gardenMum: v('gardenMum'), gardenCamellia: v('gardenCamellia'),
     gardenNarcissus: v('gardenNarcissus'), gardenWintersweet: v('gardenWintersweet'),
     gardenWintersweetLeaf: v('gardenWintersweetLeaf'), gardenNandinaBerry: v('gardenNandinaBerry'),
+    gardenJasmine: v('gardenJasmine'), gardenJasmineLeaf: v('gardenJasmineLeaf'), gardenPaeonia: v('gardenPaeonia'),
+    gardenPaeoniaLeaf: v('gardenPaeoniaLeaf'), gardenHosta: v('gardenHosta'), gardenHostaLeaf: v('gardenHostaLeaf'),
+    gardenBegonia: v('gardenBegonia'), gardenBegoniaLeaf: v('gardenBegoniaLeaf'),
   };
 }
 

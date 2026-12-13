@@ -75,6 +75,19 @@
   #caption.show{opacity:1;transform:translateX(-50%) translateY(0)}
   #caption b{display:block;font-size:15px;letter-spacing:.3em;margin-bottom:4px;font-weight:600;color:#f7f0de}
   #caption span{display:block;font-size:12px;letter-spacing:.08em;line-height:1.7;opacity:.88}
+  /* 演示模式放大（polish21 · 12-24 分享：投影 / 大屏上 12px 字幕后排看不清）：按视口宽度放大，1080p ≈ 原来 1.6 倍、4K 再翻倍。 */
+  body.demo-on #caption{max-width:min(1100px,90vw);padding:14px 30px;bottom:6.5vh}
+  body.demo-on #caption b{font-size:clamp(16px,1.45vw,40px)}
+  body.demo-on #caption span{font-size:clamp(13px,1.02vw,28px)}
+  /* 片尾卡（polish21）：终章烟花之上，居中偏上；pointer-events:none 不挡操作 */
+  #demoCredits{position:fixed;left:50%;top:13vh;transform:translateX(-50%) translateY(10px);z-index:var(--z-caption,9);
+    text-align:center;color:#f7f0de;pointer-events:none;opacity:0;transition:opacity 1.2s,transform 1.2s;
+    text-shadow:0 2px 18px rgba(0,0,0,.65);user-select:none;max-width:90vw}
+  #demoCredits.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #demoCredits b{display:block;font-size:clamp(30px,4.2vw,110px);letter-spacing:.35em;font-weight:600;
+    font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif}
+  #demoCredits span{display:block;margin-top:.6em;font-size:clamp(15px,1.6vw,42px);letter-spacing:.25em;opacity:.95}
+  #demoCredits i{display:block;margin-top:1.1em;font-style:normal;font-size:clamp(12px,.95vw,26px);letter-spacing:.12em;opacity:.78}
   /* 悬停小字标签（2026-10-14）：跟随鼠标，非模态，pointer-events:none */
   #hover-label{position:fixed;z-index:var(--z-hover,7);pointer-events:none;
     padding:4px 11px;border-radius:5px;font-size:12px;letter-spacing:.1em;

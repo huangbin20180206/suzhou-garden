@@ -105,3 +105,32 @@ test('花圃四季：每季代表日只亮本季的花（春 二月兰+牡丹 ·
     assert.ok(at('summer')[k] > 0.95 && at('autumn')[k] > 0.95, k + ' 夏秋在');
   }
 });
+
+/* ── polish21（2026-12-13）：果与花的生长阶段 + 花圃补档 ── */
+test('阶段量在四季代表日不改旧画面：春桃花全开、夏桃全大全熟；青梅四季代表日都不出', () => {
+  assert.equal(at('spring').peachBloomOpen, 1);
+  assert.equal(at('summer').peachFruitSize, 1);
+  assert.equal(at('summer').peachFruitRipe, 1);
+  for (const s of ['spring', 'summer', 'autumn', 'winter']) assert.ok(at(s).plumFruitShow < NONE, `${s} plumFruitShow`);
+  for (const s of ['spring', 'autumn', 'winter']) assert.ok(at(s).peachFruitShow < NONE, `${s} peachFruitShow`);
+});
+test('桃的一年：3 月下旬是花苞（小）、5 月下是青果（未熟、偏小）、7 月中是熟桃', () => {
+  const bud = phenoChannels(doyOf(3, 21)), green = phenoChannels(doyOf(5, 20)), ripe = phenoChannels(doyOf(7, 15));
+  assert.ok(bud.peachBlossomShow > NONE && bud.peachBloomOpen < 0.6, `3/21 open=${bud.peachBloomOpen}`);
+  assert.ok(green.peachFruitShow > 0.5 && green.peachFruitRipe < 0.2 && green.peachFruitSize < 0.8, '5/20 青果');
+  assert.ok(ripe.peachFruitShow > 0.9 && ripe.peachFruitRipe > 0.95, '7/15 熟桃');
+});
+test('青梅：5 月中青、6 月下转黄，8 月已无', () => {
+  const g = phenoChannels(doyOf(5, 15)), y = phenoChannels(doyOf(6, 5)), none = phenoChannels(doyOf(8, 10));
+  assert.ok(g.plumFruitShow > 0.9 && g.plumFruitRipe < 0.1, `5/15 ripe=${g.plumFruitRipe}`);
+  assert.ok(y.plumFruitShow > 0.5 && y.plumFruitRipe > 0.5, `6/5 ripe=${y.plumFruitRipe}`);
+  assert.ok(none.plumFruitShow < NONE);
+});
+test('花圃"常彩"：一年 36 旬里每一刻至少有一种花在盛期（>0.5）', async () => {
+  const { PHENO, phenoAt } = await import('../src/12g-phenology.js');
+  const ks = Object.keys(PHENO).filter(k => k.startsWith('garden') && !/Leaf$/.test(k));
+  for (let x = 0; x < 36; x += 0.25){
+    const best = Math.max(...ks.map(k => phenoAt(k, x)));
+    assert.ok(best > 0.5, `旬坐标 ${x} 没有当季花（最大 ${best.toFixed(2)}）`);
+  }
+});

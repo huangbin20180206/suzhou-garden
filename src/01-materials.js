@@ -619,6 +619,9 @@ export const MAT = {
      出来的是一颗高饱和深红（用户截图里读作"圣女果"）。
      塑料感另有两个来源：roughness 0.5（果面不该有这么强的镜面）+ envMapIntensity 0.7。 */
   peachFruit: new THREE.MeshStandardMaterial({ color:0xFFFFFF, roughness:0.62, metalness:0.0, envMapIntensity:0.35 }),
+  /* 青梅（2026-12-13 polish21）：只挂红梅；青 → 黄梅的颜色由 06l installFruitStages 的 uRipe 驱动，实例色只给深浅。
+     ⚠️ 要登进 12f SEASON_PRESENCE（plumFruitShow，按 count 截前缀）与 09-lights 的 INSTANCE_MERGE_SKIP_MATS。 */
+  plumFruit: new THREE.MeshStandardMaterial({ color:0xFFFFFF, roughness:0.55, metalness:0.0, envMapIntensity:0.35 }),
   peachPetal: new THREE.MeshStandardMaterial({ map:makePeachPetalTex(), color:0xFFFFFF, roughness:0.92, metalness:0.0, envMapIntensity:0.2, side:THREE.DoubleSide, alphaTest:0.45 }),
   lily:     new THREE.MeshStandardMaterial({ color:0x3E7A34, roughness:0.7,  envMapIntensity:0.5, side:THREE.DoubleSide }),
   /* ── 程序化荷花的杆 + 萼（2026-11-08 新增，专治"光杆/光秃绿锥"）──────────────

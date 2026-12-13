@@ -355,8 +355,24 @@ export function lightningStrikeNow(){ LIGHTNING.next = -1e9; }
       否则其后全园布局整体前移且不报错）；② `raycast = () => {}`（别挡"视线是否被挡"类判定）；
       ③ `userData.aoSkip = true`（不进 GTAO 法线 pass —— 同闪电/彩虹：亮片被当成实体会
       写成一块黑）。 */
+/* 彩蛋字可换（2026-12-13 polish21 · 12-24 分享：在天上炸出公司名 / 口号）：?fw=字（1~4 个字，URL 编码），
+   缺省仍是「2027」（门禁、默认画面一位不变）。汉字比数字宽一倍 ⇒ 按字宽重排字距，4 个汉字时整体缩到 0.78。
+   一弹一字：字数 < 4 时只齐射前 n 弹（其余槽照常走普通烟花）。 */
+const FW_WORD = (() => {
+  try {
+    const m = /[?&]fw=([^&#]*)/.exec(location.search);
+    if (m){
+      const w = [...decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()].filter(c => c.trim()).slice(0, 4).join('');
+      if (w) return w;
+    }
+  } catch { /* 非法编码 ⇒ 用缺省 */ }
+  return '2027';
+})();
+const FW_WORD_N = [...FW_WORD].length;
+const FW_CJK = /[^\x00-\x7F]/.test(FW_WORD);
+const FW_WORD_K = FW_CJK && FW_WORD_N >= 4 ? 0.78 : FW_CJK && FW_WORD_N === 3 ? 0.9 : 1;   // 汉字整体缩放
 const FW_SHELLS = 4;                 // 同时在空的弹数（错峰升空）
-const FW_SPARKS = 190;               // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**
+const FW_SPARKS = FW_CJK ? 560 : 190;   // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**；汉字笔画多，190 颗描不出字（polish21 截图实测）⇒ 560
 const FW_RISE = 1.15;                // 升空时长（s）
 const FW_LIFE = 2.7;                 // 绽放后存活（s）
 const FW_GRAV = 4.6;                 // 火花重力（m/s²，比真重力小 ⇒ 更有"飘"感）
@@ -377,19 +393,22 @@ const FW_VOL = { x0: -38, x1: 38, y0: 26, y1: 52, z0: -72, z1: -26 };
    ⚠️ 字形点云用 canvas 2D 现描（系统粗体，**不依赖字体文件**），按**索引等距**抽样：
       · 等距抽样是**确定性**的，且**不消耗任何随机流**（连本模块的私有流都不动）；
       · 点密不匀是特性不是缺陷 —— 用户要的正是"不用特别工整，看得出来就行"。 */
-const FW_WORD = '2027';
 const FW_DIGIT_H = 16.0;        // 字高刻度（m）：字形实际高 ≈0.62×此值 ⇒ 79m 外约 125px
 const FW_FIN_EVERY = 12;        // 每 N 发普通烟花之后来一次彩蛋
 const FW_FIN_GAP = 11.0;        // 字距（m）：字形宽 ≈0.49×字高刻度 ⇒ 留约 3m 字缝（太开会散）
+/* 实际字距：数字沿用 11m（缺省逐位不变）；汉字字形宽 ≈0.92×字高刻度 ⇒ 字宽 + 3m 字缝 */
+const FW_GAP_REAL = FW_CJK ? FW_DIGIT_H * FW_WORD_K * 0.92 + 3.0 : FW_FIN_GAP;
 const FW_FIN_PAL = [0xFFD24A, 0xFF4A3A, 0xFF4AD0, 0x38E0C8];   // 四字四色：金 / 朱 / 品红 / 青碧
 function makeDigitTargets(nSpark){
-  return [...FW_WORD].map((ch, di) => {
-    const W = 200, H = 260;
+  const chars = [...FW_WORD];
+  const out4 = chars.map((ch, di) => {
+    const W = FW_CJK ? 270 : 200, H = 260;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#fff';
-    g.font = 'bold 230px sans-serif';
+    g.font = FW_CJK ? 'bold 225px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",sans-serif'
+                    : 'bold 230px sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(ch, W / 2, H / 2 + 6);
     const d = g.getImageData(0, 0, W, H).data;
@@ -414,14 +433,17 @@ function makeDigitTargets(nSpark){
     const ct = Math.cos(tilt), st = Math.sin(tilt);
     for (let i = 0; i < nSpark; i++){
       const p = pts[Math.floor(i * pts.length / nSpark)];
-      const x0 = (p[0] - W / 2) / H * FW_DIGIT_H * scl;
-      const y0 = (H / 2 - p[1]) / H * FW_DIGIT_H * scl;
-      out[i*3+0] = (x0 * ct - y0 * st) + dx + (_fwr() - 0.5) * 0.34;
-      out[i*3+1] = (x0 * st + y0 * ct) + dy + (_fwr() - 0.5) * 0.34;
+      const x0 = (p[0] - W / 2) / H * FW_DIGIT_H * scl * FW_WORD_K;
+      const y0 = (H / 2 - p[1]) / H * FW_DIGIT_H * scl * FW_WORD_K;
+      const jit = FW_CJK ? 0.16 : 0.34;      // 汉字笔画细密：抖动减半（数字沿用 0.34，缺省逐位不变）
+      out[i*3+0] = (x0 * ct - y0 * st) + dx + (_fwr() - 0.5) * jit;
+      out[i*3+1] = (x0 * st + y0 * ct) + dy + (_fwr() - 0.5) * jit;
       out[i*3+2] = ((i % 7) - 3) * 0.09 + (_fwr() - 0.5) * 0.36;
     }
     return out;
   });
+  while (out4.length < FW_SHELLS) out4.push(new Float32Array(nSpark * 3));   // 字数 < 4：空槽（不齐射，见 tickFireworks）
+  return out4;
 }
 export const FIREWORKS = {
   force: null,          // 产品侧**权威开关**：null=按季节/时辰自动；true/false=强制（探针用）
@@ -656,9 +678,9 @@ export function tickFireworks(dt){
            第一版放 (0,42,−46)：那里是 **22.6°** ⇒ 整幅字在画面上缘之外（实测贡献只有 331px、
            横向只剩几小段）。改到 (0,34,−52) ⇒ 字心 15.6°、字顶 19.6° ✓ 全在框内。 */
         F.sinceFin = 0; F.finale++;
-        const cx = 0, cy = 34, cz = -52, gap = FW_FIN_GAP;
-        for (let i = 0; i < FW_SHELLS; i++){
-          const bx = cx + (i - (FW_SHELLS - 1) / 2) * gap;
+        const cx = 0, cy = 34, cz = -52, gap = FW_GAP_REAL, nW = Math.min(FW_SHELLS, FW_WORD_N);
+        for (let i = 0; i < nW; i++){
+          const bx = cx + (i - (nW - 1) / 2) * gap;
           _fwPos[i*3] = bx; _fwPos[i*3+1] = cy; _fwPos[i*3+2] = cz;
           _fwLaunch[i*3] = bx * 0.72 + (_fwr() - 0.5) * 2.5;
           _fwLaunch[i*3+1] = 2.0;
@@ -668,8 +690,8 @@ export function tickFireworks(dt){
           _fwStart[i] = F.t;                 // ⚠️ 四发**同一个**发射时刻 = 齐射（不是错峰）
           _fwFin[i] = 1;
         }
-        F.shots += FW_SHELLS;
-        F.lastCol = '彩蛋 · 2027';
+        F.shots += nW;
+        F.lastCol = '彩蛋 · ' + FW_WORD;
         /* 等字读完再排下一发：彩蛋寿命 = 升空 1.15 + 存活 2.7×2.4 ≈ 7.6s
            （2026-10-07 从 5.2 加长到 8.8 —— 老黄要"燃放过程和持续时间再长一些"） */
         F.next = F.t + FW_RISE + 8.8;

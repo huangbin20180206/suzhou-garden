@@ -759,8 +759,108 @@ export function makePeachTree(x, z, scale = 1, baseY = 0, opts = {}){
   g.add(petalInst);
   }
 
+  /* ── 青梅（2026-12-13 polish21 · 老黄："梅花的过程演变"）：只给红梅（opts.greenFruit）。
+     花谢后 4 中坐果，青果长大，6 月入梅转黄（大小 / 熟度由 installFruitStages 的 uniform 驱动）。
+     ⚠️ 走**自己的**种子流 R3（不碰 R2）：本块放在函数最末，R2 的抽数与顺序一位不变 ⇒ 这株梅的
+        枝 / 花 / 苞 / 叶逐字不变，只多一张实例网格（layout-fingerprint 需重出基线，有意变更）。
+     ⚠️ ?fruitstage=0 不建（逃生口）。 */
+  if (opts.greenFruit && FRUIT_STAGE_ON){
+    const R3 = mulberry32(((Math.round(x * 1000) * 2971215073) ^ (Math.round(z * 1000) * 433494437)) >>> 0);
+    const r3 = (a, b) => a + R3() * (b - a);
+    const pfGeo = new THREE.SphereGeometry(0.028, 9, 7);
+    pfGeo.scale(1, 1.1, 0.94);
+    const pfN = 96;
+    const pfInst = new THREE.InstancedMesh(pfGeo, MAT.plumFruit, pfN);
+    const pfA = new THREE.Color(0xE9C24C), pfB = new THREE.Color(0xD99A3A);
+    const pool = twigs.length ? twigs : mainBranches;
+    const raw = [];
+    for (let i = 0; raw.length < pfN && i < pfN * 4; i++){
+      const tw = pool[(i * 7 + ((R3() * 5) | 0)) % pool.length];
+      const t = r3(0.30, 0.92);
+      raw.push({ p: tw.getPointAt(t), tan: tw.getTangentAt(t).normalize() });
+    }
+    spread(raw).slice(0, pfN).forEach((o, i) => {
+      const lat = aroundAxis(o.tan, i * 2.39996 + r3(-0.6, 0.6));
+      const dir = lat.clone().addScaledVector(_up, -1.1).normalize();
+      _p.copy(o.p).addScaledVector(dir, 0.03);
+      _q.setFromUnitVectors(_up, dir.negate());
+      const k = r3(0.85, 1.15);
+      _s.set(k, k, k);
+      _m.compose(_p, _q, _s); pfInst.setMatrixAt(i, _m);
+      pfInst.setColorAt(i, pfA.clone().lerp(pfB, R3()).offsetHSL(r3(-0.015, 0.015), 0, r3(-0.04, 0.03)));
+    });
+    pfInst.count = pfN;
+    pfInst.name = 'plumFruit';
+    pfInst.castShadow = false;
+    pfInst.instanceMatrix.needsUpdate = true;
+    if (pfInst.instanceColor) pfInst.instanceColor.needsUpdate = true;
+    g.add(pfInst);
+  }
+
   g.userData.peachTree = true;
   return g;
+}
+
+/* ══ 果与花的"生长阶段"（2026-12-13 polish21 · 老黄："桃树发芽 — 桃花 — 青桃 — 熟桃，梅花的过程演变"）══
+   花历曲线（12g）只给"有没有 / 有多少"；这里再给三条**标量**，让同一批实例在一年里**长**出来：
+     · 桃花开放度 peachBloomOpen：花期前段是花苞（缩到 ~0.2、色深胭脂），盛开 = 1，谢花时收小；
+     · 桃果 peachFruitSize / peachFruitRipe：4 下坐果、青果渐大、7 月转红晕；
+     · 青梅 plumFruitSize / plumFruitRipe：4 中坐果、6 月入梅转黄。
+   做法：onBeforeCompile 注入共享材质（不能克隆：12f 的存在性表按材质同一性认领），uniform 每帧由
+   12f applyPresence 调 applyFruitStages(p) 写入。四季代表日的取值都是 1（夏桃 = 熟、春花 = 盛开）
+   ⇒ 默认四季画面逐像素不变；**只有**拨到中间日子（光阴流转 / 节令 / API doy）时才看得到阶段。
+   ⚠️ 链式包装既有 onBeforeCompile（12f installSnow 也会包这几份材质，先后不论都要串得上）。
+   ⚠️ ?fruitstage=0：不注入、不建青梅（逃生口）。 */
+export const FRUIT_STAGE_ON = (() => { try { return !/[?&]fruitstage=0\b/.test(location.search); } catch { return true; } })();
+export const FRUIT_STAGE = {
+  peachSize: { value: 1 }, peachRipe: { value: 1 }, bloomOpen: { value: 1 },
+  plumSize: { value: 1 }, plumRipe: { value: 1 },
+};
+function stageInject(m, tag, vtx, frag, unis){
+  if (!m || m.userData.fruitStage) return;
+  m.userData.fruitStage = tag;
+  const prevCB = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r){
+    if (prevCB) prevCB.call(this, sh, r);
+    let decl = '';
+    for (const k in unis){ sh.uniforms[k] = unis[k]; decl += 'uniform float ' + k + ';\n'; }
+    sh.vertexShader = decl + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vtx);
+    sh.fragmentShader = decl + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + frag);
+  };
+  m.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|fs:' + tag; };
+  m.needsUpdate = true;
+}
+export function installFruitStages(){
+  if (!FRUIT_STAGE_ON) return false;
+  const F = FRUIT_STAGE;
+  /* 桃果：以果自身为原点缩放（transformed 是实例局部坐标）；青 → 红晕按实例色插值，青色带一点明暗随实例色走。 */
+  stageInject(MAT.peachFruit, 'peach', 'transformed *= uFsSize;',
+    'float _fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
+    'vec3 _fg = vec3(0.50, 0.66, 0.30) * (0.75 + 0.45 * _fl);\n' +
+    'diffuseColor.rgb = mix(_fg, diffuseColor.rgb, uFsRipe);',
+    { uFsSize: F.peachSize, uFsRipe: F.peachRipe });
+  stageInject(MAT.plumFruit, 'plum', 'transformed *= uFsSize;',
+    'float _fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));\n' +
+    'vec3 _fg = vec3(0.56, 0.74, 0.26) * (0.85 + 0.35 * _fl);\n' +
+    'diffuseColor.rgb = mix(_fg, diffuseColor.rgb, uFsRipe);',
+    { uFsSize: F.plumSize, uFsRipe: F.plumRipe });
+  /* 桃花：花苞小而色深（胭脂），开放后回到原色；开放度 1 时乘子恰为 1 ⇒ 盛花画面逐位不变。 */
+  stageInject(MAT.peachBlossom, 'bloom', 'transformed *= uFsOpen;',
+    'diffuseColor.rgb *= mix(vec3(0.95, 0.46, 0.60), vec3(1.0), smoothstep(0.3, 0.95, uFsOpen));',
+    { uFsOpen: F.bloomOpen });
+  return true;
+}
+installFruitStages();
+const _fsv = (v, d) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d);
+/** 每帧由 12f applyPresence 调：把参数集里的三组阶段量写进 uniform（缺省 = 1，旧画面）。 */
+export function applyFruitStages(p){
+  if (!FRUIT_STAGE_ON || !p) return;
+  const F = FRUIT_STAGE;
+  F.peachSize.value = Math.max(0.05, _fsv(p.peachFruitSize, 1));
+  F.peachRipe.value = _fsv(p.peachFruitRipe, 1);
+  F.bloomOpen.value = Math.max(0.05, _fsv(p.peachBloomOpen, 1));
+  F.plumSize.value = Math.max(0.05, _fsv(p.plumFruitSize, 1));
+  F.plumRipe.value = _fsv(p.plumFruitRipe, 1);
 }
 
 /* ══ 梅（2026-10-06 · 老黄："院内布景是否也讲究梅兰竹菊…在院子里加两株梅花，一株腊梅一株红梅，
@@ -824,6 +924,7 @@ export function makePlumTree(x, z, scale = 1, baseY = 0, kind = 'red'){
     witherColor: new THREE.Color(red ? 0x8A5238 : 0xBBA52E),
     /* 干/枝与叶也各换一份材质：梅的树皮更冷更暗（灰褐），叶更墨绿 —— 远看的整体色调就分开了。 */
     trunkMat: MAT.plumTrunk, leafMat: MAT.plumLeaf,
+    greenFruit: red,                       // 青梅只挂红梅（polish21；腊梅是蜡梅科，不结梅子）
     /* 花色（老黄三连："腊梅是淡黄色到黄色"、"再黄一些，感觉有点偏金色"、
        2026-10-09 三轮："腊梅花黄色还是不够正，颜色再调得蜡黄"）：
        红梅 = 暖胭脂 → 正红（压掉蓝通道，避免"紫红/暗粉"）；

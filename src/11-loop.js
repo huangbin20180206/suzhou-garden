@@ -656,12 +656,23 @@ HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：�
    · demoSetEnv：把整站环境（季节/时辰/天气）一次写进去并立刻落位 —— 演示不能等 2.8s 过渡，
      否则 6 秒的停留里有近一半是"正在变色"。
    · demoVisitPhase：第 4 站要等主客坐下喝茶，08d 自己不 import 16-actors（同一条纪律）。 */
+/* polish21（2026-12-13 · 12-24 分享）：演示站可再带 doy（指定日子）/ festival（上元灯会）/ fireworks（烟花 + 立刻彩蛋齐射）。
+   演示开的烟花记在 _demoFw：换到不放烟花的站、或手动停演示时还回"自动"（force=null，产品缺省）。 */
+let _demoFw = false;
 HOOKS.demoSetEnv = (s) => {
   try {
-    if (s.season) setEnv('season', s.season);
-    if (s.time) setEnv('time', s.time);
-    if (s.weather) setEnv('weather', s.weather);
+    if (_demoFw && !s.fireworks){ setFireworksForce(null); _demoFw = false; }
+    /* 一次 applyState（via 'demo'）：季节回执不弹（演示里一闪而过的"冬：暴雨不可用"是噪声），收灯会的策略同 api。
+       顺序语义同旧的三次 setEnv：season → doy（给了 doy 以 doy 为准）→ time → weather。 */
+    const want = {};
+    if (s.season) want.season = s.season;
+    if (Number.isFinite(s.doy)) want.doy = s.doy;
+    if (s.time) want.time = s.time;
+    if (s.weather) want.weather = s.weather;
+    if (Object.keys(want).length) applyState(want, { via: 'demo' });
+    if (s.festival) toggleFestival(true);         // 灯会自己切夜、冬天拨到上元（2/20 望月）
     settleEnv();                                  // 立刻落位，不等插值
+    if (s.fireworks){ setFireworksForce(true); fireworksFinaleNow(); _demoFw = true; }
     /* 回读校验（2026-12-10）：天气/季节有互斥规则（见 12a 的 WEATHER_RULES）与非法值兜底
        （applyState 里 weatherAllowed 不合法 ⇒ 静默回 clear）。演示站配错时会**安静地**少一个效果，
        所以这里回读一次：对不上就在控制台喊一声，别让讲的人到现场才发现"雨没下"。
@@ -671,6 +682,17 @@ HOOKS.demoSetEnv = (s) => {
                    '（互斥规则或非法值，见 12a-presets WEATHER_RULES）');
     }
   } catch (e) { console.warn('[demo] 环境切换失败：', e); }
+};
+/* 光阴流转（polish21）：演示站里按帧推进日子，短过渡（dur）让花木连续地长，不逐日跳。 */
+HOOKS.demoSetDoy = (doy, dur = 0.25) => {
+  try { applyState({ doy }, { via: 'demo', dur }); } catch { /* 拨不动不拦演示 */ }
+};
+/* 手动停演示：演示开的烟花 / 灯会收掉（演完自然结束时保留终章的烟花，让画面停在高潮上）。 */
+HOOKS.demoCleanup = () => {
+  try {
+    if (_demoFw){ setFireworksForce(null); _demoFw = false; }
+    if (ENV.festival) toggleFestival(false);
+  } catch { /* 收不动不拦 */ }
 };
 HOOKS.demoVisitPhase = () => {
   try { return actorVisit().phase || ''; } catch { return ''; }

@@ -16,6 +16,7 @@ import { renderer } from './02-scene.js';
 import { world } from './02-scene.js';
 import { markCasterBoxDirty, fitShadowCamera } from './09-lights.js';
 import { treeLanternInsts } from './06i-trees.js';
+import { applyFruitStages } from './06l-orchard.js';
 import { PRECIP_INDOOR } from './12e-precip.js';
 import { HOOKS } from './00-config.js';
 /* ⚠️ 灯会的 4 个材质与挂灯收集**住在 12c**：存在性表要按它们开合（河灯/烛焰/灯串），
@@ -89,6 +90,7 @@ const SEASON_PRESENCE = [
      全植物用一种材质的话季节只能整棵树显/隐，做不出"春开花 → 夏结果 → 秋叶黄"。 */
   ['peachShow',[MAT.peachLeaf, MAT.plumLeaf]], ['peachBlossomShow',[MAT.peachBlossom]],
   ['peachFruitShow',[MAT.peachFruit]], ['peachPetalShow',[MAT.peachPetal]],
+  ['plumFruitShow',[MAT.plumFruit]],          // 青梅（polish21）：红梅 4中~6 月
   /* 梅（2026-10-06）：两株梅的**花**各自独立通道（腊梅深冬开、红梅冬末春初开），
      树干与枝不进表 —— 梅是落叶小乔木，冬天要留"疏影横斜"的骨相（进表就会被整株收掉）。 */
   /* ⚠️ 花苞（MAT.plumBud）与凋谢（MAT.plumWithered）两份材质必须一起登进这张表 ——
@@ -195,6 +197,8 @@ export function applyPresence(p){
   presenceCount(MAT.plumLeaf, 'peachShow', true, p);      // 梅叶跟桃叶同一季节通道（冬落尽）
   presenceCount(MAT.peachFruit, 'peachFruitShow', true, p);
   presenceCount(MAT.peachPetal, 'peachPetalShow', true, p);
+  presenceCount(MAT.plumFruit, 'plumFruitShow', true, p);
+  applyFruitStages(p);                                     // 桃花开放度 / 桃梅果大小与熟度（polish21，06l）
   /* 河灯/灯串是 InstancedMesh：count=0 ⇒ three 不提交、GTAO 也改不动
      （同紫藤那条路的理由）。非灯会态零 draw call。 */
   presenceCount(riverLampMat, 'festivalShow', false, p);

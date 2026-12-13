@@ -879,7 +879,8 @@ export function applyState(next = {}, opts = {}){
   /* ⑨ 季节回执（polish11 · T3）：换季会让部分天气按钮变灰（如冬季的暴雨/雪霁），
      而灰按钮在触屏上点了**毫无反应**（只有原生 title，hover 又不存在）⇒ 这里主动说一声。
      只在本季确实有被禁的天气时提示，文案按实际被禁项拼；非换季路径（只拨时辰等）不触发。 */
-  if ((hasSeason || hasDoy) && ENV.season !== before.season){
+  /* polish21：演示的光阴流转一秒跨好几个季节，回执会刷屏 ⇒ via 'demo' 不说。 */
+  if ((hasSeason || hasDoy) && ENV.season !== before.season && via !== 'demo'){
     const off = Object.keys(ENV_WEATHER)
       .filter(w => !ENV_WEATHER[w].hidden && weatherMutexReason(w, ENV.season) !== null)
       .map(w => ENV_WEATHER[w].weatherLabel);

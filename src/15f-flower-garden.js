@@ -75,6 +75,18 @@ const SPECIES = {
   wintersweet:{ ch: 'gardenWintersweet', leafCh: 'gardenWintersweetLeaf', leaf: 0x557A34, head: 'small', hr: 0.030, h: [1.5, 1.9], lr: 0.65, shrub: true, twigs: true,
               cols: [0xF2CE4A, 0xE8C040, 0xF6D860], perHead: 60 },
 };
+/* 花圃补档（2026-12-13 polish21 · 老黄："花圃四季更迭，常绿常彩"）：补齐 2 中 ~ 3 中、5 月、8 下 ~ 9 月三段空档。
+   迎春（牡丹台两端，绿枝黄花）/ 芍药（W·E 两团，牡丹之后）/ 玉簪（北墙下墙阴，白花）/ 秋海棠（SW·SE 两团，粉）。
+   ⚠️ ?garden2=0 不建（逃生口）；随机走独立流 prng2（不碰 prng ⇒ 原有每一株位置 / 颜色逐字不变）。 */
+SPECIES.jasmine = { ch: 'gardenJasmine', leafCh: 'gardenJasmineLeaf', leaf: 0x5E8A3A, head: 'small', hr: 0.024, h: [0.75, 0.95], lr: 0.62, shrub: true, twigs: true, twigCol: 0x4E7A36,
+                    cols: [0xF6D23A, 0xF0C82E, 0xF8DC52], perHead: 70 };
+SPECIES.paeonia = { ch: 'gardenPaeonia', leafCh: 'gardenPaeoniaLeaf', leaf: 0x4F7E38, head: 'peony', hr: 0.078, h: [0.50, 0.70], lr: 0.26, blades: 9, mound: true,
+                    cols: [0xF0A8BC, 0xFBF1EC, 0xC8345A, 0xF4C4D2], perHead: 3 };
+SPECIES.hosta =   { ch: 'gardenHosta', leafCh: 'gardenHostaLeaf', leaf: 0x5A8C48, head: 'trumpet', hr: 0.050, h: [0.60, 0.85], lr: 0.30, blades: 8, mound: true, spike: true,
+                    cols: [0xFBFAF4, 0xF2F0FA, 0xF8F6EA], perHead: 7 };
+SPECIES.begonia = { ch: 'gardenBegonia', leafCh: 'gardenBegoniaLeaf', leaf: 0x4C7A3E, head: 'cup', hr: 0.046, h: [0.40, 0.55], lr: 0.18, blades: 7, mound: true,
+                    cols: [0xF07898, 0xE45C84, 0xF4A0BA, 0xEA6E92], perHead: 12 };
+export const GARDEN2_ON = (() => { try { return !/[?&]garden2=0\b/.test(location.search); } catch { return true; } })();
 /* 菊：各团分色（宅园菊花讲究"一团一色"，不做彩虹混种） */
 const MUM_BY_DRIFT = { W: [0xE8B923, 0xF0C840], SW: [0xF2EEE0, 0xE6E1CF], SE: [0xA45AA8, 0xC07AB8] };
 
@@ -300,7 +312,7 @@ function plantSpecies(key, roots, prng, colsFor){
   const heads = new THREE.InstancedMesh(headGeo(sp.head), headMat, roots.length * sp.perHead);
   let twigs = null;
   if (sp.twigs || sp.canes || sp.spike){
-    const tm = new THREE.MeshStandardMaterial({ color: sp.canes ? 0x6B5A34 : sp.spike ? sp.leaf : 0x4A3626, roughness: 0.9 });
+    const tm = new THREE.MeshStandardMaterial({ color: sp.twigCol ?? (sp.canes ? 0x6B5A34 : sp.spike ? sp.leaf : 0x4A3626), roughness: 0.9 });
     /* spike（蜀葵）：用直茎几何；其余沿用 twigGeo（分叉枝 / 南天竹茎）。 */
     twigs = new THREE.InstancedMesh(sp.spike ? stalkGeo() : twigGeo(!!sp.canes), tm, roots.length);
     twigs.castShadow = true; twigs.receiveShadow = true;
@@ -1075,6 +1087,26 @@ export function makeFlowerGarden(){
       if (n){ im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere && im.computeBoundingSphere(); }
     }
     g.userData.gate = { x: GATE.dx, z: GATE.z, hw, h: GATE.h, x0: GATE.x0, x1: GATE.x1 };
+  }
+
+  /* ⑦ 花圃补档（polish21，见 SPECIES.jasmine 一段）：放在最后、走独立流 prng2 —— 上面每一株一位不变。
+     位置都避开南缘洞门墙（z > −8.6 的点丢掉）与既有的灌木根部。 */
+  if (GARDEN2_ON){
+    const prng2 = mulberry32(20261213);
+    const away = (pts, list, r) => pts.filter(([x, z]) => list.every(([a, b]) => Math.hypot(x - a, z - b) > r));
+    const south = (pts) => pts.filter(([, z]) => z < -8.6);
+    const add = [];
+    /* 迎春：牡丹台东西两端的台沿上，枝条外探 */
+    const jas = [0.07, 0.93].map(t => { const [x, z] = blobEdge(TER, Math.PI * t); return [x + (t < 0.5 ? 0.25 : -0.25), z - 0.05, terTop]; });
+    add.push(plantSpecies('jasmine', jas, prng2));
+    /* 芍药：W / E 两团的内圈（牡丹谢后接上） */
+    add.push(plantSpecies('paeonia', south(['W', 'E'].flatMap(k => scatterDrift(D[k], 0.62, prng2, 0.62))), prng2));
+    /* 玉簪：北墙下两小团（NW / NE），让开蜡梅、南天竹与芭蕉 */
+    const shrubs = [[34.2, -16.6], [36.55, -16.85], [43.45, -16.85], [GARDEN_BANANA.x, GARDEN_BANANA.z]];
+    add.push(plantSpecies('hosta', away(['NW', 'NE'].flatMap(k => scatterDrift(D[k], 0.34, prng2, 0.92)), shrubs, 0.7), prng2));
+    /* 秋海棠：SW / SE 两团（萱草谢后接上） */
+    add.push(plantSpecies('begonia', south(['SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.34, prng2, 0.85))), prng2));
+    for (const s of add){ g.add(s.leaves); if (s.heads.count > 0) g.add(s.heads); if (s.twigs) g.add(s.twigs); species.push(s); }
   }
 
   g.userData.species = species;

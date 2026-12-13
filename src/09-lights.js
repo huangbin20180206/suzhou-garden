@@ -59,7 +59,7 @@ export function validateGeometry(g, tag){
    拼起来会让"春天只剩第一棵树长叶"、灯会挂点错位 ⇒ 一律不动。风摆材质另由 windParams 判。 */
 const INSTANCE_MERGE_SKIP_MATS = new Set([
   MAT.wisteria, MAT.wisteriaLeaf, MAT.peachLeaf, MAT.plumLeaf, MAT.peachFruit, MAT.peachPetal,
-  MAT.peachBlossom, MAT.plumBlossomRed, MAT.plumBlossomYellow, MAT.plumBud, MAT.plumWithered,
+  MAT.plumFruit, MAT.peachBlossom, MAT.plumBlossomRed, MAT.plumBlossomYellow, MAT.plumBud, MAT.plumWithered,
   MAT.willowLeaf, MAT.leaf, MAT.lily, MAT.lotus,
 ]);
 /* 祖先 userData 里允许出现的"惰性"键（只在建模期用、运行期没人读）：屋面高度场。 */

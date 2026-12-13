@@ -1,4 +1,4 @@
-# 布局指纹基线（T0）网格数=129 总指纹=2510434600
+# 布局指纹基线（T0）网格数=140 总指纹=570661691
 # 采样条件：bootDonePromise 已 resolve → season=summer → hour=12.5 → ENV.t>=1 → settle 2 帧
 # 排除：name∈{mistField}、geom∈{RingGeometry}（动画驱动，非流产物）
 -|36|PlaneGeometry	首实例=0.00,0.00,0.00	hash=3270752197
@@ -39,14 +39,19 @@
 #4a3626|1|BufferGeometry	首实例=34.20,-0.32,-16.60	hash=1226818838
 #4a6a30|4|BufferGeometry	首实例=36.55,-0.22,-16.85	hash=916486021
 #4c7a36|10|BufferGeometry	首实例=39.42,0.44,-16.27	hash=2327663307
+#4c7a3e|48|BufferGeometry	首实例=35.04,-0.09,-9.30	hash=2389272525
+#4e7a36|2|BufferGeometry	首实例=43.44,0.44,-15.92	hash=3685752931
 #4e8034|5|BufferGeometry	首实例=34.58,-0.26,-14.47	hash=3664365907
 #4e8034|5|BufferGeometry	首实例=34.58,-0.26,-14.47	hash=726179605
 #4e8c36|13581|BufferGeometry	首实例=-25.43,3.30,-20.49	hash=1639689203
 #4e8c36|13824|BufferGeometry	首实例=-26.10,3.65,19.90	hash=481808054
 #4e8c36|13968|BufferGeometry	首实例=14.73,2.89,-20.67	hash=541077325
+#4f7e38|23|BufferGeometry	首实例=34.64,-0.24,-13.82	hash=388676855
 #557a34|1|BufferGeometry	首实例=34.20,0.34,-16.60	hash=4022207071
 #56803c|499|BufferGeometry	首实例=33.72,-0.30,-14.28	hash=3851094924
 #5a8a3a|117|BufferGeometry	首实例=33.83,-0.27,-13.53	hash=3471137583
+#5a8c48|18|BufferGeometry	首实例=33.31,-0.37,-16.77	hash=1449041208
+#5a8c48|18|BufferGeometry	首实例=33.31,-0.37,-16.77	hash=221587019
 #5e7a3a|16|BufferGeometry	首实例=-2.11,0.09,0.02	hash=333917428
 #5e7a3a|17|BufferGeometry	首实例=-2.10,0.10,-0.02	hash=3355674940
 #5e7a3a|18|BufferGeometry	首实例=-2.09,0.08,0.02	hash=1938200338
@@ -61,6 +66,7 @@
 #5e7a3a|23|BufferGeometry	首实例=-2.04,0.08,0.06	hash=2983793080
 #5e7a3a|44|BufferGeometry	首实例=-4.59,0.10,0.06	hash=1883439287
 #5e7a3a|60|BufferGeometry	首实例=-2.34,0.09,0.04	hash=3055500624
+#5e8a3a|2|BufferGeometry	首实例=43.44,0.77,-15.92	hash=671674023
 #5e8a48|23|BufferGeometry	首实例=43.04,-0.15,-15.24	hash=3739016138
 #6b5a34|4|BufferGeometry	首实例=36.55,-0.22,-16.85	hash=3431889115
 #6ba340|4000|BufferGeometry	首实例=1.02,2.99,0.34	hash=2710491843
@@ -101,10 +107,13 @@
 #ffffff|0|BufferGeometry	首实例=-29.53,4.46,-22.03	hash=2166136261
 #ffffff|0|PlaneGeometry	首实例=-0.34,0.03,1.35	hash=2166136261
 #ffffff|0|PlaneGeometry	首实例=0.51,0.05,-1.04	hash=2166136261
+#ffffff|0|SphereGeometry	首实例=0.78,2.37,-0.59	hash=2166136261
+#ffffff|126|ConeGeometry	首实例=33.33,-0.12,-16.76	hash=4181377210
 #ffffff|130|LatheGeometry	首实例=1.04,3.09,0.39	hash=3370350577
 #ffffff|130|LatheGeometry	首实例=0.50,2.66,-0.23	hash=4087805318
 #ffffff|1303|BufferGeometry	首实例=-1.13,3.78,0.31	hash=389301582
 #ffffff|1319|BufferGeometry	首实例=-1.07,4.32,-0.61	hash=934572790
+#ffffff|140|IcosahedronGeometry	首实例=43.61,0.76,-16.00	hash=3081843661
 #ffffff|18|BufferGeometry	首实例=-0.30,0.70,-0.21	hash=2596993368
 #ffffff|18|BufferGeometry	首实例=-0.02,0.51,-0.30	hash=2635271501
 #ffffff|1996|IcosahedronGeometry	首实例=33.79,-0.04,-14.23	hash=2953651246
@@ -122,8 +131,10 @@
 #ffffff|42|TorusGeometry	首实例=0.10,-0.06,0.02	hash=149961590
 #ffffff|428|BufferGeometry	首实例=0.23,2.20,0.30	hash=3364609945
 #ffffff|444|BufferGeometry	首实例=-0.67,3.06,-0.50	hash=3200095167
+#ffffff|576|SphereGeometry	首实例=35.01,0.37,-9.15	hash=3485069099
 #ffffff|60|IcosahedronGeometry	首实例=34.68,0.86,-17.30	hash=2113155669
 #ffffff|660|IcosahedronGeometry	首实例=33.86,0.16,-14.61	hash=1555616962
+#ffffff|69|BufferGeometry	首实例=34.88,0.25,-13.79	hash=1823879465
 #ffffff|69|IcosahedronGeometry	首实例=43.01,0.08,-15.22	hash=176215164
 #ffffff|72|IcosahedronGeometry	首实例=36.39,0.80,-16.86	hash=1379360630
 #ffffff|7950|PlaneGeometry	首实例=-1.27,3.05,1.68	hash=630693296
