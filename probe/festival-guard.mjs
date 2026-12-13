@@ -25,6 +25,11 @@
 // 【当前口径 · 2026-10-13 收口】量的是**一次 composer.render() 的 draw calls 增量**（包 composer.render 取调用前后差，**不做额外 reset**），
 //   同时并排记同帧的帧累计作对照。连续 60 帧全记，报 min/中位/max。
 //   四态同态表（noon/夜 × 灯会关/开）、纯灯会边际 C−B、A−D 亲还自证、main/total 抖动 全作诊断打印。
+// 【2026-12-13 复核】④b 第一版量错了对象，已修：它声称"排除按需反射"，但反射是在
+//   `composer.render()` **内部**经 `onBeforeRender` 起的，整场景重渲一遍全记在 main 里。
+//   现在钩子额外记 `refl`（水面 `userData.reflectCount` 的帧内增量），统计统一走
+//   `__fg.stat()`，④b 判**剔掉反射帧后的最坏值**（实测 1129，上限 1600）。
+//   判据自带前提：反射帧 ≥10、空载帧 ≥25，否则当场判红（防"反射没跑 ⇒ 量了个平凡值"）。
 // 待办（Chief 裁决记下，现在不做）：统计搬到 Node 侧（evaluate 只采样返回 callsRaw，Node 算中位/极差）。
 //   顶层纯函数提出来在浏览器里取不到（page.evaluate 只序列化函数体），只会让同一段逻辑在 Node 与浏览器
 //   各存一份、两份会漂。
@@ -94,6 +99,34 @@ const check = (name, ok, detail = '') => {
       /* ⚠️ 口径：上面这行读的是**帧中途**的部分和，不是整帧总量（2026-10-13 Chief 定性）。
          真值改读 composer 增量 —— 由 installComposerHook() 包住 composer.render 取前后差。 */
       calls(){ return g.renderer.info.render.calls; },
+      /* ── 统一的统计口径（2026-12-13 polish20 复核修 · ④b）──────────────────────
+         四档采样点原来各自抄了一遍「map/中位/极差」，而 ④b 要用的口径变了 ⇒ 必须**一处定义**，
+         否则又是一份抄一份、改一处漏三处。
+         关键修法：mainClean —— **剔除"这一帧里水面镜像渲过"的样本**。
+         为什么：水面反射是 `onBeforeRender` 在 `composer.render()` **内部**被调起来的
+         （见 src/05-water.js reflectAdaptive / src/10-post.js 的 aux pass 注释），
+         它会**再把整个场景渲一遍**，draw calls 全记在 main 增量里。
+         旧 ④b 的注释写着"只量 main，排除按需反射那一趟" —— 那句是错的：
+         main 里**本来就含**反射。实测 1634 vs 空载 956，差的 ~680 正是那一遍全场景。
+         ⇒ 判"场景本身有没有变重"，必须先把反射帧剔掉。
+         refl 从水面网格的 userData.reflectCount 读（05-water 每真渲一次 +1，门禁本来就在用）。 */
+      stat(fs){
+        const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+        const rng = (a) => ({ min: a.length ? Math.min(...a) : 0, max: a.length ? Math.max(...a) : 0 });
+        const mainRaw = fs.map(s => s.main), totalRaw = fs.map(s => s.total);
+        const mainClean = fs.filter(s => !s.refl).map(s => s.main);
+        const mainMed = med(mainRaw), totalMed = med(totalRaw);
+        const mainR = rng(mainRaw), totalR = rng(totalRaw);
+        return {
+          calls: mainMed, callsRaw: mainRaw, mainR, totalR, totalMed, totalMax: totalR.max,
+          /* ④b 用的口径：剔反射后的 main 分布（不是剔完再取中位 —— 中位会让尖峰消失，
+             这里要的正是"尖峰还在不在"，所以仍取 max）。 */
+          cleanR: rng(mainClean), cleanN: mainClean.length, reflN: fs.length - mainClean.length,
+          mainJitter: mainR.max - mainR.min, totalJitter: totalR.max - totalR.min,
+          /* 自证（**同帧逐样本**）：composer 增量是帧累计的**子集** ⇒ 每帧都必须 total[i] >= main[i]。 */
+          selfCheckOk: fs.length > 0 && mainRaw.every((m, i) => totalRaw[i] >= m),
+        };
+      },
       installHook: installComposerHook,
     };
     function installComposerHook(){
@@ -107,14 +140,24 @@ const check = (name, ok, detail = '') => {
       const G = window.__garden;                     // ← src/11-loop.js:1721 已挂载 renderer/composer，非猜测
       const info = G.renderer && G.renderer.info, comp = G.composer;
       if (!info || !comp || typeof comp.render !== 'function') return false;
+      /* 水面网格：userData.reflectCount 由 05-water 每真正渲一次镜像就 +1（门禁本来就在读它）。
+         ⚠️ 必须**当场**找：它挂在 world 里，场景装配完成后才有。 */
+      let water = null;
+      G.scene.traverse(o => { if (o.name === 'waterSurface') water = o; });
+      window.__fgWater = water;
       const orig = comp.render.bind(comp);
       window.__frameSamples = [];
       comp.render = function(...args){
         const before = info.render.calls;
+        const rc0 = water ? (water.userData.reflectCount || 0) : 0;
         const ret = orig(...args);
         const after = info.render.calls;
-        /* 两路并排记同一帧：main = 本次 composer.render 的净增量；total = 此刻的帧累计（跳两档的那个）。 */
-        window.__frameSamples.push({ main: after - before, total: after });
+        const rc1 = water ? (water.userData.reflectCount || 0) : 0;
+        /* 三路并排记同一帧：
+             main  = 本次 composer.render 的净增量；
+             total = 此刻的帧累计（跳两档的那个）；
+             refl  = 这一帧里**镜像渲染了几次**（>0 ⇒ main 里含一整遍全场景，必须剔除后再判）。 */
+        window.__frameSamples.push({ main: after - before, total: after, refl: rc1 - rc0 });
         if (window.__frameSamples.length > 400) window.__frameSamples.shift();
         return ret;
       };
@@ -133,25 +176,15 @@ const check = (name, ok, detail = '') => {
     /* 采样沿用现役那版：6 次 / 间隔 2000ms / 取中位（口径修好后中位才有意义；不用「取最大」掩盖相位）。
        每档同时留**旧的帧中途读法**做自证：新读法必须 ≥ 旧读法，否则包错了位置，当场报出来。 */
     /* 采样：连续 N 帧**全记**（不再隔 2s 抽一帧 —— 实测帧间摆 58%，6 个稀疏点不够）。
-       两路并排：main = 一次 composer.render() 的净增量；total = 同一时刻的帧累计。 */
+       两路并排：main = 一次 composer.render() 的净增量；total = 同一时刻的帧累计。
+       ⚠️ 2026-12-13：统计口径统一走 window.__fg.stat()（含"剔掉水面反射帧"的 mainClean）。 */
     const FRAMES = 60;
     window.__frameSamples.length = 0;
     for (let i = 0; i < FRAMES; i++) await new Promise(r => requestAnimationFrame(r));
     const fs = window.__frameSamples.slice();
-    const mainRaw = fs.map(s => s.main), totalRaw = fs.map(s => s.total);
-    const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
-    const rng = (a) => ({ min: a.length ? Math.min(...a) : 0, max: a.length ? Math.max(...a) : 0 });
-    const mainMed = med(mainRaw), totalMed = med(totalRaw), mainR = rng(mainRaw), totalR = rng(totalRaw);
-    /* 自证（**同帧逐样本**，不是两套独立样本比中位）：composer 增量是帧累计的**子集**，
-       故每一帧都必须满足 total[i] >= main[i]。上一版拿「两套样本比中位」方向可能反，已废。
-       若不成立 ⇒ 钩子包错了，当场报出来，不继续跑后面的断言。 */
-    const selfCheckOk = fs.length > 0 && mainRaw.every((m, i) => totalRaw[i] >= m);
-    /* 「帧总量跳两档、增量稳定」是**观察**，不作判定 —— 形态由读数说话，不预设。 */
-    const mainJitter = mainR.max - mainR.min, totalJitter = totalR.max - totalR.min;
+    const S = window.__fg.stat(fs);
     return { st: r, riverCount: pick('riverLanterns'), flameCount: pick('riverLanternFlames'),
-             stringCount: pick('corridorStringLights'),
-             calls: mainMed, callsRaw: mainRaw, mainR, totalR, totalMed, totalMax: totalR.max, mainJitter, totalJitter,
-             selfCheckOk };
+             stringCount: pick('corridorStringLights'), ...S };
   });
   check('前置：默认（未开灯会）河灯/烛焰/灯串/桃树挂灯 count=0（零 draw call）',
     off.riverCount === 0 && off.flameCount === 0 && off.stringCount === 0
@@ -234,20 +267,9 @@ const check = (name, ok, detail = '') => {
     window.__frameSamples.length = 0;
     for (let i = 0; i < FRAMES; i++) await new Promise(r => requestAnimationFrame(r));
     const fs = window.__frameSamples.slice();
-    const mainRaw = fs.map(s => s.main), totalRaw = fs.map(s => s.total);
-    const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
-    const rng = (a) => ({ min: a.length ? Math.min(...a) : 0, max: a.length ? Math.max(...a) : 0 });
-    const mainMed = med(mainRaw), totalMed = med(totalRaw), mainR = rng(mainRaw), totalR = rng(totalRaw);
-    /* 自证（**同帧逐样本**，不是两套独立样本比中位 —— 上一版那样比方向可能反，已废）：
-       composer 增量是帧累计的**子集** ⇒ 每一帧都必须满足 total[i] >= main[i]。
-       不成立 ⇒ 钩子包错了，本档读数作废，当场报出来。 */
-    const selfCheckOk = fs.length > 0 && mainRaw.every((m, i) => totalRaw[i] >= m);
-    const mainJitter = mainR.max - mainR.min, totalJitter = totalR.max - totalR.min;
     return { time: g.ENV.time, festival: g.ENV.festival, show: g.ENV.cur.festivalShow,
              beforeAxis, nightPressed, hourReadout,
-             st: g.festivalState(),
-             calls: mainMed, callsRaw: mainRaw, mainR, totalR, totalMed, totalMax: totalR.max,
-             mainJitter, totalJitter, selfCheckOk };
+             st: g.festivalState(), ...window.__fg.stat(fs) };
   });
   check('⑥ 开灯会：自动切到夜（灯会是夜的 plus 版）且存在性通道 = 1',
     on.time === 'night' && on.festival === true && on.show > 0.97,
@@ -339,12 +361,34 @@ const check = (name, ok, detail = '') => {
     + ` · 最坏帧 ${on.totalMax}（跳档来自水面按需反射，与灯会无关）`
     + ` · 同批 composer 增量中位 ${on.calls}`);
   /* ④b 2026-12-13 polish20：中位口径挡不住"偶发尖峰"（要过半帧都变重才红）。
-     按上面注释自己给的路子补一条**最坏帧**判据，但只量 main（composer.render 增量，
-     不含水面按需反射那一趟），尖峰类回归照样咬得住。
-     （顺带修：原来 composer 中位那段字符串写在 check(...) 括号外，被丢掉了。） */
-  check('④b 灯会态 composer 增量最坏帧 < 1600（排除按需反射，守偶发尖峰）',
-    on.mainR.max < FEST_CALLS_CAP,
-    `main 最坏帧 ${on.mainR.max} / 上限 ${FEST_CALLS_CAP} · main 分布 ${on.mainR.min}~${on.calls}~${on.mainR.max}`);
+     ⚠️⚠️ **第一版量错了对象（2026-12-13 复核，本门自己抓到的偶发红）**：
+       它写着"只量 main，排除按需反射那一趟"——**这句是错的**。水面反射是
+       `onBeforeRender` 在 `composer.render()` **内部**被调起来的（05-water reflectAdaptive），
+       它把整个场景再渲一遍，draw calls 全记在 main 里。实测同本代码：
+         · 反射帧  main ≈ 1634（= 空载 956 + 全场景 678）
+         · 空载帧  main ≈ 956
+       ⇒ 判据实际量的是"这一帧恰好轮没轮到反射"，与场景轻重无关。
+       合成故障：三次连跑 1634 / 1635 / 1464 —— 红两次。
+     ⇒ 改法：先把**反射帧剔掉**（stat().cleanR，refl 来自水面 reflectCount 增量），
+       在"空载帧"上看最坏值。这样量到的才是"灯会本身让场景变重了多少"。
+     ⚠️ 上限仍取 1600：它原本就是按"灯会态预算"定的。剔掉反射后实测空载帧
+       中位 954、最坏 1129（余量 471 / 29%）⇒ 这条现在的灵敏度是
+       「**某一帧**比稳态多出 ~470 个 draw call 才红」，它守的是尖峰；
+       而"灯会整体变重"（每帧都多）由上面 ④ 的中位判据守 —— 两条分工不同，别混。
+     ⚠️ 前提两半都要断言，否则这条又会变橡皮章：
+        · reflN ≥ 10 —— 样本里**确实**有反射帧被剔掉（否则说明反射压根没跑，
+          比如档位掉到 low ⇒ 这条在量一个平凡值）；
+        · cleanN ≥ 25 —— 剔完还剩足够多帧。
+          ⚠️ 为什么是 25 不是 40：观景态反射是**每 3 帧一次**（REFLECT_STATIC_EVERY=3），
+          60 帧里理论上只剩 40 个空载帧 —— 恰好卡在 40 上，只要多一帧 busy
+          （余韵 / 涟漪 / 相机微动）就跌破。取 25（≈ 四成）留出抖动余量，
+          同时仍能挡住"反射变成每帧"那种回归（那时 cleanN = 0，这条必红）。 */
+  check('④b 前提：样本里确实存在反射帧与空载帧（否则本条量的是平凡值）',
+    on.reflN >= 10 && on.cleanN >= 25, `反射帧 ${on.reflN} / 空载帧 ${on.cleanN}（共 60）`);
+  check('④b 灯会态 composer 增量（剔除水面反射帧）最坏值 < 1600（守场景变重，不守反射相位）',
+    on.cleanR.max < FEST_CALLS_CAP,
+    `剔除后 ${on.cleanN} 帧最坏 ${on.cleanR.max}（${on.cleanR.min}~${on.calls}~${on.cleanR.max}）`
+    + ` / 上限 ${FEST_CALLS_CAP} · 另剔掉反射帧 ${on.reflN} 个`);
   /* ── ① 河灯全在池域内 ── */
   const pool = await page.evaluate(() => {
     const pos = window.__fg.riverPos();
@@ -470,17 +514,10 @@ const check = (name, ok, detail = '') => {
     window.__frameSamples.length = 0;
     for (let i = 0; i < FRAMES; i++) await new Promise(r => requestAnimationFrame(r));
     const fs = window.__frameSamples.slice();
-    const mainRaw = fs.map(s => s.main), totalRaw = fs.map(s => s.total);
-    const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
-    const rng = (a) => ({ min: a.length ? Math.min(...a) : 0, max: a.length ? Math.max(...a) : 0 });
-    const mainMed = med(mainRaw), totalMed = med(totalRaw), mainR = rng(mainRaw), totalR = rng(totalRaw);
     return { time: g.ENV.time, festival: g.ENV.festival, show: g.ENV.cur.festivalShow,
              prevTime: before.prevTime, prevHour: before.prevHour, st: g.festivalState(),
              riverCount: pick('riverLanterns'), flameCount: pick('riverLanternFlames'),
-             stringCount: pick('corridorStringLights'),
-             calls: mainMed, callsRaw: mainRaw, mainR, totalR, totalMed, totalMax: totalR.max,
-             mainJitter: mainR.max - mainR.min, totalJitter: totalR.max - totalR.min,
-             selfCheckOk: fs.length > 0 && mainRaw.every((m, i) => totalRaw[i] >= m) };
+             stringCount: pick('corridorStringLights'), ...window.__fg.stat(fs) };
   });
   /* ── 第四态 B：夜·灯会关（2026-10-13 Chief 新增）────────────────────────────
      为什么必须补：灯会会**自动切到夜**（`on.time === 'night'`），而 A/D 两态是 **noon** ⇒
@@ -494,14 +531,8 @@ const check = (name, ok, detail = '') => {
     window.__frameSamples.length = 0;
     for (let i = 0; i < FRAMES; i++) await new Promise(r => requestAnimationFrame(r));
     const fs = window.__frameSamples.slice();
-    const mainRaw = fs.map(s => s.main), totalRaw = fs.map(s => s.total);
-    const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
-    const rng = (a) => ({ min: a.length ? Math.min(...a) : 0, max: a.length ? Math.max(...a) : 0 });
-    const mainR = rng(mainRaw), totalR = rng(totalRaw);
     return { time: g.ENV.time, festival: g.ENV.festival, n: fs.length,
-             calls: med(mainRaw), callsRaw: mainRaw, mainR, totalR, totalMed: med(totalRaw), totalMax: totalR.max,
-             mainJitter: mainR.max - mainR.min, totalJitter: totalR.max - totalR.min,
-             selfCheckOk: fs.length > 0 && mainRaw.every((m, i) => totalRaw[i] >= m) };
+             ...window.__fg.stat(fs) };
   });
   /* ⚠️ 自证改为**同帧逐样本**：composer 增量是帧累计的子集 ⇒ 每帧必须 total[i] >= main[i]。
      （上一版拿两套独立样本比中位，方向可能反，已废 —— 它的失败是我的设计问题，不是钩子问题。） */
