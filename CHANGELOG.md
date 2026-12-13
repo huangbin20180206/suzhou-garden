@@ -13,7 +13,7 @@
 - **desktop-quality 锁档**：探针下 QOS_IMMUNE 恒真，sample() 首行就 return；而且改档只 queue、等帧首 flush 才落地，所以锁档断言恒真。新增调试面开关 `__garden.qosLiftImmune(v)` 与 `qosFlush()`（只改 st.active 的推导，产品路径恒为 false），并补一条正例臂：自动模式喂低 fps 必须真降档。`qualityState()` 增加 `pendingLevel`、`immuneLifted`。
 - **preload ①**：280a775 之后本地臂 A 必然跳过，① 只剩臂 C 的负例，没人看守产品是否真在合并。新增臂 D：与臂 C 同一条限速链路，但不撤合并，下载段中位间隔必须 ≥ 250ms。
 - **revealFloaters 限窄屏**（`src/11c-ux.js`）：3f601f5 的浮层让位不分版式，桌面上一开面板佳境条也会被折起，而桌面版式里两者本不重叠。改为只在 `(max-width:768px), (hover:none)` 下生效，与 index.html 的窄屏 @media 同一条（breakpoint-sync 通过）。逃生口：无需。桌面行为回到 3f601f5 之前。
-- **分享文档**：补手机低档链接 `?demo=1&tier=low` 和真机 `?selftest=1` 报告说明；门数 137 → 143。
+- **分享文档**：补手机低档链接 `?demo=1&tier=low` 和真机 `?selftest=1` 报告说明；门数 137 → 145。
 - fireworks 上界 6.0s 不改：它只是取样窗，超窗后由可辨判据判红，不会造成假绿。
 
 ### 2026-12-11 · polish19b：飞瀑醒目、河与山的遮挡、帆影出山（sw v69）
