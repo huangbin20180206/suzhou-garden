@@ -14,6 +14,9 @@
 //   F2 时间在走：tickFarWater 让 uTime 单调增（瀑布/河是动态的，不是静帧）
 //   F3 船在走：连续两次采样，船的世界 x/z 必须变（F1 关掉船时跳过）
 //   F4 天光同步：夜里 amb < 白天 amb（远水不该在夜里发亮）
+//   F5 扁舟撑篙在动（2026-12-14 polish23）：两叶扁舟的篙 rig 在场，1.2s 内拍相位推进、篙倾角或握点在变
+//      （节律形状本身由 runtime-edge-unit 的 judgePoleBeat 用真实 polePose 验，含两条负例）
+//   F6 远河再一档（polish23 C 组）：帆面中点被推离平面（鼓帆）、每船一道浪痕、夜里渔火亮 / 白天熄
 //
 // ⚠️ 与其它门禁一样：探针下（webdriver）秋千**演出**默认关（SWING_DIR_ON=false），
 //    但**几何**照建 —— 这一门只验几何与接口，不验演出动线（那段要真机/长采样）。
@@ -154,6 +157,20 @@ async function open(browser, port, qs){
     check('F3 船沿河推进（每艘的世界 x/z 都在变）', boats.n === 4 && boats.moved === 4,
       `船 ${boats.n} 艘 / 动了 ${boats.moved} 艘`);
 
+    /* F5 撑篙在动 */
+    const poles = await page.evaluate(async () => {
+      const fw = await import('./src/07b-farwater.js');
+      const a = fw.farPoleState();
+      await new Promise(r => setTimeout(r, 1200));
+      const b = fw.farPoleState();
+      return { a, b };
+    });
+    const poleMoved = (a, b) => a.length === 2 && b.length === 2 && a.every((p, i) =>
+      Math.abs(p.beat - b[i].beat) > 1e-4 && (Math.abs(p.ang - b[i].ang) > 1e-4 || Math.abs(p.hand - b[i].hand) > 1e-4));
+    check('F5 扁舟撑篙在动（两根篙：拍相位推进、倾角/握点在变）', poleMoved(poles.a, poles.b),
+      JSON.stringify(poles.b.map(p => [p.name, p.ang, p.hand])));
+    check('自检 F5：同一次采样比自己 ⇒ 判据必红', !poleMoved(poles.a, poles.a), '冻结时判据=false ✓');
+
     /* F4 天光同步：夜 vs 昼 amb */
     const amb = await page.evaluate(async () => {
       const readAmb = () => {
@@ -175,6 +192,34 @@ async function open(browser, port, qs){
     check('F4 远水跟天光压暗（夜里 uAmb 明显低于白天）',
       typeof amb.day === 'number' && typeof amb.night === 'number' && amb.night < amb.day * 0.75,
       `昼 ${amb.day?.toFixed(3)} → 夜 ${amb.night?.toFixed(3)}`);
+
+    /* F6 鼓帆 / 浪痕 / 渔火（此刻 F4 刚切到夜；再切回午对照渔火） */
+    const c6 = await page.evaluate(async () => {
+      const g = window.__garden;
+      const read = () => {
+        let belly = 0, wakes = 0, lampOn = 0, lamps = 0;
+        g.scene.traverse(o => {
+          if (/^farSail\d$/.test(o.name)){
+            const a = o.geometry.attributes.position.array, b = o.geometry.userData.base;
+            for (let j = 0; j < a.length; j += 3) belly = Math.max(belly, Math.abs(a[j] - b[j]));
+          }
+          if (/^farWake\d$/.test(o.name)) wakes++;
+          if (/^farLamp\d$/.test(o.name)){ lamps++; if (o.visible && o.material.opacity > 0.05) lampOn++; }
+        });
+        return { belly, wakes, lampOn, lamps };
+      };
+      await new Promise(r => setTimeout(r, 600));
+      const night = read();
+      g.setEnv('time', 'noon'); g.settleEnv && g.settleEnv();
+      await new Promise(r => setTimeout(r, 900));
+      const noon = read();
+      return { night, noon };
+    });
+    check('F6 鼓帆（帆面中点离开平面）/ 每船一道浪痕', c6.noon.belly > 0.01 && c6.noon.wakes === 4,
+      `腹量=${c6.noon.belly.toFixed(3)} 浪痕=${c6.noon.wakes}`);
+    check('F6 渔火：夜里亮、正午熄', c6.night.lamps === 4 && c6.night.lampOn >= 1 && c6.noon.lampOn === 0,
+      `夜 亮${c6.night.lampOn}/${c6.night.lamps} · 午 亮${c6.noon.lampOn}`);
+    check('自检 F6：午的渔火读数套到夜判据上必红', !(c6.noon.lampOn >= 1), '午 lampOn=0 ⇒ 夜判据会红 ✓');
 
     check('零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
     await page.close();

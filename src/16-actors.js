@@ -1837,7 +1837,8 @@ function loadActor(def){
 
       const bones = {};
       inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
-      if (def.id === 'madam') addMadamFinery(holder, bones);
+      /* ?finery=0 逃生口：去掉夫人金簪/胸花（2026-12-14） */
+      if (def.id === 'madam' && !(typeof location !== 'undefined' && /[?&]finery=0\b/.test(location.search || ''))) addMadamFinery(holder, bones);
       if (def.id === 'laborer' || def.id === 'groom'){
         holder.updateMatrixWorld(true);
         repairLaborerSkin(inner);

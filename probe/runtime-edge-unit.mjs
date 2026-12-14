@@ -1,4 +1,4 @@
-// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js
+// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/07b-farwater.js
 // 对真实源码的小段做依赖注入；不复制被测算法，不加载 WebGL，错误分支可在毫秒内复验。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
+const farwater = fs.readFileSync(new URL('../src/07b-farwater.js', import.meta.url), 'utf8');
 function sourceFunction(source, name){
   const m = source.match(new RegExp('(?:export )?function ' + name + '[(][^]*?^}', 'm'));
   assert.ok(m, '应能定位真实函数：' + name);
@@ -80,7 +81,40 @@ test('主仆服饰：夫人独有头饰与胸前纹饰，女仆不挂同款首�
   assert.match(body, /bones\.Chest/);
   assert.match(body, /madamHairpin/);
   assert.match(body, /madamBrooch/);
-  assert.match(actors, /if \(def\.id === 'madam'\) addMadamFinery\(holder, bones\)/);
+  assert.match(actors, /if \(def\.id === 'madam'.*\) addMadamFinery\(holder, bones\)/);
+});
+
+/* 撑篙节律判据（2026-12-14 polish23）：量的是 07b 的真实 polePose 在一拍内采样出的
+   握点高度 hand、入水比例 slide、倾角 ang ⇒ 篙梢高度 tip = hand − slide·L·cos(ang)。
+   要求：有一段"由高到低"（hand 连降 ≥ 0.08、篙梢入水）和其后一段"由低到高"（hand 连升 ≥ 0.08、篙梢出水），
+   且首尾相接（节律循环，不跳变）。 */
+function judgePoleBeat(samples, L){
+  const tip = samples.map(p => p.hand - p.slide * L * Math.cos(p.ang));
+  const hs = samples.map(p => p.hand);
+  const iMax = hs.indexOf(Math.max(...hs)), iMin = hs.indexOf(Math.min(...hs));
+  const n = hs.length;
+  const fwd = (a, b) => (b - a + n) % n;
+  let downOk = true; for (let k = 0; k < fwd(iMax, iMin); k++){ const i = (iMax + k) % n, j = (i + 1) % n; if (hs[j] > hs[i] + 1e-9) downOk = false; }
+  let upOk = true; for (let k = 0; k < fwd(iMin, iMax); k++){ const i = (iMin + k) % n, j = (i + 1) % n; if (hs[j] < hs[i] - 1e-9) upOk = false; }
+  const drop = hs[iMax] - hs[iMin];
+  const jump = Math.max(...samples.map((p, i) => { const q = samples[(i + 1) % n]; return Math.abs(q.ang - p.ang) + Math.abs(q.slide - p.slide); }));
+  return { ok: downOk && upOk && drop >= 0.08 && Math.min(...tip) < 0 && Math.max(...tip) > 0 && jump < 0.1,
+           downOk, upOk, drop, tipMin: Math.min(...tip), tipMax: Math.max(...tip), jump };
+}
+test('远河扁舟撑篙：一拍内先由高到低撑下、再由低到高收回，篙梢入水又出水，循环无跳变', () => {
+  const keys = farwater.match(/const POLE_KEYS = \[[^]*?\n\];/)?.[0];
+  const L = Number(farwater.match(/const POLE_L = ([\d.]+)/)?.[1]);
+  assert.ok(keys && Number.isFinite(L), '应能定位 POLE_KEYS / POLE_L');
+  const ctx = {};
+  vm.runInNewContext(keys + '\nconst _pose = { ang: 0, slide: 0, hand: 0, lean: 0, push: 0 };\nconst ease = (x) => x * x * (3 - 2 * x);\n'
+    + sourceFunction(farwater, 'polePose') + '\nthis.polePose = polePose;', ctx);
+  const S = Array.from({ length: 240 }, (_, i) => ({ ...ctx.polePose(i / 240) }));
+  const r = judgePoleBeat(S, L);
+  assert.ok(r.ok, JSON.stringify(r));
+  /* 负例：节律冻住（每帧同一姿势）⇒ 判据必须红 */
+  assert.equal(judgePoleBeat(S.map(() => S[0]), L).ok, false, '冻住的篙不该判过');
+  /* 负例：只举不落（篙梢始终在水上）⇒ 必红 */
+  assert.equal(judgePoleBeat(S.map(p => ({ ...p, slide: 0.05 })), L).ok, false, '篙不入水不该判过');
 });
 
 test('启动兜底在唯一 module 请求前安装，且自身不依赖模块', () => {
@@ -313,3 +347,134 @@ test('控制面板方印使用原生按钮语义并关联受控内容', () => {
   assert.ok(html.includes('id="' + target[1] + '"'));
 });
 
+
+/* 福船真实几何回归：挂在已有 runtime-edge 单元及门禁入口下，不另开孤立验证链。 */
+const farGeometrySource = farwater;
+function farGeometryFn(name, optional = false){
+  const match = farGeometrySource.match(new RegExp('(?:export )?function ' + name + '[(][^]*?^}', 'm'));
+  if (!match && optional) return '';
+  assert.ok(match, '应能定位真实函数：' + name);
+  return match[0].replace(/^export /, '');
+}
+function buildFarGeometry({ sail = true, v2 = true } = {}){
+  const roofs = [], canopies = [];
+  const T = { ...THREE,
+    BoxGeometry: class extends THREE.BoxGeometry {
+      constructor(...args){ super(...args); if (args[0] === 0.13 && args[1] === 0.010) roofs.push(this); }
+    },
+    CylinderGeometry: class extends THREE.CylinderGeometry {
+      constructor(...args){ super(...args); if (args[0] === 0.07 && args[2] === 0.15) canopies.push(this); }
+    },
+  };
+  const ctx = { THREE: T, SAIL_ON: sail, JUNK_V2: v2, POLE_ON: false };
+  vm.runInNewContext(farGeometryFn('mergePos') + '\n' + farGeometryFn('sailGeometry', true) + '\n' + farGeometryFn('junkV2Parts') + '\n' + farGeometryFn('boatGeo') + '\nthis.parts = boatGeo("junk");', ctx);
+  return { parts: ctx.parts, roofs, canopies };
+}
+
+test('福船艉楼：屋脊高于两侧檐口，不能拼成凹槽', () => {
+  const { roofs } = buildFarGeometry();
+  assert.equal(roofs.length, 2);
+  for (const g of roofs){
+    const p = g.attributes.position, ridge = [], eaves = [];
+    for (let i = 0; i < p.count; i++){
+      if (Math.abs(p.getX(i)) < 0.015) ridge.push(p.getY(i));
+      if (Math.abs(p.getX(i)) > 0.10) eaves.push(p.getY(i));
+    }
+    assert.ok(ridge.length && eaves.length);
+    assert.ok(Math.min(...ridge) > Math.max(...eaves), '屋脊应整体高于檐口');
+  }
+});
+
+test('福船篷舱：半圆顶左右对称，全部位于甲板之上', () => {
+  const { canopies } = buildFarGeometry();
+  assert.equal(canopies.length, 1);
+  const g = canopies[0]; g.computeBoundingBox();
+  const b = g.boundingBox;
+  assert.ok(Math.abs(b.min.x + b.max.x) < 1e-6, '篷舱应关于船体中线对称');
+  assert.ok(b.min.y >= 0.125 - 1e-6, '半圆底边应落在甲板，不能向下开口');
+  assert.ok(b.max.y > 0.15, '拱顶应高于底边');
+  assert.ok(Math.abs((b.max.z - b.min.z) - 0.15) < 1e-6, '篷舱长轴应沿船长');
+});
+
+function farGeometryEdgeDistance(p, a, b){
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p.x - a[0]) * dx + (p.y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy);
+}
+for (const v2 of [true, false]){
+  test(`鼓帆 ${v2 ? '福船' : '旧船型'}：帆缘固定、内部有能鼓起的顶点`, () => {
+    const { parts } = buildFarGeometry({ v2 });
+    const g = parts.find(p => p.rig === 'sail').g;
+    const local = g.clone().translate(0, v2 ? -0.24 : -0.17, -0.06).rotateX(0.06).rotateY(-Math.PI / 2);
+    const outline = v2 ? [[-0.15, 0], [0, 0], [0.17, 0], [0.215, 0.32], [0.20, 0.66], [0.02, 0.62], [-0.16, 0.55]]
+      : [[-0.17, 0], [0, 0], [0.17, 0], [0.13, 0.62], [-0.01, 0.59], [-0.15, 0.56]];
+    const weights = g.userData.belly;
+    assert.ok(weights && weights.length === local.attributes.position.count);
+    let boundary = 0, interior = 0;
+    for (let i = 0; i < weights.length; i++){
+      const p = new THREE.Vector3().fromBufferAttribute(local.attributes.position, i);
+      const d = Math.min(...outline.map((a, j) => farGeometryEdgeDistance(p, a, outline[(j + 1) % outline.length])));
+      if (d < 1e-6){ boundary++; assert.ok(Math.abs(weights[i]) < 1e-6, '固定帆缘不能随鼓帆移动'); }
+      else if (weights[i] > 0.25) interior++;
+    }
+    assert.ok(boundary > 0 && interior > 0, '应有固定轮廓和独立帆腹');
+  });
+}
+
+test('福船帆骨：深色横撑嵌在同一帆面上，随帆腹一起形变且不增加网格', () => {
+  const { parts } = buildFarGeometry();
+  assert.equal(parts.length, 3, '按材质合并后仍为三个网格');
+  const g = parts.find(p => p.rig === 'sail').g;
+  const colors = g.attributes.color, weights = g.userData.belly;
+  assert.ok(colors, '横撑应成为帆面深色带，避免静态横撑穿过动态帆布');
+  let movingRib = 0, fixedRib = 0;
+  for (let i = 0; i < colors.count; i++){
+    if (colors.getX(i) < 0.5){
+      if (weights[i] > 0.1) movingRib++;
+      if (weights[i] < 1e-6) fixedRib++;
+    }
+  }
+  assert.ok(movingRib > 0 && fixedRib > 0, '横撑中央随帆鼓起，端部仍固定');
+  const staticSails = parts.find(p => p.k === 1 && !p.rig).g;
+  assert.ok(staticSails.attributes.color, '合并头帆/尾帆时不能丢掉横撑颜色');
+  assert.ok(Array.from(staticSails.attributes.color.array).some(v => v < 0.5));
+});
+
+test('关闭鼓帆仍保留福船帆骨且帆面不参与动画', () => {
+  const { parts } = buildFarGeometry({ sail: false });
+  const g = parts.find(p => p.rig === 'sail').g;
+  assert.equal(g.userData.belly, undefined);
+  assert.ok(g.attributes.color, '关闭动画不应去掉帆骨');
+});
+
+test('浪痕与渔火倒影：四种船长、连续起伏中始终贴在河面', () => {
+  const riverY = 2.9;
+  const boats = [9, 6, 3.2, 2.8].map((len, i) => {
+    const obj = new THREE.Group(); obj.scale.setScalar(len);
+    const wake = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    wake.position.y = 0.012;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial());
+    const refl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    refl.position.y = 0.014;
+    obj.add(wake, glow, refl);
+    const mat = new THREE.MeshBasicMaterial(); mat.userData.base = mat.color.clone();
+    return { obj, def: { len, v: i % 2 ? -0.3 : 0.95 }, u: 0.3 + i * 0.1, mats: [mat], wake, lamp: { glow, refl }, ph: i };
+  });
+  const ctx = { FARWATER_ON: true, RIVER_Y: riverY, _boats: boats, _len: 100,
+    _fwU: { t: { value: 0 }, amb: { value: 1 } },
+    MAT: { distantNear: { color: new THREE.Color(0.2, 0.2, 0.2), userData: { baseColor: new THREE.Color(1, 1, 1) } } },
+    _curve: { getPointAt(u, p){ p.set(u * 100, riverY, 0); }, getTangentAt(u, p){ p.set(1, 0, 0); } },
+    _bp: new THREE.Vector3(), _bt: new THREE.Vector3(), camera: { position: new THREE.Vector3(0, 8, 0) },
+  };
+  vm.runInNewContext(farGeometryFn('tickFarWater') + '\nthis.tick = tickFarWater;', ctx);
+  for (let i = 0; i < 30; i++){
+    ctx.tick(0.1);
+    for (const b of boats){
+      b.obj.updateMatrixWorld(true);
+      for (const effect of [b.wake, b.lamp.refl]){
+        const y = effect.getWorldPosition(new THREE.Vector3()).y;
+        assert.ok(Math.abs(y - riverY - 0.012) < 1e-6, `${b.def.len}m 船的水面效果不能继承船体升沉：${y}`);
+      }
+    }
+  }
+});

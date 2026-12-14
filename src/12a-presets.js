@@ -208,6 +208,7 @@ const DRIZZLE_KIND = {
 export function parseWxRuleParam(search){
   return /[?&]wxrule=legacy(?:&|#|$)/.test(String(search || ''));
 }
+const DUSK_WARM = (() => { try { return !/[?&]duskwarm=0\b/.test(typeof location !== 'undefined' ? location.search : ''); } catch { return true; } })();
 const WX_LEGACY = (() => { try { return parseWxRuleParam(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
 const WEATHER_RULES = {
   snow: s => s === 'winter' ? null : '仅冬季可用',
@@ -494,7 +495,10 @@ export const ENV_TIME = {
        0.95 云量的 #F6D4A8 橙云再补一刀。现在 horizon 压成低亮度陶土暖灰 #D0AC86
        （橙味保留、饱和度砍半），中腰换成更中性的灰褐 #BCAEA4，云染成暗暖灰
        #C9B39A（暮色云底本就该比天暗），天顶灰青蓝不变；真正的橙只留在日轮方向。 */
-    skyTop:0x6A7A9A, skyMid:0xB4AEAE, skyHorizon:0xC9A072, sunDisk:0xFFC070,
+    /* 暮色中腰「粉霞」（2026-12-14 · polish23 · 老黄"暮色天幕偏灰"）：skyMid #B4AEAE 中性灰 → #C4A8A0 淡藕粉，
+       亮度几乎不变（luma 175→173）。只动中腰：hillAmb 只读 skyTop/skyHorizon 均值（见 12-env），远山明暗与
+       mist/hill 门禁的量不受影响；水面 uSkyMid 反射随之带一丝余霞。?duskwarm=0 回旧灰。 */
+    skyTop:0x6A7A9A, skyMid:DUSK_WARM ? 0xC4A8A0 : 0xB4AEAE, skyHorizon:0xC9A072, sunDisk:0xFFC070,
     /* 暮色云量从 0.95 降到 0.50，云染浅暖灰：FBM 云在旧值下几乎铺满可见天幕。
        注意云不能染暗 —— 实测暗云色被 FBM 大软斑铺成"浓烟带"；暮色高空云
        仍被余辉照亮，该比中腰略亮、带一丝暖。 */

@@ -19,15 +19,28 @@
 //   · 明暗跟天光：远山是不吃光的 MeshBasic/Shader，靠 12-env 每帧把 MAT.distantNear.color 乘 hillAmb。
 //     这里**直接读那个比例**（color / baseColor），瀑布、河、船同步压暗 —— 夜里不会在山上发亮。
 //   · 透明、不写深度、不投影，和远山卡片同一套（见 07-ground makeDistantHills 的 renderOrder 长注）。
-//   · 逃生口：?farwater=0 整层不建；?boats=0 只去船。
+//   · 逃生口：?farwater=0 整层不建；?boats=0 只去船；?boatpole=0 扁舟退回坐姿静篙（不撑）。
 import { THREE } from '../vendor.js';
-import { CFG } from './00-config.js';
+import { CFG, ENV_REF } from './00-config.js';
 import { MAT } from './01-materials.js';
+import { camera } from './02-scene.js';
 
 const QS = (() => { try { return location.search || ''; } catch { return ''; } })();
 export const FARWATER_ON = !/[?&]farwater=0\b/.test(QS);
 const BOATS_ON = FARWATER_ON && !/[?&]boats=0\b/.test(QS);
 const SPUR_ON = FARWATER_ON && !/[?&]spur=0\b/.test(QS);
+/* 扁舟撑篙（2026-12-14 · polish23 · 老黄："撑杆加一个有节奏的由高到低的撑船动作，再加上撑杆由低到高的收回动作"）。
+   ?boatpole=0 退回旧版：坐姿人影 + 一根斜插不动的短篙。 */
+const POLE_ON = BOATS_ON && !/[?&]boatpole=0\b/.test(QS);
+/* 远河再一档（2026-12-14 · polish23 · C 组）：
+   ?sail=0  帆不鼓（回平板帆）　?wake=0  不拖浪痕　?boatlamp=0  夜里不点渔火 */
+const SAIL_ON = BOATS_ON && !/[?&]sail=0\b/.test(QS);
+const WAKE_ON = BOATS_ON && !/[?&]wake=0\b/.test(QS);
+const LAMP_ON = BOATS_ON && !/[?&]boatlamp=0\b/.test(QS);
+/* 帆船 v2「明清福船」（2026-12-14 · 老黄："带帆的大船像坦克"）：旧版 = 平底长方体船身 + 方盒舱 = 履带+炮塔。
+   改成首尾起翘的弧形舷弧、高艉楼（带出檐屋顶）、首窄尾宽、三桅硬帆（主帆后缘外鼓、帆骨横撑）、艉舵、桅顶小旗。
+   ?junk=v1 回旧外形。 */
+const JUNK_V2 = !/[?&]junk=v1\b/.test(QS);
 
 /* 主峰：方位 az（弧度，x = cos·r，z = sin·r），宽 W、高 H。垭口（瀑布口）在卡片局部 t = PEAK.col。 */
 /* r 66 → 76（W/H 同比放大，屏上大小不变）：r=66 时河沿峰脚只在卡片前 1~2.6m，河宽 14~23m ⇒ 对岸半条河其实在
@@ -239,6 +252,128 @@ function makeRiver(){
   return { mesh: m, curve, L, fallU };
 }
 
+/* 按材质合并几何；帆骨改为帆面上的深色带，所以合并静态头帆/尾帆时也要保留顶点色。 */
+function mergePos(list){
+  const geos = list.map(g => g.index ? g.toNonIndexed() : g);
+  const out = new Float32Array(geos.reduce((n, g) => n + g.attributes.position.array.length, 0));
+  const colors = geos.some(g => g.attributes.color) ? new Float32Array(out.length).fill(1) : null;
+  let o = 0;
+  for (const g of geos){
+    const a = g.attributes.position.array; out.set(a, o);
+    if (colors && g.attributes.color) colors.set(g.attributes.color.array, o);
+    o += a.length;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+/* 单纯 ShapeGeometry 只有轮廓点，推它会把帆缘扯走。按水平截面细分出真正的帆腹，
+   两侧及上下边的权重为零；帆骨是同一曲面上的深色窄带，既不穿布也不增加绘制。 */
+function sailGeometry(shape, ribbed = false){
+  const pts = shape.getPoints(1), lo = Math.min(...pts.map(p => p.y)), hi = Math.max(...pts.map(p => p.y));
+  const ribs = ribbed ? [1, 2, 3, 4].map(k => 0.62 * k / 5) : [];
+  const ys = [...new Set([...pts.map(p => p.y), ...Array.from({ length: 9 }, (_, i) => lo + (hi - lo) * i / 8),
+    ...ribs.flatMap(y => [y - 0.003, y + 0.003])])].sort((a, b) => a - b);
+  const positions = [], weights = [], colors = [], N = 6;
+  const row = (y) => {
+    const xs = [];
+    for (let i = 0; i < pts.length - 1; i++){
+      const a = pts[i], b = pts[i + 1];
+      if (y < Math.min(a.y, b.y) - 1e-9 || y > Math.max(a.y, b.y) + 1e-9) continue;
+      if (Math.abs(b.y - a.y) < 1e-9) xs.push(a.x, b.x);
+      else xs.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+    }
+    const left = Math.min(...xs), right = Math.max(...xs);
+    return Array.from({ length: N + 1 }, (_, j) => [left + (right - left) * j / N, y,
+      Math.sin(Math.PI * j / N) * Math.sin(Math.PI * (y - lo) / (hi - lo))]);
+  };
+  const emit = (p, shade) => { positions.push(p[0], p[1], 0); weights.push(p[2]); colors.push(shade, shade, shade); };
+  let a = row(ys[0]);
+  for (let i = 1; i < ys.length; i++){
+    const b = row(ys[i]), mid = (ys[i - 1] + ys[i]) / 2;
+    const shade = ribs.some(y => Math.abs(mid - y) <= 0.003 + 1e-9) ? 0.18 : 1;
+    for (let j = 0; j < N; j++){
+      for (const p of [a[j], a[j + 1], b[j], a[j + 1], b[j + 1], b[j]]) emit(p, shade);
+    }
+    a = b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (ribbed) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  if (SAIL_ON) g.userData.belly = new Float32Array(weights);
+  /* 最大腹量为 0.035×2.2；提前扩包围球，避免后续鼓帆被旧的平面边界裁掉。 */
+  g.computeBoundingSphere(); g.boundingSphere.radius += 0.08;
+  return g;
+}
+/* 明清福船剪影。局部单位 = 船长；船头 +z，右舷 +x，吃水线 y≈0。 */
+function junkV2Parts(){
+  const H = [], S = [];
+  /* ① 船身：侧视轮廓（shape x = 船长向，+ 为船头）—— 艉高 0.30、艏翘 0.21、中段舷低 0.12 */
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.50, 0.30);
+  sh.lineTo(-0.47, 0.09);
+  sh.quadraticCurveTo(-0.40, -0.01, -0.22, 0.0);
+  sh.lineTo(0.24, 0.0);
+  sh.quadraticCurveTo(0.42, 0.01, 0.53, 0.21);
+  sh.lineTo(0.48, 0.22);
+  sh.quadraticCurveTo(0.18, 0.11, -0.10, 0.125);
+  sh.quadraticCurveTo(-0.32, 0.14, -0.43, 0.23);
+  sh.lineTo(-0.50, 0.30);
+  const beam = 0.26;
+  const hull = new THREE.ExtrudeGeometry(sh, { depth: beam, bevelEnabled: false, steps: 1, curveSegments: 8 });
+  hull.translate(0, 0, -beam / 2); hull.rotateY(-Math.PI / 2);
+  {
+    /* 平面收分：艏收尖（0.30）、艉略收（0.80）；剖面外飘：龙骨处窄、舷口宽 */
+    const pa = hull.attributes.position;
+    for (let j = 0; j < pa.count; j++){
+      const z = pa.getZ(j), y = pa.getY(j);
+      let w = 1;
+      if (z > 0.18) w = 1 - 0.70 * Math.min(1, (z - 0.18) / 0.35);
+      else if (z < -0.32) w = 1 - 0.20 * Math.min(1, (-0.32 - z) / 0.18);
+      w *= 0.62 + 0.38 * Math.min(1, Math.max(0, y) / 0.14);
+      pa.setX(j, pa.getX(j) * w);
+    }
+  }
+  H.push(hull);
+  /* ② 艉楼：一间矮舱 + 出檐屋面（两片斜板，檐口外挑），舱身比屋面窄 ⇒ 读成"楼"不读成"炮塔" */
+  const hut = new THREE.BoxGeometry(0.17, 0.075, 0.13); hut.translate(0, 0.255, -0.39); H.push(hut);
+  for (const sx of [-1, 1]){
+    /* 两侧向屋脊抬高，而不是向外抬檐。 */
+    const r = new THREE.BoxGeometry(0.13, 0.010, 0.19); r.rotateZ(-sx * 0.42); r.translate(sx * 0.055, 0.315, -0.39); H.push(r);
+  }
+  /* 半圆截面原本在 z≥0，绕 x 负转后才是甲板上方的 y≥0 弧顶。 */
+  const pen = new THREE.CylinderGeometry(0.07, 0.07, 0.15, 8, 1, false, -Math.PI / 2, Math.PI);
+  pen.rotateX(-Math.PI / 2); pen.scale(1, 0.55, 1); pen.translate(0, 0.125, -0.16); H.push(pen);
+  /* ③ 艉舵：船尾下方一片竖板 */
+  const rud = new THREE.BoxGeometry(0.012, 0.10, 0.05); rud.translate(0, 0.075, -0.495); H.push(rud);
+  /* ④ 三桅：主桅居中偏前、头桅前倾、尾桅立在艉楼前 */
+  const mast = (h, z, y0, rake) => {
+    const m = new THREE.CylinderGeometry(0.006, 0.009, h, 4);
+    m.translate(0, h / 2, 0); m.rotateX(rake); m.translate(0, y0, z); H.push(m);
+  };
+  mast(0.84, 0.06, 0.12, 0.0); mast(0.56, 0.31, 0.14, 0.14); mast(0.44, -0.29, 0.22, -0.04);
+  /* ⑤ 硬帆（梯形斜桁帆：上桁向后上翘、后缘外弧），主帆单独一份（鼓帆），头帆/尾帆并进静态帆 */
+  const sailShape = (belly) => {
+    const p = new THREE.Shape();
+    p.moveTo(-0.15, 0);
+    if (belly) p.lineTo(0.0, 0);
+    p.lineTo(0.17, 0); p.lineTo(0.215, 0.32); p.lineTo(0.20, 0.66);
+    if (belly) p.lineTo(0.02, 0.62);
+    p.lineTo(-0.16, 0.55); p.closePath();
+    return p;
+  };
+  const place = (g, sc, y, z, rake) => { g.scale(sc, sc, sc); g.rotateY(Math.PI / 2); g.rotateX(-0.06 + rake); g.translate(0, y, z); return g; };
+  const main = place(sailGeometry(sailShape(SAIL_ON), true), 1.0, 0.24, 0.06, 0);
+  if (SAIL_ON) main.userData.base = main.attributes.position.array.slice();
+  S.push(place(sailGeometry(sailShape(false), true), 0.66, 0.22, 0.32, 0.14));
+  S.push(place(sailGeometry(sailShape(false), true), 0.52, 0.34, -0.29, -0.04));
+  /* ⑥ 主桅顶小旗 */
+  const f = new THREE.BufferGeometry();
+  f.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.955, 0.06,  0, 0.935, 0.06,  0, 0.945, -0.05], 3));
+  S.push(f);
+  return [{ g: mergePos(H), k: 0 }, { g: mergePos(S), k: 1 }, { g: main, k: 1, rig: 'sail' }];
+}
+
 /* ── 船：剪影级几何，世界尺度。船头 = 局部 +z。 ── */
 function boatGeo(kind){
   const parts = [];
@@ -253,38 +388,167 @@ function boatGeo(kind){
     g.translate(0, 0, -beam / 2); g.rotateY(-Math.PI / 2);   // 长轴转到 z
     return g;
   };
+  if (kind === 'junk' && JUNK_V2){
+    return junkV2Parts();
+  }
   if (kind === 'junk'){
     parts.push({ g: hull(1, 0.30, 0.16), k: 0 });
     const cabin = new THREE.BoxGeometry(0.20, 0.13, 0.34); cabin.translate(0, 0.20, -0.12);
     parts.push({ g: cabin, k: 0 });
     /* 硬帆：竖长梯形，略后倾 */
     const sh = new THREE.Shape();
-    sh.moveTo(-0.17, 0); sh.lineTo(0.17, 0); sh.lineTo(0.13, 0.62); sh.lineTo(-0.15, 0.56); sh.closePath();
-    const sail = new THREE.ShapeGeometry(sh); sail.rotateY(Math.PI / 2); sail.rotateX(-0.06); sail.translate(0, 0.17, 0.06);
-    parts.push({ g: sail, k: 1 });
+    if (SAIL_ON){
+      /* 轮廓只决定边缘；内部细分和帆腹权重由 sailGeometry 统一生成。 */
+      sh.moveTo(-0.17, 0); sh.lineTo(0.0, 0); sh.lineTo(0.17, 0); sh.lineTo(0.13, 0.62); sh.lineTo(-0.01, 0.59); sh.lineTo(-0.15, 0.56); sh.closePath();
+    } else {
+      sh.moveTo(-0.17, 0); sh.lineTo(0.17, 0); sh.lineTo(0.13, 0.62); sh.lineTo(-0.15, 0.56); sh.closePath();
+    }
+    const sail = sailGeometry(sh);
+    sail.rotateY(Math.PI / 2); sail.rotateX(-0.06); sail.translate(0, 0.17, 0.06);
+    if (SAIL_ON) sail.userData.base = sail.attributes.position.array.slice();
+    parts.push({ g: sail, k: 1, rig: 'sail' });
     const mast = new THREE.CylinderGeometry(0.008, 0.01, 0.74, 4); mast.translate(0, 0.52, 0.06);
     parts.push({ g: mast, k: 0 });
-  } else {
+  } else if (!POLE_ON){
     parts.push({ g: hull(1, 0.26, 0.10), k: 0 });
     /* 蓑笠人影：一个小锥（斗笠）+ 一截身子，坐在船尾 */
     const body = new THREE.CylinderGeometry(0.035, 0.06, 0.16, 5); body.translate(0, 0.16, -0.22);
     const hat = new THREE.ConeGeometry(0.075, 0.05, 6); hat.translate(0, 0.27, -0.22);
     const pole = new THREE.CylinderGeometry(0.006, 0.006, 0.62, 3); pole.rotateX(0.55); pole.translate(0, 0.28, -0.05);
     parts.push({ g: body, k: 0 }, { g: hat, k: 1 }, { g: pole, k: 0 });
+  } else {
+    parts.push({ g: hull(1, 0.26, 0.10), k: 0 });
+    /* 撑篙人：站在船尾、面朝船头。身子与斗笠挂在 rig 'man'（脚底为原点，前倾 = 绕 x 正转），
+       篙挂在 rig 'pole'（原点 = 双手握点，篙沿局部 y；滑动 = 篙在手中上下穿行）。
+       网格数、几何类型与旧版一致（柱 / 锥 / 柱）⇒ 绘制估算不变。 */
+    const body = new THREE.CylinderGeometry(0.032, 0.05, 0.27, 5); body.translate(0, 0.135, 0);
+    const hat = new THREE.ConeGeometry(0.075, 0.05, 6); hat.translate(0, 0.295, 0);
+    const pole = new THREE.CylinderGeometry(0.006, 0.006, POLE_L, 3);
+    parts.push({ g: body, k: 0, rig: 'man' }, { g: hat, k: 1, rig: 'man' }, { g: pole, k: 0, rig: 'pole' });
   }
   return parts;
 }
+/* ── 撑篙节律 ──────────────────────────────────────────────────────────────────
+   一拍 = 落篙（高→低：篙从头顶竖着落进水里）→ 撑（篙梢抵住河底、船往前走，篙越撑越斜、手越压越低、人前倾）
+        → 收篙（低→高：篙从水里一把把拔起、甩回船头方向、重新竖起）。
+   pose(c) 给出拍内相位 c∈[0,1) 的四个量：
+     ang  篙的倾角（rad，绕 x；正 = 篙梢指向船尾、顶端指向船头）
+     slide 篙在手下的部分占全长的比例（大 = 篙压得深 / 插在水里；小 = 篙高举在手上）
+     hand 握点高度（船局部，单位 = 船长）
+     lean 人前倾角
+     push 推力（0~1，船速随它起伏：撑时快、收时缓）
+   全部是解析插值，不耗随机流。 */
+const POLE_L = 1.15;   // 篙长（船长单位；3.2m 扁舟 ⇒ 约 3.7m，江南撑篙常见长度）
+const POLE_KEYS = [
+  /*  c     ang    slide  hand   lean   push */
+  [0.00, -0.10,  0.18,  0.37,  0.02,  0.0],   // 篙高举、近乎竖直（略向船头）
+  [0.14,  0.22,  0.58,  0.33,  0.10,  0.6],   // 落篙：一落到底，篙梢入水
+  [0.52,  0.78,  0.80,  0.25,  0.34,  1.0],   // 撑到尽：篙最斜、手最低、身最倾
+  [0.66,  0.62,  0.52,  0.30,  0.18,  0.2],   // 拔篙：往上一提
+  [0.88,  0.08,  0.20,  0.38,  0.04,  0.0],   // 甩回、举高
+  [1.00, -0.10,  0.18,  0.37,  0.02,  0.0],
+];
+const _pose = { ang: 0, slide: 0, hand: 0, lean: 0, push: 0 };
+const ease = (x) => x * x * (3 - 2 * x);
+export function polePose(c){
+  c = ((c % 1) + 1) % 1;
+  let i = 0; while (i < POLE_KEYS.length - 2 && c >= POLE_KEYS[i + 1][0]) i++;
+  const A = POLE_KEYS[i], B = POLE_KEYS[i + 1];
+  const k = ease((c - A[0]) / Math.max(1e-6, B[0] - A[0]));
+  _pose.ang = A[1] + (B[1] - A[1]) * k;
+  _pose.slide = A[2] + (B[2] - A[2]) * k;
+  _pose.hand = A[3] + (B[3] - A[3]) * k;
+  _pose.lean = A[4] + (B[4] - A[4]) * k;
+  _pose.push = A[5] + (B[5] - A[5]) * k;
+  return _pose;
+}
+/* 推力均值（让平均航速仍等于 def.v，节律只改变"快慢起伏"不改变总进度） */
+const PUSH_MEAN = (() => { let s = 0; const N = 400; for (let j = 0; j < N; j++) s += polePose(j / N).push; return s / N; })();
+const SURGE = 0.45;    // 航速起伏幅度：v × (1 − SURGE + SURGE·push/PUSH_MEAN)
+
 const BOAT_DEFS = [
   /* kind, 船长 m, 起点 u, 速度 m/s（+ 顺流 / − 逆流），离中线横偏（占半宽比例） */
   { kind: 'junk', len: 9.0, u0: 0.62, v: 0.95, lat: -0.25 },
   { kind: 'junk', len: 6.0, u0: 0.18, v: -0.55, lat: 0.28 },
-  { kind: 'skiff', len: 3.2, u0: 0.40, v: 0.42, lat: 0.30 },
-  { kind: 'skiff', len: 2.8, u0: 0.84, v: -0.30, lat: -0.32 },
+  { kind: 'skiff', len: 3.2, u0: 0.40, v: 0.42, lat: 0.30, beat: 4.2, ph: 0.0 },
+  { kind: 'skiff', len: 2.8, u0: 0.84, v: -0.30, lat: -0.32, beat: 4.9, ph: 0.37 },
 ];
+/* 浪痕：船尾拖一道 V 形淡白水痕（船局部：尾在 −z）。顶点 alpha 从尾部 1 渐到末端 0。
+   不写深度：落在河面上，雾按河的深度算（河写深度，见 makeRiver 长注）。 */
+function makeWake(i){
+  const P = [0, 0, -0.47,   -0.05, 0, -0.50,   0.05, 0, -0.50,
+             -0.30, 0, -1.70,  0.30, 0, -1.70,  0, 0, -1.30];
+  const C = [1, 1, 1, 0.9,   1, 1, 1, 0.8,   1, 1, 1, 0.8,
+             1, 1, 1, 0.0,   1, 1, 1, 0.0,   1, 1, 1, 0.0];
+  /* 两条臂（左 1-3-5，右 2-4-5）＋尾心一片，三角带 */
+  const idx = [0, 1, 5,  1, 3, 5,  0, 5, 2,  2, 5, 4];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
+  g.setIndex(idx);
+  const m = new THREE.MeshBasicMaterial({ color: 0xE4E8E2, vertexColors: true, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
+  m.name = 'farWake';
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'farWake' + i; mesh.renderOrder = 2; mesh.userData.noMerge = true;
+  mesh.castShadow = mesh.receiveShadow = false; mesh.raycast = () => {};
+  mesh.position.y = 0.012;   // 船局部（×船长）：贴着吃水线略上
+  return mesh;
+}
+/* 渔火：扁舟船头 / 帆船船尾一盏风灯（加色光晕精灵）＋ 河面一道竖长倒影（精灵，拉长、压在水线下沿）。
+   只在天光暗时出现（amb < 0.42），白天 visible=false ⇒ 零绘制。 */
+let _glowTex = null;
+function glowTex(){
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,236,190,1)'); gr.addColorStop(0.25, 'rgba(255,180,96,.75)');
+  gr.addColorStop(0.6, 'rgba(255,140,60,.18)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  _glowTex = new THREE.CanvasTexture(c); _glowTex.colorSpace = THREE.SRGBColorSpace;
+  return _glowTex;
+}
+let _reflTex = null;
+function reflTex(){
+  if (_reflTex) return _reflTex;
+  const c = document.createElement('canvas'); c.width = 16; c.height = 64;
+  const x = c.getContext('2d');
+  for (let r = 0; r < 64; r++){           // 沿长度：近灯亮、远端淡，带几道水波断续
+    const k = 1 - r / 63, wave = 0.65 + 0.35 * Math.sin(r * 1.3);
+    const g = x.createLinearGradient(0, 0, 16, 0);
+    const a = (k * k * wave).toFixed(3);
+    g.addColorStop(0, 'rgba(255,200,120,0)'); g.addColorStop(0.5, `rgba(255,214,150,${a})`); g.addColorStop(1, 'rgba(255,200,120,0)');
+    x.fillStyle = g; x.fillRect(0, r, 16, 1);
+  }
+  _reflTex = new THREE.CanvasTexture(c); _reflTex.colorSpace = THREE.SRGBColorSpace;
+  return _reflTex;
+}
+function makeBoatLamp(kind, i){
+  const at = kind === 'junk' ? (JUNK_V2 ? [0, 0.40, -0.47] : [0, 0.30, -0.44]) : [0, 0.17, 0.44];
+  const mk = (name) => {
+    const m = new THREE.SpriteMaterial({ map: glowTex(), color: 0xFFC27A, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false });
+    m.name = name;
+    const sp = new THREE.Sprite(m); sp.name = name + i; sp.renderOrder = 3; sp.userData.noMerge = true;
+    sp.raycast = () => {}; sp.visible = false;
+    return sp;
+  };
+  const glow = mk('farLamp'); glow.position.set(...at); glow.scale.set(0.16, 0.16, 1);
+  /* 倒影：河写深度 ⇒ 画在水线下的东西会被河面挡掉，所以倒影不能是"水下的灯"，
+     而是**贴在河面上**的一条长光带，每帧转向相机（掠射角下它在屏上就读成一道竖长倒影）。 */
+  const rm = new THREE.MeshBasicMaterial({ map: reflTex(), color: 0xFFB866, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+  rm.name = 'farLampRefl';
+  const rg = new THREE.PlaneGeometry(1, 1); rg.rotateX(-Math.PI / 2); rg.translate(0, 0, 0.5);   // 从灯脚向 +z（朝相机）铺开
+  const refl = new THREE.Mesh(rg, rm); refl.name = 'farLampRefl' + i; refl.renderOrder = 3; refl.userData.noMerge = true;
+  refl.castShadow = refl.receiveShadow = false; refl.raycast = () => {}; refl.visible = false;
+  refl.position.set(at[0], 0.014, at[2]); refl.scale.set(0.07, 1, 0.9);
+  return { glow, refl };
+}
+
 function makeBoats(){
   const g = new THREE.Group(); g.name = 'farBoats'; g.userData.noMerge = true;
   const hullMat = new THREE.MeshBasicMaterial({ color: 0x2F2A26, transparent: true, depthWrite: true, fog: true });
-  const sailMat = new THREE.MeshBasicMaterial({ color: 0x8A6A4A, transparent: true, depthWrite: true, fog: true, side: THREE.DoubleSide });
+  const sailMat = new THREE.MeshBasicMaterial({ color: 0x8A6A4A, vertexColors: true, transparent: true, depthWrite: true, fog: true, side: THREE.DoubleSide });
   hullMat.name = 'farBoatHull'; sailMat.name = 'farBoatSail';
   hullMat.userData.base = hullMat.color.clone(); sailMat.userData.base = sailMat.color.clone();
   _boatMats = [hullMat, sailMat];
@@ -293,14 +557,31 @@ function makeBoats(){
     /* 每条船一份材质（各自按河端距离淡入淡出） */
     const mats = [hullMat.clone(), sailMat.clone()];
     mats.forEach((m, k) => { m.userData.base = _boatMats[k].userData.base; });
+    let man = null, pole = null, poleMesh = null, sail = null;
     for (const p of boatGeo(d.kind)){
       const m = new THREE.Mesh(p.g, mats[p.k]);
       m.castShadow = false; m.receiveShadow = false; m.userData.noMerge = true; m.raycast = () => {};
-      b.add(m);
+      if (p.rig === 'man'){
+        if (!man){ man = new THREE.Group(); man.name = 'farPoler' + i; man.position.set(0, 0.10, -0.24); b.add(man); }
+        man.add(m);
+      } else if (p.rig === 'pole'){
+        /* 篙在人身侧（右舷 x +0.09），握点随 hand 升降 */
+        pole = new THREE.Group(); pole.name = 'farPole' + i; pole.position.set(0.09, 0.37, -0.18); b.add(pole);
+        pole.add(m); poleMesh = m;
+      } else {
+        if (p.rig === 'sail' && p.g.userData.belly){ sail = m; sail.name = 'farSail' + i; }
+        b.add(m);
+      }
     }
+    const wake = WAKE_ON ? makeWake(i) : null;
+    if (wake) b.add(wake);
+    const lamp = LAMP_ON ? makeBoatLamp(d.kind, i) : null;
+    if (lamp){ b.add(lamp.glow); b.add(lamp.refl); }
     b.scale.setScalar(d.len);
     g.add(b);
-    return { def: d, obj: b, mats, u: d.u0 };
+    const B = { def: d, obj: b, mats, u: d.u0, man, pole, poleMesh, beat: 0, sail, wake, lamp, ph: i * 1.7 };
+    if (pole) applyPole(B, 0);
+    return B;
   });
   return g;
 }
@@ -358,6 +639,25 @@ export function makeFarWater(){
 }
 
 const _bp = new THREE.Vector3(), _bt = new THREE.Vector3();
+/* 一拍内相位 c 落到 rig 上；返回推力（船速起伏用）。 */
+function applyPole(B, c){
+  const P = polePose(c);
+  B.pole.rotation.x = P.ang;
+  B.pole.position.y = P.hand;
+  B.poleMesh.position.y = POLE_L * (0.5 - P.slide);   // 篙心相对握点：slide 大 ⇒ 篙往下穿
+  B.man.rotation.x = P.lean;
+  return P.push;
+}
+/** 探针 / 调试：读各扁舟此刻的撑篙状态（只读）。 */
+export function farPoleState(){
+  if (!_boats) return [];
+  return _boats.filter(B => B.pole).map(B => ({
+    name: B.pole.name, beat: +B.beat.toFixed(4), ang: +B.pole.rotation.x.toFixed(4),
+    hand: +B.pole.position.y.toFixed(4), slide: +(0.5 - B.poleMesh.position.y / POLE_L).toFixed(4),
+    lean: +B.man.rotation.x.toFixed(4),
+  }));
+}
+
 /** 每帧：时间 / 天光 → 瀑布与河的 uniform；船沿河推进（世界秒 dt）。 */
 export function tickFarWater(dt){
   if (!FARWATER_ON) return;
@@ -367,7 +667,13 @@ export function tickFarWater(dt){
   _fwU.amb.value = amb;
   if (!_boats || !_curve) return;
   for (const B of _boats){
-    B.u += (B.def.v * dt) / _len;
+    let vMul = 1;
+    if (B.pole){
+      B.beat = (B.beat + dt / B.def.beat) % 1;
+      const push = applyPole(B, B.beat + B.def.ph);
+      vMul = 1 - SURGE + SURGE * push / PUSH_MEAN;
+    }
+    B.u += (B.def.v * vMul * dt) / _len;
     if (B.u > 1) B.u -= 1; else if (B.u < 0) B.u += 1;
     const u = B.u;
     _curve.getPointAt(u, _bp); _curve.getTangentAt(u, _bt);
@@ -379,10 +685,45 @@ export function tickFarWater(dt){
     /* 河两端 12% 溶雾区：船同步淡出；中段微微起伏 */
     const fade = Math.min(1, Math.min(u, 1 - u) / 0.12);
     B.obj.position.y += 0.06 * Math.sin(_fwU.t.value * 0.8 + u * 40);
+    /* 船会升沉且按船长缩放，水痕/倒影不能照搬船的局部高度；反算局部 y，把世界高度钉在河面。 */
+    const waterY = (RIVER_Y + 0.012 - B.obj.position.y) / B.def.len;
+    if (B.wake) B.wake.position.y = waterY;
+    if (B.lamp) B.lamp.refl.position.y = waterY;
     for (const m of B.mats){
       m.opacity = fade * 0.92;
       m.color.copy(m.userData.base).multiplyScalar(Math.max(0.12, amb));
     }
     B.obj.visible = fade > 0.01;
+    if (!B.obj.visible) continue;
+    const tt = _fwU.t.value;
+    /* 鼓帆：风大帆鼓得深，阵风让腹量慢慢呼吸 */
+    if (B.sail){
+      const wind = Math.min(2.2, Math.max(0.3, (ENV_REF.cur && ENV_REF.cur.windMul) || 1));
+      const belly = 0.035 * wind * (0.80 + 0.20 * Math.sin(tt * 0.9 + B.ph));
+      const g = B.sail.geometry, pa = g.attributes.position, base = g.userData.base, w = g.userData.belly;
+      for (let j = 0; j < pa.count; j++) pa.array[j * 3] = base[j * 3] + belly * w[j];   // 帆面法线 = 船局部 x
+      pa.needsUpdate = true;
+    }
+    /* 浪痕：随航速明暗（撑篙那一下最清楚），夜里跟天光压暗 */
+    if (B.wake){
+      const sp = Math.abs(B.def.v * vMul);
+      B.wake.material.opacity = fade * Math.min(0.42, 0.10 + 0.32 * sp) * Math.max(0.15, amb);
+      B.wake.scale.z = 0.75 + 0.35 * Math.min(1.5, sp);
+    }
+    /* 渔火 */
+    if (B.lamp){
+      const on = amb < 0.42;
+      const k = on ? Math.min(1, (0.42 - amb) / 0.18) * fade : 0;
+      const flick = 0.86 + 0.10 * Math.sin(tt * 7.3 + B.ph) + 0.04 * Math.sin(tt * 17.1 + B.ph * 2);
+      B.lamp.glow.visible = B.lamp.refl.visible = k > 0.01;
+      B.lamp.glow.material.opacity = k * flick;
+      B.lamp.refl.material.opacity = k * 0.45 * flick;
+      B.lamp.refl.scale.x = 0.07 * (1 + 0.25 * Math.sin(tt * 2.1 + B.ph));   // 水面轻晃
+      if (B.lamp.refl.visible){
+        /* 转向相机：倒影永远从灯脚朝观者铺开 */
+        const yaw = Math.atan2(camera.position.x - B.obj.position.x, camera.position.z - B.obj.position.z);
+        B.lamp.refl.rotation.y = yaw - B.obj.rotation.y;
+      }
+    }
   }
 }

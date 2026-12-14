@@ -79,7 +79,7 @@ check('Y2 六张卡的代理都找得到原面板按钮（且每张卡确有代�
 /* Y13：池形从局部坐标映射到世界坐标后，中心必须落在池塘的 z=3。 */
 const poolMap = await page.evaluate(() => {
   window.__garden.yuanqianOpen('view');
-  const d = document.querySelector('#yq .yq-map path')?.getAttribute('d') || '';
+  const d = document.querySelector('#yq .yq-map path.yq-pond')?.getAttribute('d') || '';
   const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
   const ys = nums.filter((_, i) => i % 2 === 1);
   return ys.length ? { center: (Math.min(...ys) + Math.max(...ys)) / 2 } : null;

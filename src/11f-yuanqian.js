@@ -3,14 +3,14 @@
 // ── 为什么要有它 ──────────────────────────────────────────────────────────
 // 老黄（2026-12-14）："导航/控制面板随着功能的增加越来越繁琐了，有没有既保证美观
 // （且与项目画风融合）又能保证快捷便利、还要让体验者一目了然的面板？"
-// 原面板 8 行约 50 枚同款按钮，第一次来的人不知道先点哪个；11 站演示更是只能靠 ?demo=1 打开。
+// 原面板 8 行约 50 枚同款按钮，第一次来的人不知道先点哪个；演示（现 12 站）更是只能靠 ?demo=1 打开。
 //
 // ── 做法：只做"门面"，不另起一套逻辑 ──────────────────────────────────────
 //   · 底部一条木签：导赏 / 时令 / 观景 / 雅事 / 留影 五个入口 + 「⋯」。点开一张宣纸小卡。
 //   · 卡里的按钮全部是**代理**：点它 = 点原面板里同 data-* 的那枚按钮（envEl 里的 .click()）。
 //     所以巡游、偶得、机位、灯会、天气互斥置灰、快捷键、门禁口径……一个字不用重写，也不会两套逻辑打架。
 //     状态（on / 置灰 / 原因提示）从原按钮回读，原按钮是唯一真相。
-//   · 两样原面板没有的：「导赏」一键开 11 站演示（demoStart）；「花信」十二月拨盘
+//   · 两样原面板没有的：「导赏」一键开 12 站演示（demoStart）；「花信」十二月拨盘
 //     （按住拖 = 手动光阴流转，阴影走 polish22 的 4Hz 节流）；「观景」一张按真实池形画的园图，点哪飞哪。
 //   · 原面板一枚不少，收在左下角「游园设置」里（⋯ → 全部设置 也能开）。
 //
@@ -267,8 +267,9 @@ function mapSvg(){
   /* 院墙（CFG.garden，与 07-ground makeWalls 同一组尺寸）与南墙月洞门 */
   svg.appendChild(s('rect', { x: -W / 2, y: -D / 2, width: W, height: D, rx: 0.6, fill: 'rgba(255,252,242,.55)', stroke: ink, 'stroke-width': '.7' }));
   svg.appendChild(s('circle', { cx: 0, cy: D / 2, r: 1.6, fill: '#f1e7cf', stroke: ink, 'stroke-width': '.5' }));
-  /* 马厩院（墙外东侧） */
-  svg.appendChild(s('rect', { x: 32.5, y: -10, width: 15, height: 19, rx: 0.5, fill: 'rgba(255,252,242,.35)', stroke: ink, 'stroke-width': '.45', 'stroke-dasharray': '1.2 .8' }));
+  /* 马厩院（墙外东侧）：按 15e 矮木栅实际范围画（makeStable(40,−2,yaw π)：栅 FW 5.6 / 前 FD 4.7 / 后到厩身 BZ1 4.4
+     ⇒ 世界 x 34.4~45.6、z −6.4~2.7）。旧框 z −10~9 过大，与北侧花圃框（z −17.6~−7.9）叠了约 2m（2026-12-14）。 */
+  svg.appendChild(s('rect', { class: 'yq-stable', x: 34.2, y: -6.6, width: 11.6, height: 9.5, rx: 0.5, fill: 'rgba(255,252,242,.35)', stroke: ink, 'stroke-width': '.45', 'stroke-dasharray': '1.2 .8' }));
   /* 花圃：马厩北侧独立园区（15f-flower-garden FG）；画出实际范围，避免园图把它留成空白。 */
   svg.appendChild(s('rect', { class: 'yq-garden', x: 32.6, y: -17.6, width: 14.8, height: 9.7, rx: 0.45,
     fill: 'rgba(112,137,83,.16)', stroke: 'rgba(72,91,57,.72)', 'stroke-width': '.45' }));
@@ -277,7 +278,7 @@ function mapSvg(){
   /* 池：真池形（05-water POND_PTS；Shape 的 y 轴落到世界 −z，池心在世界 z=3） */
   if (POND_PTS && POND_PTS.length){
     const d = POND_PTS.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(3 - p.y).toFixed(2)}`).join('') + 'Z';
-    svg.appendChild(s('path', { d, fill: 'rgba(122,150,148,.45)', stroke: 'rgba(60,80,78,.7)', 'stroke-width': '.5' }));
+    svg.appendChild(s('path', { class: 'yq-pond', d, fill: 'rgba(122,150,148,.45)', stroke: 'rgba(60,80,78,.7)', 'stroke-width': '.5' }));
     for (let k = 0; k < 5; k++){   // 几笔水纹
       const y = 3 - 5 + k * 2.4, x = -12 + (k % 2) * 13;
       svg.appendChild(s('path', { d: `M${x},${y} q1.4,-.6 2.8,0 t2.8,0`, fill: 'none', stroke: 'rgba(60,80,78,.35)', 'stroke-width': '.3' }));

@@ -124,7 +124,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const captions = await page.evaluate(async () => {
     const { showCaption } = await import('/src/08d-tour.js');
     const ids = [...new Set([...window.__garden.tourPlan().map(p => p.id),
-      'stable', 'stableNear', 'plumRed', 'plumYellow', 'rainbow', 'fireworks', 'meteor'])];
+      'stable', 'stableNear', 'flowerGarden', 'plumRed', 'plumYellow', 'rainbow', 'fireworks', 'meteor'])];
     return ids.map(id => {
       const shown = showCaption(id);
       const el = document.getElementById('caption');
