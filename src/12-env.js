@@ -102,8 +102,10 @@ let _shadowDefer = false;              // 仅 advanceReel 调 applyEnv 期间为
 let _lapseDefer = false, _lapseAcc = 0;
 const LAPSE_SHADOW_ALL = (() => { try { return new URLSearchParams(location.search).get('lapseshadow') === 'all'; } catch { return false; } })();
 export function setShadowLapse(on){
+  const next = !!on && !LAPSE_SHADOW_ALL;
+  if (next === _lapseDefer) return;
   const was = _lapseDefer;
-  _lapseDefer = !!on && !LAPSE_SHADOW_ALL; _lapseAcc = 0;
+  _lapseDefer = next; _lapseAcc = 0;
   if (was && !_lapseDefer){ flushShadowFit(); renderer.shadowMap.needsUpdate = true; }   // 收尾：别停在旧影上
 }
 export function shadowLapseOn(){ return _lapseDefer; }

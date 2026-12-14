@@ -268,12 +268,12 @@ function mapSvg(){
   svg.appendChild(s('circle', { cx: 0, cy: D / 2, r: 1.6, fill: '#f1e7cf', stroke: ink, 'stroke-width': '.5' }));
   /* 马厩院（墙外东侧） */
   svg.appendChild(s('rect', { x: 32.5, y: -10, width: 15, height: 19, rx: 0.5, fill: 'rgba(255,252,242,.35)', stroke: ink, 'stroke-width': '.45', 'stroke-dasharray': '1.2 .8' }));
-  /* 池：真池形（05-water POND_PTS；Shape 的 y 轴落到世界 −z，池形上下对称） */
+  /* 池：真池形（05-water POND_PTS；Shape 的 y 轴落到世界 −z，池心在世界 z=3） */
   if (POND_PTS && POND_PTS.length){
-    const d = POND_PTS.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(-p.y).toFixed(2)}`).join('') + 'Z';
+    const d = POND_PTS.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(3 - p.y).toFixed(2)}`).join('') + 'Z';
     svg.appendChild(s('path', { d, fill: 'rgba(122,150,148,.45)', stroke: 'rgba(60,80,78,.7)', 'stroke-width': '.5' }));
     for (let k = 0; k < 5; k++){   // 几笔水纹
-      const y = -5 + k * 2.4, x = -12 + (k % 2) * 13;
+      const y = 3 - 5 + k * 2.4, x = -12 + (k % 2) * 13;
       svg.appendChild(s('path', { d: `M${x},${y} q1.4,-.6 2.8,0 t2.8,0`, fill: 'none', stroke: 'rgba(60,80,78,.35)', 'stroke-width': '.3' }));
     }
   }

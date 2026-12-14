@@ -39,6 +39,24 @@ function bootFixture({ present = true, ready = false } = {}){
   vm.runInNewContext(guardTag[1], context, { filename:'index-bootstrap.js' });
   return { window, loading, events, timers, get card(){ return card; }, get retries(){ return retries; } };
 }
+test('光阴阴影：连续拨日重复启用仍按四赫兹刷新，停止时补最后一张', () => {
+  let flushes = 0;
+  const renderer = { shadowMap: { needsUpdate: false } };
+  const ctx = { renderer, flushShadowFit(){ flushes++; } };
+  vm.runInNewContext('let _lapseDefer = false, _lapseAcc = 0; const LAPSE_SHADOW_ALL = false;\n' +
+    sourceFunction(env, 'setShadowLapse') + '\n' + sourceFunction(env, 'lapseShadowTick'), ctx);
+  for (let i = 0; i < 20; i++){
+    ctx.setShadowLapse(true);
+    ctx.lapseShadowTick(0.1);
+  }
+  assert.equal(flushes, 6, '连续开启不能把累计时间清零');
+  ctx.setShadowLapse(false);
+  assert.equal(flushes, 7, '停止时补齐最后一张');
+  assert.equal(ctx.lapseShadowTick(1), false, '停止后不再刷新');
+  ctx.setShadowLapse(false);
+  assert.equal(flushes, 7, '重复停止不额外刷新');
+});
+
 test('启动兜底在唯一 module 请求前安装，且自身不依赖模块', () => {
   assert.ok(guardTag);
   assert.ok(guardTag.index < html.indexOf('<script type="module" src="./src/main.js">'));

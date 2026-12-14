@@ -8,6 +8,7 @@
 - 新增 `probe/yuanqian-guard.mjs`（浏览器 · logic，`?yq=1` 强制挂园签）：Y1 六入口在场；Y2 六张卡每枚代理都找得到原面板按钮；Y3 点园签「冬」⇒ 原面板与园签同亮；Y4 冬季「狂风暴雨」置灰回读；Y5 园图点马厩 ⇒ camFlyState 起飞→落地、位移 > 1m（按仿真秒等，不按墙钟）；Y6 导赏一键 ⇒ 演示开、园签让位、停后回来；Y7 桌面入口零遮挡；Y8 窄屏原面板展开让位；Y11 `?panel=classic` 不挂；Y12 零 pageerror。
 - 自检（负例真能红）：Y9 改掉原面板「冬」的 data-v ⇒ Y2 判据报 missing；Y10 注入遮挡物 ⇒ Y7 判据报红。量的对象：代理选择器能否解析到 `#env` 内原按钮、`elementFromPoint` 命中是否为园签自身。
 - 登记：`_gate-tags`（logic）、`_static-inventory`、`verify-all` SUITES；README 门数 146、logic 58、探针 225 个；SHARE 文档 146 道。沙箱实跑 12/12 PASS。只动门禁，不动产品代码，sw.js 仍 v72。
+- 本次复核修正：园图池形与水纹补齐世界 z=3 平移；新增 Y13 池心对齐断言。光阴阴影节流重复启用时保留累计计时，并新增回归测试。
 
 ## [Unreleased]
 

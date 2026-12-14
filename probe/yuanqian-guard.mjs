@@ -19,6 +19,7 @@
 //   Y10 自检②：在入口上注入遮挡物 ⇒ Y7 的判据必须报红
 //   Y11 逃生口：?panel=classic&yq=1 ⇒ 不挂园签
 //   Y12 全程零 pageerror
+//   Y13 园图池形中心与场景池心对齐（世界 z=3）
 //
 // 用法: node probe/yuanqian-guard.mjs
 import path from 'node:path';
@@ -73,6 +74,17 @@ const empty = Object.entries(sw).filter(([c, v]) => c !== 'view' && v.n === 0).m
 check('Y2 六张卡的代理都找得到原面板按钮（且每张卡确有代理）',
   miss.length === 0 && empty.length === 0,
   miss.length ? '缺：' + miss.slice(0, 4).join(' | ') : empty.length ? '空卡：' + empty.join(',') : Object.entries(sw).map(([c, v]) => `${c}${v.n}`).join(' '));
+
+/* Y13：池形从局部坐标映射到世界坐标后，中心必须落在池塘的 z=3。 */
+const poolMap = await page.evaluate(() => {
+  window.__garden.yuanqianOpen('view');
+  const d = document.querySelector('#yq .yq-map path')?.getAttribute('d') || '';
+  const nums = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  const ys = nums.filter((_, i) => i % 2 === 1);
+  return ys.length ? { center: (Math.min(...ys) + Math.max(...ys)) / 2 } : null;
+});
+check('Y13 园图池形中心与场景池心对齐（z=3）',
+  !!poolMap && Math.abs(poolMap.center - 3) < 0.05, JSON.stringify(poolMap));
 
 /* Y3/Y4：时令卡点「冬」 */
 const y3 = await page.evaluate(async () => {
