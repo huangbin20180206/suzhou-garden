@@ -38,6 +38,7 @@ export const GATE_TAGS = {
   'probe/breakpoint-sync.mjs': N(),
   'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
   'probe/physics-consistency.mjs': N(),    // 纯 node 读文本 + 纯计算：从源码抽公式，按理论复算
+  'probe/yuanqian-guard.mjs': L(),        // 浏览器 logic：园签代理/回读/让位，elementFromPoint 直读，自带两条负例（2026-12-14 polish22）
   'probe/narrow-occlusion-guard.mjs': L(), // 浏览器 logic：直读 elementFromPoint 判遮挡，无绝对像素阈值
   /* 2026-12-13 复核：这两道此前只挂在 `npm run audit` 上，而 verify-all 与 CI 从不调 audit
      ⇒ 「存在但从未运行」。都是纯 node、零 Chromium（audit-selftest 只 spawn 子 node 进程）。 */

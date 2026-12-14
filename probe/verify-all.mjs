@@ -241,6 +241,7 @@ const SUITES = [
      ⚠️ 量具要点：`_chrome.occludersAt` 的语义是"命中任何非 canvas = 被浮层挡"，
         那是给"量 canvas 里的角色"用的；量**按钮自己**时必须排除"命中自身"，否则 100% 误报。 */
   ['窄屏遮挡 narrow-occlusion', 'probe/narrow-occlusion-guard.mjs'],
+  ['园签面板 yuanqian', 'probe/yuanqian-guard.mjs'],
   /* 2026-10-31：`--changed` 的挑选逻辑自检（纯 node <0.2s）。
      守的是"改了什么 ⇒ 该跑哪些门"这张映射本身 —— 它最危险的失败形状是
      **挑少了还全绿**，那比挑错门严重得多。见文件头 --changed 那段说明。 */

@@ -3,6 +3,12 @@
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 默认画面或行为有变的条目都附逃生口（URL 开关）。详细的"为什么"写在代码注释和对应的 `docs/HANDOFF-*.md` 里。
 
+## 2026-12-14 · polish22b：园签门禁 yuanqian-guard（第 146 道门）
+
+- 新增 `probe/yuanqian-guard.mjs`（浏览器 · logic，`?yq=1` 强制挂园签）：Y1 六入口在场；Y2 六张卡每枚代理都找得到原面板按钮；Y3 点园签「冬」⇒ 原面板与园签同亮；Y4 冬季「狂风暴雨」置灰回读；Y5 园图点马厩 ⇒ camFlyState 起飞→落地、位移 > 1m（按仿真秒等，不按墙钟）；Y6 导赏一键 ⇒ 演示开、园签让位、停后回来；Y7 桌面入口零遮挡；Y8 窄屏原面板展开让位；Y11 `?panel=classic` 不挂；Y12 零 pageerror。
+- 自检（负例真能红）：Y9 改掉原面板「冬」的 data-v ⇒ Y2 判据报 missing；Y10 注入遮挡物 ⇒ Y7 判据报红。量的对象：代理选择器能否解析到 `#env` 内原按钮、`elementFromPoint` 命中是否为园签自身。
+- 登记：`_gate-tags`（logic）、`_static-inventory`、`verify-all` SUITES；README 门数 146、logic 58、探针 225 个；SHARE 文档 146 道。沙箱实跑 12/12 PASS。只动门禁，不动产品代码，sw.js 仍 v72。
+
 ## [Unreleased]
 
 ### 2026-12-14 · polish22：园签面板、导赏一键、花信拨盘、园图、雨后挂虹、片尾朱印；演示光阴流转阴影节流（sw v72）
