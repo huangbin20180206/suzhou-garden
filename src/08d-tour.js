@@ -433,6 +433,9 @@ export function buildViewpoints(heroPos){
        minDist 1.2 ⇒ 进来之后还能一路推到马与马车跟前（默认下限是 1.6）。 */
     { id:'stableNear', label:'厩内',
       pos: new THREE.Vector3(38.5, 2.4, 8.0), target: new THREE.Vector3(42.5, 1.1, -1.0), minDist: 1.2 },
+    /* 花圃机位（2026-12-14）：从马厩院南侧越过花墙入口看牡丹台与两侧花境。 */
+    { id:'flowerGarden', label:'花圃',
+      pos: new THREE.Vector3(44.0, 4.8, -6.0), target: new THREE.Vector3(40.0, 1.0, -13.0), minDist: 3.0 },
     /* 「流星雨」机位（2026-10-10）：这个机位是**必需品**，不是一个"更好看的角度"——
        本项目的相机**永远抬不起来**（OrbitControls 的 polar 夹在 9.9°~88.6°，相机只能在
        注视点之上或等高 ⇒ 不可能仰视），所以"天上的东西"只能靠**站位抬高 + 近乎水平**的

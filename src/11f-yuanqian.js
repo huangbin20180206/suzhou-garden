@@ -46,6 +46,7 @@ function pinsOf(){
     { id: 'osmanthus', label: '桂花',   xy: at('osmanthus') || [23.5, 17] },
     { id: 'lantern',   label: '石灯笼', xy: at('lantern') || [40, 6] },
     { id: 'stable',    label: '马厩',   xy: [40, -2], near: [['stableNear', '厩内']] },
+    { id: 'flowerGarden', label: '花圃', xy: [40, -12.9] },
   ].filter(p => p.xy);
 }
 
@@ -268,6 +269,11 @@ function mapSvg(){
   svg.appendChild(s('circle', { cx: 0, cy: D / 2, r: 1.6, fill: '#f1e7cf', stroke: ink, 'stroke-width': '.5' }));
   /* 马厩院（墙外东侧） */
   svg.appendChild(s('rect', { x: 32.5, y: -10, width: 15, height: 19, rx: 0.5, fill: 'rgba(255,252,242,.35)', stroke: ink, 'stroke-width': '.45', 'stroke-dasharray': '1.2 .8' }));
+  /* 花圃：马厩北侧独立园区（15f-flower-garden FG）；画出实际范围，避免园图把它留成空白。 */
+  svg.appendChild(s('rect', { class: 'yq-garden', x: 32.6, y: -17.6, width: 14.8, height: 9.7, rx: 0.45,
+    fill: 'rgba(112,137,83,.16)', stroke: 'rgba(72,91,57,.72)', 'stroke-width': '.45' }));
+  const gardenLabel = s('text', { x: 40, y: -16.2, 'text-anchor': 'middle', 'font-size': '1.5', fill: '#586543' });
+  gardenLabel.textContent = '花圃'; svg.appendChild(gardenLabel);
   /* 池：真池形（05-water POND_PTS；Shape 的 y 轴落到世界 −z，池心在世界 z=3） */
   if (POND_PTS && POND_PTS.length){
     const d = POND_PTS.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)},${(3 - p.y).toFixed(2)}`).join('') + 'Z';

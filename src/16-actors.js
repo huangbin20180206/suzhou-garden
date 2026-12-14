@@ -1609,6 +1609,40 @@ function tintMaterial(m, tint){
   m.needsUpdate = true;
 }
 
+function addMadamFinery(holder, bones){
+  const gold = new THREE.MeshStandardMaterial({ color:0xC39A52, roughness:0.42, metalness:0.62 });
+  const rose = new THREE.MeshStandardMaterial({ color:0xB84C63, roughness:0.48, metalness:0.12 });
+  const jade = new THREE.MeshStandardMaterial({ color:0x73978B, roughness:0.38, metalness:0.18 });
+  const ornament = (name, bone, specs) => {
+    if (!bone) return;
+    const group = new THREE.Group(); group.name = name; group.userData.noMerge = true;
+    for (const [geo, mat, pos, scale] of specs){
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...pos); mesh.scale.set(...scale);
+      mesh.castShadow = false; mesh.receiveShadow = false; mesh.userData.noMerge = true;
+      group.add(mesh);
+    }
+    bone.add(group);
+  };
+  /* 夫人独有：髻侧金簪与胭脂花玉珠，胸前小花钿；女仆保留素净发式与衣襟。 */
+  const pin = new THREE.CylinderGeometry(0.004, 0.004, 0.20, 6).rotateZ(Math.PI / 2);
+  const pearl = new THREE.SphereGeometry(0.018, 10, 8);
+  const petal = new THREE.SphereGeometry(0.024, 10, 8);
+  ornament('madamHairpin', bones.Head, [
+    [pin, gold, [0.09, 0.235, 0.015], [1, 1, 1]],
+    [petal, rose, [0.09, 0.255, 0.045], [1.15, 0.86, 0.42]],
+    [petal, rose, [0.12, 0.225, 0.045], [0.86, 1.15, 0.42]],
+    [petal, rose, [0.06, 0.225, 0.045], [0.86, 1.15, 0.42]],
+    [pearl, jade, [0.09, 0.225, 0.065], [0.70, 0.70, 0.58]],
+  ]);
+  ornament('madamBrooch', bones.Chest, [
+    [petal, gold, [0, 0.11, 0.115], [1.0, 0.82, 0.34]],
+    [petal, rose, [0, 0.11, 0.126], [0.64, 0.64, 0.28]],
+    [pearl, jade, [0, 0.11, 0.137], [0.42, 0.42, 0.35]],
+  ]);
+  holder.updateMatrixWorld(true);
+}
+
 /* G6 接线：预载清单要求 src 里出现**字面 URL** 的 settleAsset 调用，
    写成 def.url 变量不算（probe/preload-manifest-sync 的正则只认字面量）。
    所以这里显式按 id 分派，别改成通用变量。 */
@@ -1803,6 +1837,7 @@ function loadActor(def){
 
       const bones = {};
       inner.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+      if (def.id === 'madam') addMadamFinery(holder, bones);
       if (def.id === 'laborer' || def.id === 'groom'){
         holder.updateMatrixWorld(true);
         repairLaborerSkin(inner);
@@ -2192,7 +2227,9 @@ function tickFollow(a, dt){
       probe/_actor-sim 不装配 15g ⇒ 导演层恒 off，重播基线逐帧不变；webdriver 下默认也关
       （画面门禁不受"夫人此刻在不在秋千上"影响），?swing=1 强开。
    ⚠️ 中途夫人被时辰门控收起（不可见）⇒ 立即复位：下板、回站位、摆角归零。 */
-const SWING_SIT = Object.assign({}, SIT, { lean: 0.10, headDown: 0.05 });
+const SWING_SIT = Object.assign({}, SIT, { lean: 0.10, headDown: 0.05, skirtLen: 0.95, lift: 0.40 });
+/* 秋千短坐姿把前襟掀到大腿上方，露出黑色内裤腿；降低前襟抬起量，让外袍继续盖住腿。 */
+const SWING_SEAT_CLEARANCE = 0.09;
 const SWING_AMP = 0.40, SWING_RIDE = 26, SWING_UP = 5, SWING_DOWN = 7, SWING_STOP = [40.35, -12.9];
 const SWING_COOL = [95, 160];
 const SWING_DIR_ON = (() => {
@@ -2210,12 +2247,12 @@ function swingSpot(i){
   return { x: S.x + 0.62, z: S.z + S.seat[i] };
 }
 /* 坐在板上第 i 位时（摆角 θ）人物原点（脚底）的世界位姿：
-   原点相对转轴的局部偏移 = (0, 板面 − 坐着时髋离脚底的高 + 髋下皮 0.09, seat[i])，再绕 z 转 θ。
+   原点相对转轴的局部偏移 = (0, 板面 − 坐着时髋离脚底的高 + 骨盆坐板余量, seat[i])，再绕 z 转 θ。
    髋高 hipH 由步态几何反推（legDrop = hipH·(1−cos amp)，见 loadActor），不另存字段。 */
 function swingPose(a, i, theta){
   const S = HOOKS.swingSpec;
   const hipH = a.legDrop > 1e-6 ? a.legDrop / (1 - Math.cos(a.amp)) : a.def.height * 0.52;
-  const ly = S.boardTop - (hipH - SWING_SIT.drop - 0.09);
+  const ly = S.boardTop - (hipH - SWING_SIT.drop - SWING_SEAT_CLEARANCE);
   const c = Math.cos(theta), sn = Math.sin(theta);
   return { x: S.x - ly * sn, y: S.pivotY + ly * c, z: S.z + S.seat[i], yaw: SWING_FACE, tilt: theta };
 }
@@ -5962,7 +5999,7 @@ export function actorPose(id, pose){
    ⚠️ 2026-11-09 追加 SIT_ARM：坐姿手位的四个角是**扫出来的**（不是推出来的），
       扫参数必须能在页内改完立刻重测，否则每换一组都要重开浏览器（一次 40s）。 */
 export function actorTune(){
-  return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT, GAIT,
+  return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, SWING_SIT, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT, GAIT,
            /* 探针用（2026-12-10）：把某人挪到指定站位（坐姿扫参数时不必重跑整场到访） */
            place: (id, x, z) => { const a = actorRef(id); if (a){ a.pos.x = x; a.pos.z = z; } } };
 }

@@ -305,7 +305,7 @@ test('佳境六景：id 唯一、冻结、三轴全部合法（天气 × 季节�
   assert.ok(Object.isFrozen(CURATED_SCENES) && CURATED_SCENES.every(s => Object.isFrozen(s)));
   const { weatherMutexReason } = await import('../src/12a-presets.js');
   const VIEWS = ['hero', 'stele', 'hall', 'pavilion', 'overview', 'koi', 'plaque', 'bridge', 'lantern', 'heroPeak',
-                 'fireworks', 'plumRed', 'plumYellow', 'osmanthus', 'rainbow', 'meteor', 'stable', 'stableNear'];
+                 'fireworks', 'plumRed', 'plumYellow', 'osmanthus', 'rainbow', 'meteor', 'stable', 'stableNear', 'flowerGarden'];
   for (const s of CURATED_SCENES){
     assert.equal(weatherMutexReason(s.weather, s.season), null, `${s.id}：${s.weather} × ${s.season} 不合法`);
     assert.ok(s.hour >= 0 && s.hour < 24, s.id + ' hour');

@@ -1,4 +1,4 @@
-// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js
+// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js
 // 对真实源码的小段做依赖注入；不复制被测算法，不加载 WebGL，错误分支可在毫秒内复验。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
 const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
+const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
 function sourceFunction(source, name){
   const m = source.match(new RegExp('(?:export )?function ' + name + '[(][^]*?^}', 'm'));
   assert.ok(m, '应能定位真实函数：' + name);
@@ -55,6 +56,31 @@ test('光阴阴影：连续拨日重复启用仍按四赫兹刷新，停止时�
   assert.equal(ctx.lapseShadowTick(1), false, '停止后不再刷新');
   ctx.setShadowLapse(false);
   assert.equal(flushes, 7, '重复停止不额外刷新');
+});
+
+test('秋千坐姿：前襟压低且衣摆够长，遮住裤腿内层', () => {
+  const sit = actors.match(/const SWING_SIT = Object\.assign\(\{\}, SIT, \{([^}]+)\}\)/)?.[1] || '';
+  const lift = Number(sit.match(/lift: ([\d.]+)/)?.[1]);
+  const skirtLen = Number(sit.match(/skirtLen: ([\d.]+)/)?.[1]);
+  assert.ok(Number.isFinite(lift) && lift <= 0.45, `前襟抬起量 ${lift} 过大，会露出裤腿`);
+  assert.ok(Number.isFinite(skirtLen) && skirtLen >= 0.90, `秋千衣摆长度 ${skirtLen} 不足`);
+  const ctx = { HOOKS:{ swingSpec:{ x:37, z:-12.9, pivotY:2.7, boardTop:-2.2, rope:2.25, seat:[-0.3,0.3] } },
+    SWING_SIT:{ drop:0.395 }, SWING_SEAT_CLEARANCE:0.09, SWING_FACE:Math.PI / 2 };
+  vm.runInNewContext(sourceFunction(actors, 'swingPose'), ctx);
+  const hipH = 0.92, amp = 0.2;
+  const a = { legDrop:hipH * (1 - Math.cos(amp)), amp, def:{ height:1.8 } };
+  const q = ctx.swingPose(a, 0, 0);
+  assert.ok(Number.isFinite(q.y), '坐姿位置仍由坐板与髋高计算');
+});
+
+test('主仆服饰：夫人独有头饰与胸前纹饰，女仆不挂同款首饰', () => {
+  assert.match(actors, /function addMadamFinery\(holder, bones\)/);
+  const body = sourceFunction(actors, 'addMadamFinery');
+  assert.match(body, /bones\.Head/);
+  assert.match(body, /bones\.Chest/);
+  assert.match(body, /madamHairpin/);
+  assert.match(body, /madamBrooch/);
+  assert.match(actors, /if \(def\.id === 'madam'\) addMadamFinery\(holder, bones\)/);
 });
 
 test('启动兜底在唯一 module 请求前安装，且自身不依赖模块', () => {

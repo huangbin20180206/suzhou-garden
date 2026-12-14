@@ -20,6 +20,7 @@
 //   Y11 逃生口：?panel=classic&yq=1 ⇒ 不挂园签
 //   Y12 全程零 pageerror
 //   Y13 园图池形中心与场景池心对齐（世界 z=3）
+//   Y14 园图花圃点位对应独立机位，点击启动飞行
 //
 // 用法: node probe/yuanqian-guard.mjs
 import path from 'node:path';
@@ -85,6 +86,19 @@ const poolMap = await page.evaluate(() => {
 });
 check('Y13 园图池形中心与场景池心对齐（z=3）',
   !!poolMap && Math.abs(poolMap.center - 3) < 0.05, JSON.stringify(poolMap));
+
+/* Y14：花圃点位必须映射到花圃机位，点击后实际启动飞行。 */
+const gardenMap = await page.evaluate(() => {
+  window.__garden.yuanqianOpen('view');
+  const pin = [...document.querySelectorAll('#yq .pin')].find(e => /花圃/.test(e.getAttribute('aria-label') || ''));
+  const vp = window.__garden.VIEWPOINTS.find(v => v.id === 'flowerGarden');
+  pin?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  return { pin: !!pin, button: !!document.querySelector('#env button[data-view="flowerGarden"]'),
+    vp: vp && [vp.target.x, vp.target.z], flight: window.__garden.camFlyState().on };
+});
+check('Y14 园图「花圃」点位命中专属机位并启动飞行',
+  gardenMap.pin && gardenMap.button && !!gardenMap.vp && Math.abs(gardenMap.vp[0] - 40) < 0.1
+    && Math.abs(gardenMap.vp[1] + 13) < 0.2 && gardenMap.flight, JSON.stringify(gardenMap));
 
 /* Y3/Y4：时令卡点「冬」 */
 const y3 = await page.evaluate(async () => {
