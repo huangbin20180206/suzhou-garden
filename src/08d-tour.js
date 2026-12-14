@@ -12,7 +12,7 @@ import { doyOf, dateOfDoy, SITE } from './12h-solar.js';
 import { solarTermOf, bjMidnightMs } from './12j-solarterm.js';
 import { phenoChannels } from './12g-phenology.js';
 /* 第 4 批：减弱动效单例 + 自动运镜时长（零依赖模块，不新增环） */
-import { MOTION, autoFlyDur } from './00c-ux.js';
+import { MOTION, autoFlyDur, demoSealChars, sealOrder } from './00c-ux.js';
 /* 景点显示名（机位按钮/字幕）集中在 03a-names，主堂/凉亭改名只改那一处 */
 import { SITE_NAMES as SN, SITE_LABELS, HALL_COUPLET } from './03a-names.js';
 
@@ -595,8 +595,18 @@ export function gotoViewpoint(id, dur = 1.4, owner = 'manual'){
      中段进堂看人（主客喝茶是"活的"证据），然后**用四季/昼夜把它变成一个会变的园子**，
      最后落在"可以带走"的明信片上（给听众一个能动手的落点）。 */
 export const DEMO = { on: false, idx: 0, wait: 0, pending: null };
+const DEMO_RAIN_CHAIN = (() => { try { return !/[?&]demorain=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+/* polish22 · WOW①「今日」：开场字幕前缀按**观看当天**（北京日期）的节气与候 —— 分享那天打开，就说那天。
+   只改字幕，不改场景日子（开场仍是夏日正午的全园）。?demotoday=0 关。 */
+const DEMO_TODAY = (() => { try { return !/[?&]demotoday=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+export function demoTodayLine(now = Date.now()){
+  try {
+    const st = solarTermOf(now);
+    return `今天 ${st.today.month}月${st.today.day}日，${st.name} · ${st.houLabel} ${st.houText}。`;
+  } catch { return ''; }
+}
 export const DEMO_STEPS = [
-  { view: 'overview', season: 'summer', time: 'noon', weather: 'clear', dwell: 7.0,
+  { view: 'overview', season: 'summer', time: 'noon', weather: 'clear', dwell: 7.0, today: true,
     title: '一、开场 · 一池水院',
     text: '这是一座取意于拙政园的小园：一池水、一圈廊、堂在水北、峰在池南。' },
   { view: 'hero', season: 'summer', time: 'morning', weather: 'clear', dwell: 6.0,
@@ -618,9 +628,21 @@ export const DEMO_STEPS = [
   { view: 'overview', season: 'winter', time: 'night', weather: 'clear', dwell: 6.0,
     title: '六、冬 · 夜 · 一园灯火',
     text: '冬天夜里，水榭与廊灯的暖光会连成一条线。季节与时辰各有各的样子。' },
-  { view: 'bridge', season: 'spring', time: 'dusk', weather: 'drizzle', dwell: 6.0,
-    title: '七、春 · 雨 · 石拱桥',
-    text: '细雨时天光会变，水面起涟漪，露天的人会自己回屋。' },
+  /* polish22 · WOW③「一场雨的因果」：原来是一站细雨；改成 暴雨 → 雨过天青挂虹 两站连演。
+     天气链（起风 → 压暗 → 落雨 → 余韵 → 放晴）本来就是 06b / 12-env 的因果实现，这里只是把它串成一段。
+     ?demorain=0 退回原来那一站细雨（站数回 11）。 */
+  ...(DEMO_RAIN_CHAIN ? [
+    { view: 'bridge', season: 'spring', time: 'dusk', weather: 'storm', dwell: 6.5,
+      title: '七、春 · 一场雨',
+      text: '先起风，再压暗，再落雨 —— 雨打荷叶，水面起涟漪，露天的人会自己回屋。天气是有因果的。' },
+    { view: 'rainbow', season: 'spring', time: 'dusk', weather: 'afterrain', dwell: 7.0,
+      title: '八、雨过 · 天青',
+      text: '雨停了，地面还湿、空气里还带着水；太阳在身后时，天边挂起一道虹。' },
+  ] : [
+    { view: 'bridge', season: 'spring', time: 'dusk', weather: 'drizzle', dwell: 6.0,
+      title: '七、春 · 雨 · 石拱桥',
+      text: '细雨时天光会变，水面起涟漪，露天的人会自己回屋。' },
+  ]),
   /* ── polish21（2026-12-13 · 12-24 分享"WOW"）：两站「光阴」+ 终章 + 片尾 ──
      光阴站 = 相机定住，日子按帧往前走（year.from 起 year.days 天，用 year.secs 秒走完），
      字幕实时换成「月日 · 节气 · 候 · 花事」。花历、节气、太阳轨迹都是真算的，不是动画。
@@ -628,15 +650,15 @@ export const DEMO_STEPS = [
   { cam: { pos: [-14.5, 2.6, 6.5], target: [-19.8, 2.4, 4.2], minDist: 1.2 },   // 西岸那株：白粉墙作底、竹与柳作衬（截图定）
     doy: doyOf(2, 10), time: 'morning', weather: 'clear', dwell: 2.5,
     year: { from: doyOf(2, 10), days: 180, secs: 18, kind: 'peach' },
-    title: '八、光阴 · 一树桃',
+    title: (DEMO_RAIN_CHAIN ? '九' : '八') + '、光阴 · 一树桃',
     text: '花苞、盛开、落英、新叶、青果、熟桃 —— 日子是按真实节气一天天走的。' },
   { cam: { pos: [40.0, 5.6, -7.5], target: [40.0, 0.3, -12.6], minDist: 1.2 },
     doy: doyOf(1, 25), time: 'noon', weather: 'clear', dwell: 2.5,
     year: { from: doyOf(1, 25), days: 360, secs: 24, kind: 'garden' },
-    title: '九、光阴 · 花圃一年',
+    title: (DEMO_RAIN_CHAIN ? '十' : '九') + '、光阴 · 花圃一年',
     text: '一畦一季：蜡梅、迎春、二月兰、牡丹、芍药、萱草、绣球、玉簪、秋海棠、菊、山茶……四季不空。' },
   { view: 'fireworks', season: 'winter', time: 'night', weather: 'clear', festival: true, fireworks: true, dwell: 13.0,
-    title: '十、终章 · 上元灯火',
+    title: (DEMO_RAIN_CHAIN ? '十一' : '十') + '、终章 · 上元灯火',
     text: '正月十五，满园灯火。' },
   { view: 'fireworks', festival: true, fireworks: true, dwell: 10.0, credits: true,
     title: '这座园子是怎么来的',
@@ -833,7 +855,7 @@ function demoStep(){
   if (!s){ demoStop(true); return; }
   demoApplyEnv(s);
   /* 字幕复用同一套（setCaption 是模块内的），owner 用 'demo' —— 与 tour/season 互不踩 */
-  setCaption({ title: s.title, text: s.year ? yearLapseLabel(s.year.from, s.year.kind) : s.text }, 'demo');
+  setCaption({ title: s.title, text: s.year ? yearLapseLabel(s.year.from, s.year.kind) : ((s.today && DEMO_TODAY ? demoTodayLine() : '') + s.text) }, 'demo');
   demoCredits(!!s.credits);
   if (s.cam) flyTo(new THREE.Vector3(...s.cam.pos), new THREE.Vector3(...s.cam.target), 1.6, s.cam.minDist || CAM_MIN_DIST, 'demo');
   else if (s.view) gotoViewpoint(s.view, 1.4, 'demo');
@@ -860,6 +882,13 @@ function demoCredits(on){
       el = document.createElement('div'); el.id = 'demoCredits';
       el.innerHTML = '<b>拙政 · 远香</b><span>一座用 AI 写出来的园子</span>' +
         '<i>Three.js 程序化建模 · 四季物候 · 二十四节气 · 人物与马的自动演出 · 上百道自动检查</i>';
+      /* polish22 · WOW②：片尾钤一方朱印，印文取 `?fw=`（与烟花写的同一组字），缺省「拙政」。?demoseal=0 不钤（?seal= 已是明信片印文，不复用）。 */
+      const seal = demoSealChars();
+      if (seal.length){
+        const u = document.createElement('u'); u.className = 'demo-seal n' + seal.length; u.setAttribute('aria-label', '印：' + seal.join(''));
+        for (const ch of sealOrder(seal)){ const e = document.createElement('em'); e.textContent = ch; u.appendChild(e); }
+        el.appendChild(u);
+      }
       document.body.appendChild(el);
     }
     el.classList.add('show');
@@ -878,8 +907,23 @@ export function demoJump(d){
   demoStep();
   return true;
 }
+let _demoKeys = false;
+/* 讲者按键（Esc 停 / PageDown·→ 下一站 / PageUp·← 上一站）：原来只在 `?demo=1` 时挂；
+   polish22 起面板「导赏」也能开演示，于是第一次开演时挂一次（只在演示进行中生效）。 */
+function demoKeysOnce(){
+  if (_demoKeys) return; _demoKeys = true;
+  try {
+    addEventListener('keydown', (e) => {
+      if (!DEMO.on) return;
+      if (e.key === 'Escape'){ e.preventDefault(); demoStop(); }
+      else if (e.key === 'PageDown' || e.key === 'ArrowRight'){ e.preventDefault(); demoJump(1); }
+      else if (e.key === 'PageUp' || e.key === 'ArrowLeft'){ e.preventDefault(); demoJump(-1); }
+    });
+  } catch { /* 无 window（node 单测）就不挂 */ }
+}
 export function demoStart(){
   if (DEMO.on) return;                     // 幂等：已在演就不动它
+  demoKeysOnce();
   DEMO.on = true; DEMO.idx = 0; DEMO.wait = 0; DEMO.pending = null; DEMO.awaitT = 0;
   try { document.body.classList.add('demo-on'); } catch { /* node */ }
   if (TOUR.on) tourStop();                 // 与巡游互斥（两套都在飞相机会打架）
@@ -910,13 +954,7 @@ export function demoMaybeAuto(){
   if (!demoEnabled()) return false;
   /* Esc 停演示：步行模块的 Esc 只管步行态（11a:188），演示不在那条链上，单独挂一个。
      只在 `?demo=1` 时挂 —— 别人的页面上不凭空多一个键盘监听。 */
-  try {
-    addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && DEMO.on){ e.preventDefault(); demoStop(); }
-      else if (DEMO.on && (e.key === 'PageDown' || e.key === 'ArrowRight')){ e.preventDefault(); demoJump(1); }
-      else if (DEMO.on && (e.key === 'PageUp' || e.key === 'ArrowLeft')){ e.preventDefault(); demoJump(-1); }
-    });
-  } catch { /* 无 window（node 单测）就不挂 */ }
+  demoKeysOnce();                          // 按键挂法与面板开演同一份（polish22 收拢）
   demoStart();
   return true;
 }

@@ -585,3 +585,32 @@ export function resolveSeal(param, stored){
     style: p.style || normalizeSealStyle(s.style) || 'bai',
   };
 }
+
+/* ── polish22 · 片尾朱印 ── */
+/* 印文：`?fw=` 里的汉字 1~4 个（非汉字不入印：数字/字母刻成印不好看），缺省「拙政」。?demoseal=0 ⇒ 不钤（空数组）。polish22。 */
+export function demoSealChars(search){
+  let q = '';
+  try { q = search ?? location.search; } catch { q = ''; }
+  if (/[?&]demoseal=0(?:&|#|$)/.test(q)) return [];
+  let fw = '';
+  try { fw = new URLSearchParams(q).get('fw') || ''; } catch { fw = ''; }
+  const han = [...fw].filter(c => /\p{Script=Han}/u.test(c)).slice(0, 4);
+  return han.length ? han : ['拙', '政'];
+}
+/* 印文排法：四字印 2×2。缺省按**今人读法**排（横读：上 国客、下 中心）——
+   12-24 现场观众多是横着读的；传统右列起竖读（右列 国客、左列 中心 ⇒ 行序 [中, 国, 心, 客]）
+   横着看会读成「中国心客」，现场易误会。`&sealorder=classic` 取传统读序。一到三字印竖排一列。 */
+export function sealOrder(chs, search){
+  const c = chs.slice(0, 4);
+  let q = '';
+  try { q = search ?? location.search; } catch { q = ''; }
+  if (c.length === 4 && /[?&]sealorder=classic(?:&|#|$)/.test(q)) return [c[2], c[0], c[3], c[1]];
+  return c;
+}
+/* 园签「花信」拨盘（polish22 · 11f-yuanqian）：12 点方向 = 1 月 1 日，顺时针一圈一年。 */
+export const FLOWER_MONTHS = ['梅', '杏', '桃', '牡丹', '石榴', '荷', '凤仙', '桂', '菊', '芙蓉', '山茶', '蜡梅'];
+export function doyOfAngle(rad){
+  const t = ((rad / (Math.PI * 2)) % 1 + 1) % 1;
+  return Math.min(365, Math.max(1, Math.round(t * 365) + 1));
+}
+export function angleOfDoy(doy){ return ((doy - 1) / 365) * Math.PI * 2; }

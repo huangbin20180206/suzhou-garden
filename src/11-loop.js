@@ -3,6 +3,7 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
+import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
 import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
@@ -649,6 +650,8 @@ HOOKS.qualityState = QOS.state;
 /* 第 4 批交互体验接线（11c-ux）：音景偏好 / 省电降档 / 首访小红点 / 分享链接。放在 QOS 之后 ——
    省电降档要调 QOS.setMode。Snd 在更前面（音景段）已建好。 */
 const UX = initUx({ Snd, QOS });
+/* 园签（polish22）：一级面板，挂在 initUx 之后（佳境速览条要先在，园签开时用 CSS 把它收掉）。?panel=classic 不挂。 */
+try { initYuanqian({ toggleShortcuts: UX && UX.toggleShortcuts }); } catch (e) { console.warn('[园签] 初始化失败，退回经典面板：', e); }
 HOOKS.shareLink = () => copyShareLink(!!WALK.state.active);
 HOOKS.shareUrl = () => shareUrl(!!WALK.state.active);   // 门禁 / 控制台读：当前景色的分享链接
 HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：按 hash 字符串恢复
@@ -2312,6 +2315,8 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                                       title: DEMO.on ? (DEMO_STEPS[DEMO.idx] || {}).title || '' : '',
                                       waiting: !!DEMO.pending }),
                   demoStart, demoStop, demoToggle,
+                  /* 园签（polish22）：yuanqian-guard 读挂没挂、代理是否都找得到原按钮，并能开指定卡 */
+                  yuanqianState, yuanqianOpen,
                   qosState: () => QOS.state(), setQos: (lv) => QOS.apply(lv),
                   qualityState: () => QOS.state(), setQualityMode: (m) => QOS.setMode(m),
                   qosSample: (fps) => QOS.sample(fps),

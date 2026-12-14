@@ -88,6 +88,16 @@
     font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif}
   #demoCredits span{display:block;margin-top:.6em;font-size:clamp(15px,1.6vw,42px);letter-spacing:.25em;opacity:.95}
   #demoCredits i{display:block;margin-top:1.1em;font-style:normal;font-size:clamp(12px,.95vw,26px);letter-spacing:.12em;opacity:.78}
+  /* polish22 · 片尾朱印（白文印）：片尾卡出现 1.6s 后"盖"下去 —— 先大后落、略转，像真的按了一下。 */
+  #demoCredits .demo-seal{display:inline-grid;grid-template-columns:1fr;gap:.04em;margin-top:1.2em;padding:.16em;
+    text-decoration:none;font-size:clamp(20px,2.3vw,60px);line-height:1;background:#b3261e;border-radius:.08em;
+    box-shadow:0 0 0 .05em #b3261e, inset 0 0 0 .05em rgba(255,240,230,.35);text-shadow:none;
+    opacity:0;transform:scale(1.8) rotate(-8deg);transition:opacity .25s 1.6s,transform .35s cubic-bezier(.2,1.6,.4,1) 1.6s}
+  #demoCredits .demo-seal.n4{grid-template-columns:1fr 1fr}
+  #demoCredits.show .demo-seal{opacity:.94;transform:scale(1) rotate(-3deg)}
+  #demoCredits .demo-seal em{font-style:normal;font-weight:700;color:#fbeee4;width:1em;height:1em;display:block;
+    font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif}
+  @media (prefers-reduced-motion:reduce){#demoCredits .demo-seal{transition:opacity .3s 1s;transform:rotate(-3deg)}}
   /* 悬停小字标签（2026-10-14）：跟随鼠标，非模态，pointer-events:none */
   #hover-label{position:fixed;z-index:var(--z-hover,7);pointer-events:none;
     padding:4px 11px;border-radius:5px;font-size:12px;letter-spacing:.1em;

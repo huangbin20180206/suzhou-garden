@@ -803,5 +803,5 @@ export function initUx({ Snd, QOS }){
   }
   addEventListener('hashchange', () => { if (applySharedView(location.hash)) toast('已按链接换到分享的景色'); });
   initViewerM({ Snd });
-  return { saveSound };
+  return { saveSound, toggleShortcuts };
 }

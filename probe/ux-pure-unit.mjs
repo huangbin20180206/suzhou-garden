@@ -12,6 +12,7 @@ import {
   encodeView, decodeView, isHelpToggleKey,
   isZenToggleKey, parseMotesParam, sunMoteOpacity, CURATED_SCENES, findCuratedScene,
   SEAL_DEFAULT, sanitizeSealText, normalizeSealStyle, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
+  demoSealChars, sealOrder, FLOWER_MONTHS, doyOfAngle, angleOfDoy,
 } from '../src/00c-ux.js';
 
 const OPTS = { seasons:['spring','summer','autumn','winter'],
@@ -347,4 +348,27 @@ test('明信片闲章：朱白、存档、URL 与优先级', () => {
   assert.deepEqual(resolveSeal(parseSealParam(''), { text: '听雨', style: 'zhu' }), { text: '听雨', style: 'zhu' });
   assert.deepEqual(resolveSeal(parseSealParam('?seal=黄氏'), { text: '听雨', style: 'zhu' }), { text: '黄氏', style: 'zhu' }, 'URL 印文覆盖存档，样式沿用存档');
   assert.deepEqual(resolveSeal(parseSealParam('?sealstyle=bai'), { text: '听雨', style: 'zhu' }), { text: '听雨', style: 'bai' });
+});
+
+test('polish22 片尾朱印：印文取 ?fw= 的汉字，缺省拙政，?demoseal=0 不钤', () => {
+  assert.deepEqual(demoSealChars('?demo=1&fw=' + encodeURIComponent('国客中心')), ['国', '客', '中', '心']);
+  assert.deepEqual(demoSealChars('?fw=2027'), ['拙', '政'], '纯数字不入印 ⇒ 缺省');
+  assert.deepEqual(demoSealChars('?fw=AI' + encodeURIComponent('园林')), ['园', '林'], '字母滤掉');
+  assert.deepEqual(demoSealChars('?fw=' + encodeURIComponent('一二三四五')), ['一', '二', '三', '四'], '至多四字');
+  assert.deepEqual(demoSealChars('?fw=' + encodeURIComponent('国客') + '&demoseal=0'), []);
+  assert.deepEqual(demoSealChars('?seal=0'), ['拙', '政'], '?seal= 是明信片印文，不影响片尾印');
+});
+test('polish22 印文排法：缺省横读，&sealorder=classic 右列起竖读', () => {
+  assert.deepEqual(sealOrder(['国', '客', '中', '心'], ''), ['国', '客', '中', '心'], '横读：上 国客、下 中心');
+  assert.deepEqual(sealOrder(['国', '客', '中', '心'], '?sealorder=classic'), ['中', '国', '心', '客'], '传统：右列 国客、左列 中心');
+  assert.deepEqual(sealOrder(['拙', '政'], '?sealorder=classic'), ['拙', '政']);
+  assert.deepEqual(sealOrder(['园'], ''), ['园']);
+});
+test('polish22 花信拨盘：角度与日子互逆，十二点 = 1 月 1 日、顺时针', () => {
+  assert.equal(FLOWER_MONTHS.length, 12);
+  assert.equal(doyOfAngle(0), 1);
+  assert.equal(doyOfAngle(-1e-9), 365, '刚过十二点逆时针一丝 = 年末');
+  assert.equal(doyOfAngle(Math.PI), 184, '六点 ≈ 7 月初');
+  for (const d of [1, 45, 100, 191, 300, 365]) assert.ok(Math.abs(doyOfAngle(angleOfDoy(d)) - d) <= 1, '往返 ' + d);
+  assert.equal(doyOfAngle(Math.PI * 2 * 3 + 0.1), doyOfAngle(0.1), '多圈取模');
 });
