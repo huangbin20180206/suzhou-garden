@@ -608,65 +608,111 @@ export function demoTodayLine(now = Date.now()){
     return `今天 ${st.today.month}月${st.today.day}日，${st.name} · ${st.houLabel} ${st.houText}。`;
   } catch { return ''; }
 }
-export const DEMO_STEPS = [
+const _CN_NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
+  '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十'];
+function _cnIdx(n){ return _CN_NUM[n] || String(n); }
+const REVEAL_CAPTIONS = [
+  ['一 · 几何骨架', '无现成场景贴图，建筑屋脊、斗拱、曲桥与太湖石全由代码算出的三维网格构成。'],
+  ['二 · 素模白坯', '注入空间体块、日光阴影与环境光遮蔽，呈现建筑沙盘级比例与层次。'],
+  ['三 · 赋彩生植', '粉墙黛瓦、书法匾联与竹柳荷花按程序化材质逐层着色铺开。'],
+  ['四 · 活水生风', '实时池水倒影、顶点风场与游鱼飞鸟同时苏醒，静画化作活园。'],
+];
+const _SHICHEN = [
+  [23, '子时', '星河入夜'], [1, '丑时', '夜阑人静'], [3, '寅时', '晓色熹微'],
+  [5, '卯时', '晨光初照'], [7, '辰时', '晓雾渐散'], [9, '巳时', '日影斜映粉墙'],
+  [11, '午时', '日中影正'], [13, '未时', '树影移砖'], [15, '申时', '斜阳映水'],
+  [17, '酉时', '夕照满池'], [19, '戌时', '满园初灯'], [21, '亥时', '灯火映波'],
+];
+export function dayLapseLabel(hour){
+  const h = ((hour % 24) + 24) % 24;
+  const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);
+  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  let branch = '子时', mood = '星河入夜';
+  for (const [start, b, m] of _SHICHEN){
+    if (start === 23 ? (h >= 23 || h < 1) : (h >= start && h < start + 2)){ branch = b; mood = m; break; }
+  }
+  return `${clock} · ${branch} · ${mood}`;
+}
+const _DEMO_RAW_STEPS = [
   { view: 'overview', season: 'summer', time: 'noon', weather: 'clear', dwell: 7.0, today: true,
-    title: '一、开场 · 一池水院',
+    drift: { yaw: 0.018 },
+    title: '开场 · 一池水院',
     text: '这是一座取意于拙政园的小园：一池水、一圈廊、堂在水北、峰在池南。' },
+  { cam: { pos: [17, 11.5, 21], target: [0, 3.2, -3], minDist: 2.0 },
+    season: 'summer', time: 'morning', weather: 'clear', reveal: { secs: 12 }, dwell: 2.5,
+    drift: { yaw: 0.022 },
+    title: '造园推演 · 从代码到人间',
+    text: '从纯几何线框、宣纸素模到赋彩生植与活水生风 —— 整座园子皆由代码即时演算。' },
   { view: 'hero', season: 'summer', time: 'morning', weather: 'clear', dwell: 6.0,
-    title: '二、立峰 · 云根',
+    drift: { yaw: -0.016 },
+    title: '立峰 · 云根',
     text: '古人不叠石，是"置"石 —— 一峰特立，配石矶底座，岸上题名"云根"。' },
-  { view: 'koi', season: 'summer', time: 'noon', weather: 'clear', dwell: 6.0,
-    title: '三、观鱼',
-    text: '点击水面可以撒饵。鱼不是循环动画，它们会放弃轨道游过来抢食。' },
+  { view: 'koi', season: 'summer', time: 'noon', weather: 'clear', autoBait: true, dwell: 7.0,
+    drift: { yaw: 0.012 },
+    title: '观鱼 · 活水有灵',
+    text: '自动撒下一捧鱼食 —— 锦鲤与泳龟并非循环动画，它们会立刻放弃原轨聚拢抢食。' },
   { view: 'hall', season: 'summer', time: 'noon', weather: 'clear', dwell: 9.0,
-    title: '四、远香堂 · 主客奉茶',
+    drift: { yaw: 0.008 },
+    title: '远香堂 · 主客奉茶',
     text: '主人在堂上待客：举盏、叙话、起身、同游。这一整段是自动演出的。',
     awaitVisit: ['tea', 'sit'] },
-  { view: 'overview', season: 'autumn', time: 'dusk', weather: 'clear', dwell: 6.0,
-    title: '五、秋 · 暮',
-    text: '换一个季节、换一个时辰 —— 光影、植被、水色都是另一套。' },
-  /* ⚠️ 2026-12-10 实测改站：原来用 pavilion（= 荷风四面水榭的近景机位），
-     但那个机位落在**亭子里面**，夜里只剩一片黑（demo-shots/step6.png 实拍）。
-     夜景观感要看"灯的层次"，得站远一点：改 overview 全天景，灯会/水榭的暖光才连成一条线。 */
-  { view: 'overview', season: 'winter', time: 'night', weather: 'clear', dwell: 6.0,
-    title: '六、冬 · 夜 · 一园灯火',
-    text: '冬天夜里，水榭与廊灯的暖光会连成一条线。季节与时辰各有各的样子。' },
-  /* polish22 · WOW③「一场雨的因果」：原来是一站细雨；改成 暴雨 → 雨过天青挂虹 两站连演。
-     天气链（起风 → 压暗 → 落雨 → 余韵 → 放晴）本来就是 06b / 12-env 的因果实现，这里只是把它串成一段。
-     ?demorain=0 退回原来那一站细雨（站数回 11）。 */
+  { cam: { pos: [8, 13.5, 6], target: [24, 8.8, -28], minDist: 3.0 },
+    season: 'summer', hour: 15.8, weather: 'clear', dwell: 7.5,
+    drift: { yaw: 0.010 },
+    title: '远山飞瀑 · 扁舟烟波',
+    text: '越过粉墙望去，双峰飞瀑汇入大河；福船鼓帆顺流，扁舟艄公随波撑篙。' },
+  { view: 'overview', season: 'autumn', hour: 5.6, weather: 'clear',
+    day: { from: 5.6, to: 22.8, secs: 12 }, dwell: 2.5,
+    drift: { yaw: 0.012 },
+    title: '一日光阴 · 朝暮轮转',
+    text: '十二时辰浓缩成十二秒：日影扫过粉墙砖地，暮色四合时全园灯火与渔火齐亮。' },
   ...(DEMO_RAIN_CHAIN ? [
     { view: 'bridge', season: 'spring', time: 'dusk', weather: 'storm', dwell: 6.5,
-      title: '七、春 · 一场雨',
+      drift: { yaw: 0.010 },
+      title: '春 · 一场雨',
       text: '先起风，再压暗，再落雨 —— 雨打荷叶，水面起涟漪，露天的人会自己回屋。天气是有因果的。' },
     { view: 'rainbow', season: 'spring', time: 'dusk', weather: 'afterrain', dwell: 7.0,
-      title: '八、雨过 · 天青',
+      drift: null,
+      title: '雨过 · 天青',
       text: '雨停了，地面还湿、空气里还带着水；太阳在身后时，天边挂起一道虹。' },
   ] : [
     { view: 'bridge', season: 'spring', time: 'dusk', weather: 'drizzle', dwell: 6.0,
-      title: '七、春 · 雨 · 石拱桥',
+      drift: { yaw: 0.010 },
+      title: '春 · 雨 · 石拱桥',
       text: '细雨时天光会变，水面起涟漪，露天的人会自己回屋。' },
   ]),
-  /* ── polish21（2026-12-13 · 12-24 分享"WOW"）：两站「光阴」+ 终章 + 片尾 ──
-     光阴站 = 相机定住，日子按帧往前走（year.from 起 year.days 天，用 year.secs 秒走完），
-     字幕实时换成「月日 · 节气 · 候 · 花事」。花历、节气、太阳轨迹都是真算的，不是动画。
-     ⚠️ 飞完才开始走日子（与 dwell 同一条"飞行不计时"）；走完再停 dwell 秒。 */
-  { cam: { pos: [-14.5, 2.6, 6.5], target: [-19.8, 2.4, 4.2], minDist: 1.2 },   // 西岸那株：白粉墙作底、竹与柳作衬（截图定）
+  { cam: { pos: [-14.5, 2.6, 6.5], target: [-19.8, 2.4, 4.2], minDist: 1.2 },
     doy: doyOf(2, 10), time: 'morning', weather: 'clear', dwell: 2.5,
-    year: { from: doyOf(2, 10), days: 180, secs: 18, kind: 'peach' },
-    title: (DEMO_RAIN_CHAIN ? '九' : '八') + '、光阴 · 一树桃',
+    year: { from: doyOf(2, 10), days: 180, secs: 18, kind: 'peach' }, drift: null,
+    title: '光阴 · 一树桃',
     text: '花苞、盛开、落英、新叶、青果、熟桃 —— 日子是按真实节气一天天走的。' },
+  { cam: { pos: [39.5, 2.8, -6.8], target: [37.4, 1.45, -12.9], minDist: 2.0 },
+    doy: doyOf(4, 20), hour: 15.0, weather: 'clear', swingKick: true, dwell: 6.5,
+    drift: { yaw: 0.012 },
+    title: '墙里秋千 · 花圃雅韵',
+    text: '花圃深处，夫人与丫鬟并坐秋千架；粉墙漏窗作底，牡丹花境环绕左右。' },
   { cam: { pos: [40.0, 5.6, -7.5], target: [40.0, 0.3, -12.6], minDist: 1.2 },
     doy: doyOf(1, 25), time: 'noon', weather: 'clear', dwell: 2.5,
-    year: { from: doyOf(1, 25), days: 360, secs: 24, kind: 'garden' },
-    title: (DEMO_RAIN_CHAIN ? '十' : '九') + '、光阴 · 花圃一年',
+    year: { from: doyOf(1, 25), days: 360, secs: 24, kind: 'garden' }, drift: null,
+    title: '光阴 · 花圃一年',
     text: '一畦一季：蜡梅、迎春、二月兰、牡丹、芍药、萱草、绣球、玉簪、秋海棠、菊、山茶……四季不空。' },
+  { view: 'hero', season: 'summer', time: 'noon', weather: 'clear',
+    seasonsPreview: true, dwell: 7.5, drift: null,
+    title: '一纸四季 · 宣纸留影',
+    text: '同一机位瞬间连拍春夏秋冬并置一纸 —— 随时可带走的数字园林文创。' },
+  { view: 'meteor', season: 'autumn', time: 'night', weather: 'clear',
+    meteor: true, dwell: 7.5, drift: null,
+    title: '晴夜 · 流星雨',
+    text: '秋夜天清，数道流星划破夜空 —— 四季晴夜各有不同的辐射点与天象。' },
   { view: 'fireworks', season: 'winter', time: 'night', weather: 'clear', festival: true, fireworks: true, dwell: 13.0,
-    title: (DEMO_RAIN_CHAIN ? '十一' : '十') + '、终章 · 上元灯火',
-    text: '正月十五，满园灯火。' },
-  { view: 'fireworks', festival: true, fireworks: true, dwell: 10.0, credits: true,
+    drift: null,
+    title: '终章 · 上元灯火',
+    text: '正月十五，满园灯火；第一发烟花会在夜空写出定制寄语。' },
+  { view: 'fireworks', festival: true, fireworks: true, dwell: 10.0, credits: true, drift: null,
     title: '这座园子是怎么来的',
     text: '人定方向与审美，AI 写代码、建模、调光、写测试。程序化生成，无一张现成场景图；四季、昼夜、天气、节令都是算出来的。' },
 ];
+export const DEMO_STEPS = _DEMO_RAW_STEPS.map((s, i) => s.credits ? s : { ...s, title: `${_cnIdx(i + 1)}、${s.title}` });
 /* ── 光阴流转的字幕：日子 → 「3月5日 · 惊蛰 · 桃始华 · 桃花初绽」──
    节气按 SITE.year（2027）的北京日期算；花事从 12g 的花历通道里读（与画面上真正长出来的是同一组数）。 */
 const PEACH_STAGE = (c) =>
@@ -849,22 +895,65 @@ export function tourUserTakeover(){
 export function demoEnabled(){
   try { return /[?&]demo=1(?:&|#|$)/.test(location.search); } catch { return false; }
 }
+let _demoUserDrag = false;
+try {
+  controls?.addEventListener?.('start', () => { _demoUserDrag = true; });
+  controls?.addEventListener?.('end', () => { _demoUserDrag = false; });
+} catch { /* node 单测无完整 controls */ }
+const _Y_AXIS = new THREE.Vector3(0, 1, 0);
+const _driftVec = new THREE.Vector3();
+
+function demoBadge(on, text = ''){
+  try {
+    let el = document.getElementById('demoBadge');
+    if (!on){ if (el) el.classList.remove('show'); return; }
+    if (!el){
+      el = document.createElement('div');
+      el.id = 'demoBadge';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = text + '<i>←/→ 翻幕 · M 音景 · I 推演 · O 四联 · [ 长曝 · ] 步游</i>';
+    el.classList.add('show');
+  } catch { /* 无 DOM（node 单测） */ }
+}
+
 function demoApplyEnv(s){
   const fn = HOOKS.demoSetEnv;
   if (typeof fn === 'function') { try { fn(s); } catch { /* 环境切不动不拦演示 */ } }
 }
+HOOKS.demoJumpReveal = () => {
+  if (!DEMO.on) return;
+  const ri = DEMO_STEPS.findIndex(s => s.reveal);
+  if (ri >= 0){ DEMO.idx = ri; DEMO.pending = null; DEMO.awaitT = 0; demoStep(); }
+};
 function demoStep(){
   if (!DEMO.on) return;
   const s = DEMO_STEPS[DEMO.idx];
   if (!s){ demoStop(true); return; }
+  HOOKS.demoRevealSet?.(0);
+  HOOKS.demoHideFrame?.();
+  HOOKS.demoLapseEnd?.();                       // 翻站时上一站若在光阴流转中，先收尾（polish22）
   demoApplyEnv(s);
+  if (s.swingKick) HOOKS.demoSwingKick?.();
+  if (s.reveal) HOOKS.demoRevealSet?.(1);
   /* 字幕复用同一套（setCaption 是模块内的），owner 用 'demo' —— 与 tour/season 互不踩 */
-  setCaption({ title: s.title, text: s.year ? yearLapseLabel(s.year.from, s.year.kind) : ((s.today && DEMO_TODAY ? demoTodayLine() : '') + s.text) }, 'demo');
+  const initCap = s.reveal ? { title: REVEAL_CAPTIONS[0][0], text: REVEAL_CAPTIONS[0][1] }
+    : s.day ? { title: s.title, text: dayLapseLabel(s.day.from) }
+    : s.year ? { title: s.title, text: yearLapseLabel(s.year.from, s.year.kind) }
+    : { title: s.title, text: (s.today && DEMO_TODAY ? demoTodayLine() : '') + s.text };
+  setCaption(initCap, 'demo');
   demoCredits(!!s.credits);
+  demoBadge(true, `第 ${DEMO.idx + 1} / ${DEMO_STEPS.length} 幕 · ${s.title}`);
   if (s.cam) flyTo(new THREE.Vector3(...s.cam.pos), new THREE.Vector3(...s.cam.target), 1.6, s.cam.minDist || CAM_MIN_DIST, 'demo');
   else if (s.view) gotoViewpoint(s.view, 1.4, 'demo');
-  HOOKS.demoLapseEnd?.();                       // 翻站时上一站若在光阴流转中，先收尾（polish22）
   DEMO.year = s.year ? { t: 0, last: Math.round(s.year.from), label: '' } : null;
+  DEMO.day = s.day ? { t: 0, from: s.day.from, to: s.day.to, secs: s.day.secs, lastH: -999, label: '' } : null;
+  DEMO.reveal = s.reveal ? { t: 0, secs: s.reveal.secs, beat: 1 } : null;
+  DEMO.bait = s.autoBait ? [{ at: 0.6, x: 0, z: 3.0, done: false }, { at: 2.4, x: -1.2, z: 3.4, done: false }] : null;
+  DEMO.seasonsPreview = !!s.seasonsPreview;
+  DEMO.seasonsShown = false;
+  DEMO.stayT = 0;
+  DEMO.driftPhase = 0;
   DEMO.wait = s.dwell;
   DEMO.pending = s.awaitVisit || null;
   /* 站号/总数写进按钮，讲的人一眼知道还剩几站 */
@@ -918,10 +1007,11 @@ function demoKeysOnce(){
   if (_demoKeys) return; _demoKeys = true;
   try {
     addEventListener('keydown', (e) => {
-      if (!DEMO.on) return;
+      const cinemaOn = DEMO.on || document.body.classList.contains('demo-on');
+      if (!cinemaOn) return;
       if (e.key === 'Escape'){ e.preventDefault(); demoStop(); }
-      else if (e.key === 'PageDown' || e.key === 'ArrowRight'){ e.preventDefault(); demoJump(1); }
-      else if (e.key === 'PageUp' || e.key === 'ArrowLeft'){ e.preventDefault(); demoJump(-1); }
+      else if (DEMO.on && (e.key === 'PageDown' || e.key === 'ArrowRight')){ e.preventDefault(); demoJump(1); }
+      else if (DEMO.on && (e.key === 'PageUp' || e.key === 'ArrowLeft')){ e.preventDefault(); demoJump(-1); }
     });
   } catch { /* 无 window（node 单测）就不挂 */ }
 }
@@ -931,20 +1021,27 @@ export function demoStart(){
   DEMO.on = true; DEMO.idx = 0; DEMO.wait = 0; DEMO.pending = null; DEMO.awaitT = 0;
   try { document.body.classList.add('demo-on'); } catch { /* node */ }
   if (TOUR.on) tourStop();                 // 与巡游互斥（两套都在飞相机会打架）
+  HOOKS.demoEnsureSound?.();
   demoStep();
 }
 export function demoToggle(){
   if (DEMO.on) demoStop(); else demoStart();
 }
 export function demoStop(done = false){
-  DEMO.on = false; DEMO.wait = 0; DEMO.pending = null; DEMO.year = null;
+  DEMO.on = false; DEMO.wait = 0; DEMO.pending = null;
+  DEMO.year = null; DEMO.day = null; DEMO.reveal = null; DEMO.bait = null; DEMO.seasonsPreview = false;
   HOOKS.demoLapseEnd?.();
+  HOOKS.demoRevealSet?.(0);
+  HOOKS.demoHideFrame?.();
   /* 演完（done）：终章的烟花与片尾留在画面上，讲的人收尾时背景还亮着；手动停：全部收掉。 */
   if (!done){
     hideCaption('demo');
     demoCredits(false);
+    demoBadge(false);
     try { document.body.classList.remove('demo-on'); } catch { /* node */ }
     try { HOOKS.demoCleanup?.(); } catch { /* 收不动不拦 */ }
+  } else {
+    demoBadge(true, '演毕 · 按 Esc 退出影院模式');
   }
   if (!done) cancelCamFly('demo');
   const b = envEl && envEl.querySelector('button[data-act="tour"]');
@@ -966,7 +1063,27 @@ export function updateDemo(dt){
   if (!DEMO.on) return;
   /* 飞行中不计时：与巡游同一条判据（低帧机器上"还没飞到就切下一站"） */
   if (CAM_FLY.on) return;
-  /* 依赖到访相位的站（第 4 站"看主客奉茶"）：等到那一刻再开始倒数。
+  const st = DEMO_STEPS[DEMO.idx];
+  /* 停站电影呼吸运镜（不触发用户交互中断；仅在无用户拖拽且非减弱动效/无头探针下轻微摆动） */
+  if (st && st.drift && st.drift.yaw && !_demoUserDrag && !MOTION.reduced && !PROBE_DRIVEN){
+    DEMO.driftPhase = (DEMO.driftPhase || 0) + dt * 0.35;
+    const ang = st.drift.yaw * Math.cos(DEMO.driftPhase) * dt;
+    _driftVec.copy(camera.position).sub(controls.target).applyAxisAngle(_Y_AXIS, ang);
+    camera.position.copy(controls.target).add(_driftVec);
+  }
+  DEMO.stayT = (DEMO.stayT || 0) + dt;
+  /* 自动撒饵（观鱼站） */
+  if (DEMO.bait){
+    for (const b of DEMO.bait){
+      if (!b.done && DEMO.stayT >= b.at){ b.done = true; HOOKS.demoBait?.(b.x, b.z); }
+    }
+  }
+  /* 四季四联宣纸画框自动弹出 */
+  if (DEMO.seasonsPreview && !DEMO.seasonsShown && DEMO.stayT >= 0.8){
+    DEMO.seasonsShown = true;
+    HOOKS.demoShowFrame?.('seasons');
+  }
+  /* 依赖到访相位的站（第 5 站"看主客奉茶"）：等到那一刻再开始倒数。
      到访是随机开演的，所以这里给一个上限 —— 等不到也照常往下走，只是没有"活的"画面。 */
   if (DEMO.pending){
     const ph = HOOKS.demoVisitPhase ? HOOKS.demoVisitPhase() : '';
@@ -979,10 +1096,38 @@ export function updateDemo(dt){
     }
   }
   DEMO.awaitT = 0;
+  /* 造园推演：12 秒 4 拍逐层点亮（线框 → 素模 → 赋彩 → 活水），走完再停 dwell */
+  const R = DEMO.reveal;
+  if (st && st.reveal && R && R.t < R.secs){
+    R.t = Math.min(R.secs, R.t + dt);
+    const beat = Math.min(4, Math.floor((R.t / R.secs) * 4) + 1);
+    if (beat !== R.beat){
+      R.beat = beat;
+      HOOKS.demoRevealSet?.(beat === 4 ? 0 : beat);
+      const [ct, cx] = REVEAL_CAPTIONS[beat - 1];
+      setCaption({ title: ct, text: cx }, 'demo');
+    }
+    return;
+  }
+  /* 一日光阴：12 秒走完 24 小时朝暮轮转 */
+  const D = DEMO.day;
+  if (st && st.day && D && D.t < D.secs){
+    D.t = Math.min(D.secs, D.t + dt);
+    const k = D.t / D.secs, e = k * k * (3 - 2 * k) * 0.2 + k * 0.8;
+    const hour = D.from + e * (D.to - D.from);
+    if (Math.abs(hour - D.lastH) >= 0.08 || D.t >= D.secs){
+      D.lastH = hour;
+      HOOKS.demoSetHour?.(hour, 0.16);
+      const lab = dayLapseLabel(hour);
+      if (lab !== D.label){ D.label = lab; setCaption({ title: st.title, text: lab }, 'demo'); }
+    }
+    if (D.t >= D.secs) HOOKS.demoLapseEnd?.();
+    return;
+  }
   /* 光阴流转：先把日子走完，再开始倒数 dwell */
-  const st = DEMO_STEPS[DEMO.idx], Y = DEMO.year;
-  if (st && st.year && Y && Y.t < st.year.secs){
-    Y.t = Math.min(st.year.secs, Y.t + dt);
+  const Y = DEMO.year;
+  if (st && st.year && Y && Y.t < Y.secs){
+    Y.t = Math.min(Y.secs, Y.t + dt);
     const k = Y.t / st.year.secs, e = k * k * (3 - 2 * k) * 0.25 + k * 0.75;   // 头尾略缓
     const doy = Math.round(st.year.from + e * st.year.days);
     if (doy !== Y.last){

@@ -98,6 +98,35 @@
   #demoCredits .demo-seal em{font-style:normal;font-weight:700;color:#fbeee4;width:1em;height:1em;display:block;
     font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif}
   @media (prefers-reduced-motion:reduce){#demoCredits .demo-seal{transition:opacity .3s 1s;transform:rotate(-3deg)}}
+  /* 大屏影院演示态（?demo=1）：隐藏杂项交互控件，只留水墨字幕、片尾与极简进度微印 */
+  body.demo-on #hud,body.demo-on #stats,body.demo-on #env,body.demo-on #ux-scenes,body.demo-on #see-lantern{
+    opacity:0!important;pointer-events:none!important;transition:opacity .45s}
+  #demoBadge{position:fixed;top:3.2vh;right:3vw;z-index:var(--z-caption,9);
+    padding:7px 15px;border-radius:999px;pointer-events:none;user-select:none;
+    background:rgba(14,17,22,.56);color:#f2efe6;border:1px solid rgba(240,228,200,.22);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    box-shadow:0 4px 18px rgba(0,0,0,.28);
+    font:12px/1.3 "Songti SC","SimSun","Noto Serif SC",serif;letter-spacing:.1em;
+    opacity:0;transform:translateY(-6px);transition:opacity .4s,transform .4s;white-space:nowrap}
+  body.demo-on #demoBadge.show{opacity:.92;transform:translateY(0)}
+  #demoBadge i{font-style:normal;opacity:.62;margin-left:10px;font-size:11px;letter-spacing:.04em}
+  /* 宣纸装裱画框预览浮层（四季四联 / 28帧长曝光在大屏正中直接弹出成片） */
+  #demoFrame{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;
+    background:rgba(10,12,16,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    opacity:0;pointer-events:none;transition:opacity .45s;padding:24px}
+  #demoFrame.show{opacity:1;pointer-events:auto}
+  #demoFrame .df-card{max-width:86vw;max-height:86vh;padding:14px 16px 12px;border-radius:10px;
+    background:#f2ece0;color:#2b261f;border:1px solid rgba(96,72,48,.28);
+    box-shadow:0 24px 72px rgba(0,0,0,.55);text-align:center;
+    transform:scale(.94);transition:transform .45s cubic-bezier(.2,.9,.3,1)}
+  #demoFrame.show .df-card{transform:scale(1)}
+  #demoFrame .df-card img{display:block;max-width:82vw;max-height:74vh;object-fit:contain;border-radius:4px;
+    margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.16)}
+  #demoFrame .df-meta{display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+    margin-top:10px;padding:0 4px;font-family:"Songti SC","SimSun","Noto Serif SC",serif}
+  #demoFrame .df-meta b{font-size:clamp(14px,1.15vw,22px);letter-spacing:.2em;font-weight:600;color:#2b261f}
+  #demoFrame .df-meta span{font-size:clamp(11px,.85vw,15px);color:rgba(43,38,31,.7);letter-spacing:.08em}
+  #demoFrame .df-tip{font-size:11px;color:rgba(43,38,31,.52);letter-spacing:.06em;white-space:nowrap}
   /* 悬停小字标签（2026-10-14）：跟随鼠标，非模态，pointer-events:none */
   #hover-label{position:fixed;z-index:var(--z-hover,7);pointer-events:none;
     padding:4px 11px;border-radius:5px;font-size:12px;letter-spacing:.1em;

@@ -24,7 +24,7 @@ import { tickFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
 import { tickFarWater } from './07b-farwater.js';
 import { perchingAnchors } from './06d-corridor.js';
 import { assetFailures } from './06e-assets.js';
-import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound } from './06f-ripple.js';
+import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound, rippleInst } from './06f-ripple.js';
 import { KOI_ORBITS, dropBait, updateBaits, nearestBait, baitsActive, BAITS, koiBehaviorOffset, koiStartleEnergy, KOI_BEHAVIOR } from './06g-koi.js';
 /* 2026-10-05 拆分：氛围特效（雾团 / 香炉白烟 / 萤火虫 / 镜头天气层）已统一搬进 06b-atmos.js。 */
 import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-atmos.js';
@@ -42,7 +42,7 @@ import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } f
 import { tickStableLife, horseLifeState, horseLifeDebug, stableTravel, travelCarriagePlace, travelCarriagePark,
          travelCarriageVisible, travelCarriageTied } from './15-stable.js';
 /* P1 半写实人物（2026-10-21）：加载成功后每帧只写骨骼的呼吸/转头。 */
-import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors, prewarmActorProps } from './16-actors.js';
+import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors, prewarmActorProps, actorSwingKick } from './16-actors.js';
 /* 马夫"递草料"的摆臂（2026-10-11 · 老黄："人喂马"）：肩枢轴组住在 08-assemble（人物几何是
    那边建的），本模块每帧只推一个角度。 */
 import { tickGroomFeed } from './08-assemble.js';
@@ -412,13 +412,50 @@ HOOKS.randomScene = ()=>{
 /* 明信片三件（普通 / 长曝 / 四季四联）已移入 src/11e-postcard.js（2026-11-28）。在原位置建实例；
    上面 HOOKS 登记的是本模块的提升函数包装，点击时才解引用 PC ⇒ 不撞 TDZ。
    windClock / waterSurface 是 export let 活绑定 ⇒ 传取值函数。 */
+/* ── 大屏宣纸画框预览浮层（四季四联 / 28帧长曝光）── */
+let _frameEl = null, _frameImg = null, _frameTitle = null, _frameSub = null;
+function hideFramePreview(){
+  if (_frameEl) _frameEl.classList.remove('show');
+}
+function showFramePreview(url, title, sub){
+  if (PROBE_DRIVEN || !url) return;
+  try {
+    if (!_frameEl){
+      _frameEl = document.createElement('div');
+      _frameEl.id = 'demoFrame';
+      _frameEl.setAttribute('role', 'dialog');
+      _frameEl.setAttribute('aria-label', '宣纸留影预览');
+      _frameEl.innerHTML = '<div class="df-card"><img alt="留影预览">' +
+        '<div class="df-meta"><div><b></b><span></span></div>' +
+        '<div class="df-tip">点击画面或按 Esc 收起</div></div></div>';
+      _frameImg = _frameEl.querySelector('img');
+      _frameTitle = _frameEl.querySelector('.df-meta b');
+      _frameSub = _frameEl.querySelector('.df-meta span');
+      _frameEl.addEventListener('click', hideFramePreview);
+      addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && _frameEl && _frameEl.classList.contains('show')){
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          hideFramePreview();
+        }
+      }, true);
+      document.body.appendChild(_frameEl);
+    }
+    _frameImg.src = url;
+    _frameTitle.textContent = title || '远香堂 · 留影';
+    _frameSub.textContent = sub ? ('　' + sub) : '';
+    _frameEl.classList.add('show');
+  } catch { /* 无 DOM 环境静默 */ }
+}
+
 const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
   composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
   setEnv, settleEnv, timeLabelNow, weatherTag, applyState,
   getSeal: currentSeal,     // 闲章印文（2026-12-07）：URL ?seal= > localStorage > 「云根」，钤印时才读
   /* 反馈出口（2026-12-08 · polish11 T3.3）：11e 零 import，走注入。initUx 在下面才建 UX 并挂
      HOOKS.feedback，所以传**取值闭包**而不是此刻的函数引用（那时它还是 undefined）。 */
-  feedback: (msg, kind) => HOOKS.feedback?.(msg, kind) });
+  feedback: (msg, kind) => HOOKS.feedback?.(msg, kind),
+  onPreview: showFramePreview });
 function postcardData(){ return PC.postcardData(); }
 export function longExposureData(){ return PC.longExposureData(); }
 export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }
@@ -661,21 +698,200 @@ HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：�
    · demoVisitPhase：第 4 站要等主客坐下喝茶，08d 自己不 import 16-actors（同一条纪律）。 */
 /* polish21（2026-12-13 · 12-24 分享）：演示站可再带 doy（指定日子）/ festival（上元灯会）/ fireworks（烟花 + 立刻彩蛋齐射）。
    演示开的烟花记在 _demoFw：换到不放烟花的站、或手动停演示时还回"自动"（force=null，产品缺省）。 */
-let _demoFw = false;
+let _demoFw = false, _demoMeteor = false;
+/* ── 「造园推演」分层点亮控制器（线框骨架 → 素模白坯 → 赋彩生植 → 活水生风）── */
+let _revealStage = 0, _revealSnap = null, _revealWaterVis = true, _revealFarObj = null, _revealFarVis = true;
+let _revealSunShadow = true, _revealWireMat = null, _revealClayMat = null;
+const _revealAuto = { on: false, t: 0, dur: 12, lastBeat: 0 };
+const _REVEAL_STANDALONE_CAP = [
+  ['一 · 几何骨架', '无现成场景贴图，建筑屋脊、斗拱、曲桥与太湖石全由代码算出的三维网格构成。'],
+  ['二 · 素模白坯', '注入空间体块、日光阴影与环境光遮蔽，呈现建筑沙盘级比例与层次。'],
+  ['三 · 赋彩生植', '粉墙黛瓦、书法匾联与竹柳荷花按程序化材质逐层着色铺开。'],
+  ['四 · 活水生风', '实时池水倒影、顶点风场与游鱼飞鸟同时苏醒，静画化作活园。'],
+];
+function _isAlphaMat(mat){
+  if (!mat) return false;
+  if (Array.isArray(mat)) return mat.some(_isAlphaMat);
+  return !!(mat.transparent || mat.alphaTest > 0);
+}
+function _isDescendantOf(obj, ancestor){
+  for (let p = obj; p; p = p.parent) if (p === ancestor) return true;
+  return false;
+}
+function _enforceRevealVisibility(){
+  if (_revealStage < 1 || _revealStage > 3 || !_revealSnap) return;
+  if (waterSurface) waterSurface.visible = false;
+  if (_revealFarObj) _revealFarObj.visible = _revealStage === 3 ? _revealFarVis : false;
+  if (_revealStage <= 2){
+    for (const rec of _revealSnap){
+      if (rec.alpha) rec.obj.visible = false;
+    }
+  }
+}
+function setRevealStage(stage){
+  const next = (stage >= 1 && stage <= 3) ? stage : 0;
+  if (next === _revealStage && (next === 0 || _revealSnap)) return _revealStage;
+  if (next >= 1 && !_revealSnap){
+    _revealFarObj = null;
+    world.traverse(o => { if (o.name === 'farWater') _revealFarObj = o; });
+    _revealFarVis = _revealFarObj ? _revealFarObj.visible : true;
+    _revealWaterVis = waterSurface ? waterSurface.visible : true;
+    _revealSunShadow = sun.castShadow;
+    _revealSnap = [];
+    world.traverse(o => {
+      if (!o.isMesh || o === waterSurface || o === rippleInst) return;
+      if (o.name === 'mistField' || o.name === 'censerSmoke') return;
+      if (_revealFarObj && _isDescendantOf(o, _revealFarObj)) return;
+      _revealSnap.push({ obj: o, mat: o.material, vis: o.visible, alpha: _isAlphaMat(o.material) });
+    });
+    if (!_revealWireMat) _revealWireMat = new THREE.MeshBasicMaterial({ color: 0x20424c, wireframe: true });
+    if (!_revealClayMat) _revealClayMat = new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.86, metalness: 0.02 });
+  }
+  _revealStage = next;
+  if (next === 0){
+    if (_revealSnap){
+      for (const rec of _revealSnap){
+        rec.obj.material = rec.mat;
+        rec.obj.visible = rec.vis;
+      }
+      _revealSnap = null;
+    }
+    if (waterSurface) waterSurface.visible = _revealWaterVis;
+    if (_revealFarObj) _revealFarObj.visible = _revealFarVis;
+    sun.castShadow = _revealSunShadow;
+    applyPresence(ENV.cur);
+    renderer.shadowMap.needsUpdate = true;
+    return 0;
+  }
+  if (next === 1 || next === 2){
+    const mat = next === 1 ? _revealWireMat : _revealClayMat;
+    for (const rec of _revealSnap){
+      if (rec.alpha){
+        rec.obj.visible = false;
+      } else {
+        rec.obj.visible = rec.vis;
+        rec.obj.material = mat;
+      }
+    }
+    if (waterSurface) waterSurface.visible = false;
+    if (_revealFarObj) _revealFarObj.visible = false;
+    sun.castShadow = next === 2 ? _revealSunShadow : false;
+    renderer.shadowMap.needsUpdate = true;
+    return next;
+  }
+  /* next === 3：赋彩生植（暂隐水面，待第 4 拍活水落成） */
+  for (const rec of _revealSnap){
+    rec.obj.material = rec.mat;
+    rec.obj.visible = rec.vis;
+  }
+  if (waterSurface) waterSurface.visible = false;
+  if (_revealFarObj) _revealFarObj.visible = _revealFarVis;
+  sun.castShadow = _revealSunShadow;
+  applyPresence(ENV.cur);
+  if (waterSurface) waterSurface.visible = false;
+  renderer.shadowMap.needsUpdate = true;
+  return 3;
+}
+function stopStandaloneReveal(){
+  if (!_revealAuto.on) return;
+  _revealAuto.on = false; _revealAuto.t = 0; _revealAuto.lastBeat = 0;
+  setRevealStage(0);
+  const el = captionEl();
+  if (el && el.dataset.owner === 'reveal'){ el.classList.remove('show'); delete el.dataset.owner; }
+}
+function startStandaloneReveal(){
+  if (_revealAuto.on){ stopStandaloneReveal(); return; }
+  _revealAuto.on = true; _revealAuto.t = 0; _revealAuto.lastBeat = 1;
+  setRevealStage(1);
+  const el = captionEl();
+  if (el){
+    el.querySelector('b').textContent = _REVEAL_STANDALONE_CAP[0][0];
+    el.querySelector('span').textContent = _REVEAL_STANDALONE_CAP[0][1];
+    el.dataset.owner = 'reveal';
+    el.classList.add('show');
+  }
+}
+function tickStandaloneReveal(dt){
+  if (!_revealAuto.on) return;
+  _revealAuto.t += dt;
+  const beat = Math.min(4, Math.floor((_revealAuto.t / _revealAuto.dur) * 4) + 1);
+  if (beat !== _revealAuto.lastBeat){
+    _revealAuto.lastBeat = beat;
+    setRevealStage(beat === 4 ? 0 : beat);
+    const el = captionEl();
+    if (el){
+      el.querySelector('b').textContent = _REVEAL_STANDALONE_CAP[beat - 1][0];
+      el.querySelector('span').textContent = _REVEAL_STANDALONE_CAP[beat - 1][1];
+      el.dataset.owner = 'reveal';
+      el.classList.add('show');
+    }
+  }
+  if (_revealAuto.t >= _revealAuto.dur + 2.2) stopStandaloneReveal();
+}
+HOOKS.demoRevealSet = setRevealStage;
+HOOKS.demoShowFrame = (kind) => {
+  if (PROBE_DRIVEN) return;
+  const url = kind === 'long' ? longExposureData() : seasonsPostcardData();
+  showFramePreview(url,
+    kind === 'long' ? '长曝光 · 光阴留影' : '远香堂 · 四季四联',
+    kind === 'long' ? '28 帧实时加性曝光 — 星轨、流萤与水纹凝于一纸' : '同一机位实时连拍 — 春夏秋冬并置一纸');
+};
+HOOKS.demoHideFrame = hideFramePreview;
+HOOKS.demoBait = (x = 0, z = 3.0) => {
+  try { spawnRipple(x, z, frameT, 5, 1.6); dropBait(x, z, frameT); } catch { /* */ }
+};
+HOOKS.demoSwingKick = () => { try { actorSwingKick(); } catch { /* */ } };
+HOOKS.demoToggleWalk = () => {
+  if (WALK.state.active) WALK.end();
+  else { if (DEMO.on) demoStop(); VISTA.reset(); WALK.start(); }
+};
+let _soundArmDemo = false;
+HOOKS.demoEnsureSound = () => {
+  if (PROBE_DRIVEN) return;
+  try { if (/[?&]sound=0(?:&|#|$)/.test(location.search)) return; } catch { /* */ }
+  if (Snd.on && Snd.ctxState() === 'running') return;
+  try {
+    if (navigator.userActivation && navigator.userActivation.hasBeenActive){
+      if (!Snd.on) HOOKS.sound?.();
+      else if (Snd.ctxState() !== 'running'){ HOOKS.sound?.(); HOOKS.sound?.(); }
+      if (Snd.on && Snd.ctxState() === 'running') return;
+    }
+  } catch { /* */ }
+  if (_soundArmDemo) return;
+  _soundArmDemo = true;
+  const arm = (e) => {
+    const onBtn = e.target && e.target.closest && e.target.closest('[data-act="sound"]');
+    const isM = e.type === 'keydown' && (e.key === 'm' || e.key === 'M');
+    removeEventListener('pointerup', arm, true);
+    removeEventListener('keydown', arm, true);
+    _soundArmDemo = false;
+    if (onBtn || isM) return;
+    if (!Snd.on) HOOKS.sound?.();
+    else if (Snd.ctxState() !== 'running'){ HOOKS.sound?.(); HOOKS.sound?.(); }
+    const b = document.querySelector('#env button[data-act="sound"]');
+    if (b){ b.classList.toggle('on', !!Snd.on); b.setAttribute('aria-pressed', Snd.on ? 'true' : 'false'); }
+  };
+  addEventListener('pointerup', arm, true);
+  addEventListener('keydown', arm, true);
+};
+
 HOOKS.demoSetEnv = (s) => {
   try {
     if (_demoFw && !s.fireworks){ setFireworksForce(null); _demoFw = false; }
+    if (_demoMeteor && !s.meteor){ setMeteorsForce(null); _demoMeteor = false; }
     /* 一次 applyState（via 'demo'）：季节回执不弹（演示里一闪而过的"冬：暴雨不可用"是噪声），收灯会的策略同 api。
-       顺序语义同旧的三次 setEnv：season → doy（给了 doy 以 doy 为准）→ time → weather。 */
+       顺序语义同旧的三次 setEnv：season → doy（给了 doy 以 doy 为准）→ time/hour → weather。 */
     const want = {};
     if (s.season) want.season = s.season;
     if (Number.isFinite(s.doy)) want.doy = s.doy;
     if (s.time) want.time = s.time;
+    if (Number.isFinite(s.hour)) want.hour = s.hour;
     if (s.weather) want.weather = s.weather;
     if (Object.keys(want).length) applyState(want, { via: 'demo' });
     if (s.festival) toggleFestival(true);         // 灯会自己切夜、冬天拨到上元（2/20 望月）
     settleEnv();                                  // 立刻落位，不等插值
     if (s.fireworks){ setFireworksForce(true); fireworksFinaleNow(); _demoFw = true; }
+    if (s.meteor){ setMeteorsForce(true); _demoMeteor = true; }
     /* 回读校验（2026-12-10）：天气/季节有互斥规则（见 12a 的 WEATHER_RULES）与非法值兜底
        （applyState 里 weatherAllowed 不合法 ⇒ 静默回 clear）。演示站配错时会**安静地**少一个效果，
        所以这里回读一次：对不上就在控制台喊一声，别让讲的人到现场才发现"雨没下"。
@@ -690,12 +906,18 @@ HOOKS.demoSetEnv = (s) => {
 HOOKS.demoSetDoy = (doy, dur = 0.25) => {
   try { setShadowLapse(true); applyState({ doy }, { via: 'demo', dur }); } catch { /* 拨不动不拦演示 */ }
 };
+HOOKS.demoSetHour = (hour, dur = 0.16) => {
+  try { setShadowLapse(true); applyState({ hour }, { via: 'demo', dur }); } catch { /* */ }
+};
 /* 光阴流转一站走完 / 演示停下：关节流并补一张当前日子的阴影（polish22）。 */
 HOOKS.demoLapseEnd = () => { try { setShadowLapse(false); } catch { /* 不拦 */ } };
-/* 手动停演示：演示开的烟花 / 灯会收掉（演完自然结束时保留终章的烟花，让画面停在高潮上）。 */
+/* 手动停演示：演示开的烟花 / 灯会 / 流星 / 推演 / 画框收掉（演完自然结束时保留终章的烟花，让画面停在高潮上）。 */
 HOOKS.demoCleanup = () => {
   try {
+    setRevealStage(0);
+    hideFramePreview();
     if (_demoFw){ setFireworksForce(null); _demoFw = false; }
+    if (_demoMeteor){ setMeteorsForce(null); _demoMeteor = false; }
     if (ENV.festival) toggleFestival(false);
   } catch { /* 收不动不拦 */ }
 };
@@ -1669,6 +1891,7 @@ function frameWork(){
   tickFigureBreath(dt, figures);
 
   if (SEASON_DEMO.on) advanceSeasonDemo(dt);
+  tickStandaloneReveal(dt);
   if (WALK.state.active){ WALK.update(dt); VISTA.update(); }
   else {
     updateCamFly(dt);
@@ -1678,6 +1901,7 @@ function frameWork(){
     controls.update();
     VISTA.hide();
   }
+  _enforceRevealVisibility();
   afterIntroTick();   // V2/V4：放在分支外 —— 运镜中途进入步行也算"被打断"，不能漏判
   /* 自适应改档在这里落地（不是在上帧渲染完之后）：画布与 RT 的重建必须发生在
      本帧 composer.render() **之前**，否则浏览器会合成一张刚清空、还没画过的缓冲 ——
@@ -2315,6 +2539,8 @@ const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV,
                                       title: DEMO.on ? (DEMO_STEPS[DEMO.idx] || {}).title || '' : '',
                                       waiting: !!DEMO.pending }),
                   demoStart, demoStop, demoToggle,
+                  demoRevealSet: setRevealStage,
+                  demoFrameState: () => !!(_frameEl && _frameEl.classList.contains('show')),
                   /* 园签（polish22）：yuanqian-guard 读挂没挂、代理是否都找得到原按钮，并能开指定卡 */
                   yuanqianState, yuanqianOpen,
                   qosState: () => QOS.state(), setQos: (lv) => QOS.apply(lv),
@@ -2911,6 +3137,31 @@ function _tickHover(){
   _hoverEl.style.left = (_hoverX + 14) + 'px';
   _hoverEl.style.top = (_hoverY - 10) + 'px';
   _hoverEl.classList.add('show');
+}
+
+if (!PROBE_DRIVEN){
+  addEventListener('keydown', (e) => {
+    if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+    if (e.key === 'Escape' && _revealAuto.on){ e.preventDefault(); stopStandaloneReveal(); return; }
+    if (e.key === 'i' || e.key === 'I'){
+      e.preventDefault();
+      if (DEMO.on) HOOKS.demoJumpReveal?.();
+      else startStandaloneReveal();
+    } else if (e.key === 'o' || e.key === 'O'){
+      e.preventDefault();
+      if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
+      else HOOKS.demoShowFrame?.('seasons');
+    } else if (e.key === '['){
+      e.preventDefault();
+      if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
+      else HOOKS.demoShowFrame?.('long');
+    } else if (e.key === ']'){
+      e.preventDefault();
+      HOOKS.demoToggleWalk?.();
+    }
+  });
 }
 
 /* ── PWA 离线注册（P1-3）──

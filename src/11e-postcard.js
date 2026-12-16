@@ -92,7 +92,7 @@ export function sealLayout(text){
   return [];
 }
 
-export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState, getSeal, feedback }){
+export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock, composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface, setEnv, settleEnv, timeLabelNow, weatherTag, applyState, getSeal, feedback, onPreview = null }){
   /* 反馈出口（polish11 · T3.3）：本模块零 import 是硬约束（probe/postcard-module-unit.mjs ①），
      所以 HOOKS.feedback 由 11-loop 注入，而不是在这里 import。没注入（单测替身）⇒ 静默。 */
   const fb = (msg, kind) => { try { if (typeof feedback === 'function') feedback(msg, kind); } catch {} };
@@ -422,10 +422,12 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
   function queueLongExposurePostcard(){
     fb('正在钤印…', 'busy'); markBusy('long', true);
     try {
+      const url = longExposureData();
       const a = document.createElement('a');
       a.download = `远香堂长曝-${timeLabelNow()}-${ENV.season}-${ENV.weather}.png`;
-      a.href = longExposureData();
+      a.href = url;
       a.click();
+      try { if (typeof onPreview === 'function') onPreview(url, '长曝光 · 光阴留影', '28 帧加性曝光 — 星轨、流萤与水纹凝于一纸'); } catch { /* 预览不拦存图 */ }
       fb('已存为长曝明信片', 'done');
     } catch (e){ console.warn('[长曝] 生成失败：', e); fb('明信片生成失败', 'error'); }
     finally { markBusy('long', false); }
@@ -529,11 +531,13 @@ export function createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock,
   function takeSeasonsPostcard(){
     fb('正在钤印…', 'busy'); markBusy('seasons', true);
     try {
+      const url = seasonsPostcardData();
       const d = new Date();
       const a = document.createElement('a');
       a.download = `远香堂-四季四联-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.png`;
-      a.href = seasonsPostcardData();
+      a.href = url;
       a.click();
+      try { if (typeof onPreview === 'function') onPreview(url, '远香堂 · 四季四联', '同一机位连拍，春夏秋冬并置一纸'); } catch { /* 预览不拦存图 */ }
       fb('已存为四季四联', 'done');
     } catch (e){ console.warn('[四季四联] 生成失败：', e); fb('明信片生成失败', 'error'); }
     finally { markBusy('seasons', false); }
