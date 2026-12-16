@@ -12,7 +12,7 @@ import { THREE } from '../vendor.js';
 import { AUX_PASS_HIDDEN } from './01-materials.js';
 import { skyMesh, scene, camera, renderer } from './02-scene.js';
 /* 第 4 批：减弱动效下压闪电的整屏泛白（零依赖模块，不新增环） */
-import { MOTION, lightningFlashGain, combineSkyLightBoost } from './00c-ux.js';
+import { MOTION, lightningFlashGain, combineSkyLightBoost, fwWordSanitize } from './00c-ux.js';
 export { combineSkyLightBoost };
 import { sun, amb, fill, hemiLight } from './09-lights.js';
 import { TAU, HOOKS, mulberry32 } from './00-config.js';
@@ -358,21 +358,28 @@ export function lightningStrikeNow(){ LIGHTNING.next = -1e9; }
 /* 彩蛋字可换（2026-12-13 polish21 · 12-24 分享：在天上炸出公司名 / 口号）：?fw=字（1~4 个字，URL 编码），
    缺省仍是「2027」（门禁、默认画面一位不变）。汉字比数字宽一倍 ⇒ 按字宽重排字距，4 个汉字时整体缩到 0.78。
    一弹一字：字数 < 4 时只齐射前 n 弹（其余槽照常走普通烟花）。 */
-const FW_WORD = (() => {
+let FW_WORD = (() => {
   try {
     const m = /[?&]fw=([^&#]*)/.exec(location.search);
     if (m){
-      const w = [...decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()].filter(c => c.trim()).slice(0, 4).join('');
+      const w = fwWordSanitize(decodeURIComponent(m[1].replace(/\+/g, ' ')));
       if (w) return w;
     }
   } catch { /* 非法编码 ⇒ 用缺省 */ }
   return '2027';
 })();
-const FW_WORD_N = [...FW_WORD].length;
-const FW_CJK = /[^\x00-\x7F]/.test(FW_WORD);
-const FW_WORD_K = FW_CJK && FW_WORD_N >= 4 ? 0.78 : FW_CJK && FW_WORD_N === 3 ? 0.9 : 1;   // 汉字整体缩放
+/* 字相关的派生量改成 let：现场「观众出字」（setFireworksWord，2026-12-16）会改字。 */
+let FW_WORD_N = 0, FW_CJK = false, FW_WORD_K = 1, FW_GAP_REAL = 0;
+function fwDerive(){
+  FW_WORD_N = [...FW_WORD].length;
+  FW_CJK = /[^\x00-\x7F]/.test(FW_WORD);
+  FW_WORD_K = FW_CJK && FW_WORD_N >= 4 ? 0.78 : FW_CJK && FW_WORD_N === 3 ? 0.9 : 1;   // 汉字整体缩放
+  FW_GAP_REAL = FW_CJK ? FW_DIGIT_H * FW_WORD_K * 0.92 + 3.0 : FW_FIN_GAP;
+}
 const FW_SHELLS = 4;                 // 同时在空的弹数（错峰升空）
-const FW_SPARKS = FW_CJK ? 560 : 190;   // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**；汉字笔画多，190 颗描不出字（polish21 截图实测）⇒ 560
+/* 演示模式（?demo=1）一律按汉字密度备火星：现场可能临时改写汉字（数字 190 颗描不出汉字笔画）。缺省逐位不变。 */
+const FW_DEMO = (() => { try { return /[?&]demo=1(?:&|#|$)/.test(location.search); } catch { return false; } })();
+const FW_SPARKS = (/[^\x00-\x7F]/.test(FW_WORD) || FW_DEMO) ? 560 : 190;   // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**；汉字笔画多，190 颗描不出字（polish21 截图实测）⇒ 560
 const FW_RISE = 1.15;                // 升空时长（s）
 const FW_LIFE = 2.7;                 // 绽放后存活（s）
 const FW_GRAV = 4.6;                 // 火花重力（m/s²，比真重力小 ⇒ 更有"飘"感）
@@ -397,7 +404,7 @@ const FW_DIGIT_H = 16.0;        // 字高刻度（m）：字形实际高 ≈0.62
 const FW_FIN_EVERY = 12;        // 每 N 发普通烟花之后来一次彩蛋
 const FW_FIN_GAP = 11.0;        // 字距（m）：字形宽 ≈0.49×字高刻度 ⇒ 留约 3m 字缝（太开会散）
 /* 实际字距：数字沿用 11m（缺省逐位不变）；汉字字形宽 ≈0.92×字高刻度 ⇒ 字宽 + 3m 字缝 */
-const FW_GAP_REAL = FW_CJK ? FW_DIGIT_H * FW_WORD_K * 0.92 + 3.0 : FW_FIN_GAP;
+fwDerive();
 const FW_FIN_PAL = [0xFFD24A, 0xFF4A3A, 0xFF4AD0, 0x38E0C8];   // 四字四色：金 / 朱 / 品红 / 青碧
 function makeDigitTargets(nSpark){
   const chars = [...FW_WORD];
@@ -463,6 +470,19 @@ let _fwCursor = 0;
    fillIntensity 从没生效过。现在染色基准一律取 ENV.cur（每帧从基准重算，仍不会累积）。
    只有 fill 的**方向**不在参数集里（09-lights 固定值、applyEnv 不写），故仍存一份用于收尾复位。 */
 const FW_FILL_POS0 = fill.position.clone();
+let _fwTgtAttr = null;
+/* 现场改字（F 键「观众出字」）：重描字形点云 → 写回 aTarget → 立刻排一次彩蛋齐射。返回实际写的字；非法 ⇒ null。 */
+export function setFireworksWord(raw){
+  const w = fwWordSanitize(raw);
+  if (!w || !_fwTgtAttr) return null;
+  FW_WORD = w; fwDerive();
+  const clouds = makeDigitTargets(FW_SPARKS), arr = _fwTgtAttr.array;
+  for (let si = 0; si < FW_SHELLS; si++) arr.set(clouds[si], si * FW_SPARKS * 3);
+  _fwTgtAttr.needsUpdate = true;
+  fireworksFinaleNow();
+  return w;
+}
+export function fireworksWord(){ return FW_WORD; }
 export function setFireworksForce(v){ FIREWORKS.force = v === null ? null : !!v; }
 export function fireworksState(){
   return { on: FIREWORKS.on, force: FIREWORKS.force, t: +FIREWORKS.t.toFixed(2),
@@ -531,6 +551,7 @@ const _fwOn = () => {
   geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(sed, 1));
   geo.setAttribute('aShell', new THREE.InstancedBufferAttribute(shl, 1));
   geo.setAttribute('aTarget', new THREE.InstancedBufferAttribute(tgt, 3));
+  _fwTgtAttr = geo.attributes.aTarget;
   const u = {
     uT: { value: 0 }, uStart: { value: _fwStart }, uPos: { value: _fwPos },
     uLaunch: { value: _fwLaunch }, uCol: { value: _fwCol }, uFin: { value: _fwFin },

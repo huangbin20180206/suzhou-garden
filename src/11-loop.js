@@ -67,6 +67,7 @@ import { createPostcards } from './11e-postcard.js';
 /* 上下文恢复协调者（2026-11-28）：零依赖纯内核；各所有者的恢复动作从 02/05/09 导入。 */
 import { createCtxRestore, ctxRestoreHere, auditTextures } from './00d-ctx.js';
 import { restoreEnvAfterContext } from './02-scene.js';
+import { setFireworksWord } from './12b-sky.js';
 import { invalidateShadowsAfterContext } from './09-lights.js';
 import { invalidateWaterAfterContext } from './05-water.js';
 /* ══════════════════════════════════════════════════════════════
@@ -829,6 +830,64 @@ function tickStandaloneReveal(dt){
   if (_revealAuto.t >= _revealAuto.dur + 2.2) stopStandaloneReveal();
 }
 HOOKS.demoRevealSet = setRevealStage;
+/* 推演预热（2026-12-16 复核）：线框材质第一次画某份几何时，three 要现建它的边索引（全园数百万三角 ⇒ CPU 一次性尖峰），
+   素模的 MeshStandard 变体（实例化 / 蒙皮 / 阴影）也要现编译。原来第一次发生在第 2 站起飞那一帧。
+   这里借 overrideMaterial 往 4×4 离屏目标各画一遍（视锥外的几何留到真用时再建），开场站停稳后调用一次。?revealwarm=0 关。 */
+let _revealWarm = false;
+const REVEAL_WARM = (() => { try { return !/[?&]revealwarm=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+HOOKS.demoRevealPrewarm = () => {
+  if (_revealWarm || PROBE_DRIVEN || !REVEAL_WARM) return;
+  _revealWarm = true;
+  if (!_revealWireMat) _revealWireMat = new THREE.MeshBasicMaterial({ color: 0x20424c, wireframe: true });
+  if (!_revealClayMat) _revealClayMat = new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.86, metalness: 0.02 });
+  const rt = new THREE.WebGLRenderTarget(4, 4);
+  const prevRT = renderer.getRenderTarget(), prevOv = scene.overrideMaterial, prevAuto = renderer.shadowMap.autoUpdate;
+  try {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(rt);
+    scene.overrideMaterial = _revealWireMat; renderer.render(scene, camera);
+    scene.overrideMaterial = _revealClayMat; renderer.render(scene, camera);
+  } catch (e) { console.warn('[推演预热] 跳过：', e); }
+  finally {
+    scene.overrideMaterial = prevOv; renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevAuto; rt.dispose();
+  }
+};
+/* 现场「观众出字」（F 键，2026-12-16 复核 · WOW）：请观众说一个词（1~4 字），讲者敲进去回车，下一发烟花就写它。
+   中下 AI 认知的观众最大的疑问是"这是不是提前录好的视频"——当场出题、当场写在天上，是最直接的反证。 */
+let _fwAskEl = null;
+function fwAskClose(){ if (_fwAskEl){ _fwAskEl.classList.remove('show'); _fwAskEl.querySelector('input').blur(); } }
+function fwAskOpen(){
+  if (PROBE_DRIVEN) return;
+  try {
+    if (!_fwAskEl){
+      _fwAskEl = document.createElement('div'); _fwAskEl.id = 'fwAsk';
+      _fwAskEl.setAttribute('role', 'dialog'); _fwAskEl.setAttribute('aria-label', '观众出字');
+      _fwAskEl.innerHTML = '<b>请现场观众出一个词</b><input maxlength="8" autocomplete="off" spellcheck="false" aria-label="烟花写的字（1~4 字）"><small>1~4 个字 · 回车放烟花 · Esc 取消</small>';
+      const inp = _fwAskEl.querySelector('input');
+      inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();                       // 打字时别触发园子的快捷键（t/y/m/方向键…）
+        if (e.isComposing || e.keyCode === 229) return;   // 中文输入法候选中的回车不算
+        if (e.key === 'Escape'){ e.preventDefault(); fwAskClose(); }
+        else if (e.key === 'Enter'){
+          e.preventDefault();
+          fwAskClose();
+          HOOKS.demoJumpFinale?.();               // 不在终章就先跳过去（演示外：直接开烟花）
+          if (!DEMO.on) setFireworksForce(true);
+          const w = setFireworksWord(inp.value);
+          if (w) HOOKS.feedback?.('下一发烟花：' + w, 'done');
+        }
+      });
+      inp.addEventListener('keyup', (e) => e.stopPropagation());
+      document.body.appendChild(_fwAskEl);
+    }
+    const inp = _fwAskEl.querySelector('input');
+    inp.value = '';
+    _fwAskEl.classList.add('show');
+    setTimeout(() => inp.focus(), 0);
+  } catch { /* 无 DOM */ }
+}
+HOOKS.fwAsk = fwAskOpen;
 HOOKS.demoShowFrame = (kind) => {
   if (PROBE_DRIVEN) return;
   const url = kind === 'long' ? longExposureData() : seasonsPostcardData();
@@ -3157,6 +3216,9 @@ if (!PROBE_DRIVEN){
       e.preventDefault();
       if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
       else HOOKS.demoShowFrame?.('long');
+    } else if (e.key === 'f' || e.key === 'F'){
+      e.preventDefault();
+      fwAskOpen();
     } else if (e.key === ']'){
       e.preventDefault();
       HOOKS.demoToggleWalk?.();

@@ -614,3 +614,43 @@ export function doyOfAngle(rad){
   return Math.min(365, Math.max(1, Math.round(t * 365) + 1));
 }
 export function angleOfDoy(doy){ return ((doy - 1) / 365) * Math.PI * 2; }
+
+/* ── 2026-12-16 · 大屏演示复核补强 ── */
+/* 烟花写字的字面清洗（URL ?fw= 与现场「观众出字」F 键共用一套）：去空白、至多 4 字；空 ⇒ null。 */
+export function fwWordSanitize(raw){
+  if (typeof raw !== 'string') return null;
+  const w = [...raw.trim()].filter(c => c.trim()).slice(0, 4).join('');
+  return w || null;
+}
+/* 片尾「AI 工作量」一行：天数按开工日（北京时间）现算，到分享当天自动是准数；提交数/代码行是快照（见 DEMO_STATS 注释）。
+   ?demostats=0 ⇒ 不显示（返回空串）。 */
+export const DEMO_STATS = Object.freeze({
+  start: '2026-09-10',          // git log --reverse 第一条提交日
+  asOf: '2026-12-16',           // 下面三项的快照日：git rev-list --count HEAD / cat src/*.js | wc -l / verify-all SUITES
+  commits: 675, srcLines: 50646, gates: 146,
+});
+export function demoStatsLine(nowMs, search, st = DEMO_STATS){
+  let q = '';
+  try { q = search ?? location.search; } catch { q = ''; }
+  if (/[?&]demostats=0(?:&|#|$)/.test(q)) return '';
+  const t0 = Date.parse(st.start + 'T00:00:00+08:00');
+  const days = Math.max(1, Math.floor((nowMs - t0) / 86400000) + 1);
+  const wan = (st.srcLines / 10000).toFixed(1).replace(/\.0$/, '');
+  return `开工 ${days} 天 · ${st.commits} 次提交 · ${wan} 万行代码 · ${st.gates} 道自动化检查`;
+}
+/* 演示站筛选（新站一律可单独关，讲者也能按时长裁剪）：&demoreveal=0 造园推演 / &demoday=0 一日光阴 /
+   &demometeor=0 流星 / &demoquad=0 四季四联 / &demoswing=0 秋千 / &demovista=0 远山飞瀑。 */
+export const DEMO_STEP_FLAGS = Object.freeze({ reveal: 'demoreveal', day: 'demoday', meteor: 'demometeor',
+  seasonsPreview: 'demoquad', swingKick: 'demoswing', vista: 'demovista' });
+export function demoStepFilter(steps, search){
+  let q = '';
+  try { q = search ?? location.search; } catch { q = ''; }
+  return steps.filter(s => !Object.entries(DEMO_STEP_FLAGS).some(([k, flag]) =>
+    s[k] && new RegExp('[?&]' + flag + '=0(?:&|#|$)').test(q)));
+}
+/* 停站呼吸运镜：&demodrift=0 关。 */
+export function demoDriftOn(search){
+  let q = '';
+  try { q = search ?? location.search; } catch { q = ''; }
+  return !/[?&]demodrift=0(?:&|#|$)/.test(q);
+}

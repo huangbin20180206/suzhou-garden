@@ -13,6 +13,7 @@ import {
   isZenToggleKey, parseMotesParam, sunMoteOpacity, CURATED_SCENES, findCuratedScene,
   SEAL_DEFAULT, sanitizeSealText, normalizeSealStyle, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
   demoSealChars, sealOrder, FLOWER_MONTHS, doyOfAngle, angleOfDoy,
+  fwWordSanitize, demoStatsLine, DEMO_STATS, demoStepFilter, DEMO_STEP_FLAGS, demoDriftOn,
 } from '../src/00c-ux.js';
 
 const OPTS = { seasons:['spring','summer','autumn','winter'],
@@ -371,4 +372,35 @@ test('polish22 花信拨盘：角度与日子互逆，十二点 = 1 月 1 日、
   assert.equal(doyOfAngle(Math.PI), 184, '六点 ≈ 7 月初');
   for (const d of [1, 45, 100, 191, 300, 365]) assert.ok(Math.abs(doyOfAngle(angleOfDoy(d)) - d) <= 1, '往返 ' + d);
   assert.equal(doyOfAngle(Math.PI * 2 * 3 + 0.1), doyOfAngle(0.1), '多圈取模');
+});
+
+/* ── 2026-12-16 复核：观众出字 / 片尾工作量 / 演示站开关 ── */
+test('观众出字：清洗去空白、至多四字、空串 ⇒ null', () => {
+  assert.equal(fwWordSanitize(' 国 客中心 '), '国客中心');
+  assert.equal(fwWordSanitize('一二三四五'), '一二三四');
+  assert.equal(fwWordSanitize('   '), null);
+  assert.equal(fwWordSanitize(undefined), null);
+  assert.equal(fwWordSanitize('AI'), 'AI');
+});
+test('片尾工作量：天数按北京时间现算；?demostats=0 关', () => {
+  const day = (iso) => Date.parse(iso);
+  assert.match(demoStatsLine(day('2026-09-10T08:00:00+08:00'), ''), /^开工 1 天 · /);
+  const s24 = demoStatsLine(day('2026-12-24T14:00:00+08:00'), '?demo=1');
+  assert.match(s24, /^开工 106 天 · 675 次提交 · 5\.1 万行代码 · 146 道自动化检查$/);
+  assert.equal(demoStatsLine(day('2026-12-24T14:00:00+08:00'), '?demo=1&demostats=0'), '');
+  /* 自检：快照数字一改，判据必须跟着红（判据量的是 DEMO_STATS 进了字符串，不是写死的样例） */
+  const fake = { ...DEMO_STATS, commits: 1 };
+  assert.doesNotMatch(demoStatsLine(day('2026-12-24T14:00:00+08:00'), '', fake), / 675 次提交/);
+});
+test('演示站开关：每个新站都能单独关，不带参数全保留', () => {
+  const steps = Object.keys(DEMO_STEP_FLAGS).map(k => ({ [k]: true, id: k })).concat([{ id: 'plain' }]);
+  assert.equal(demoStepFilter(steps, '?demo=1').length, steps.length);
+  for (const [k, flag] of Object.entries(DEMO_STEP_FLAGS)){
+    const left = demoStepFilter(steps, `?demo=1&${flag}=0`).map(s => s.id);
+    assert.ok(!left.includes(k), flag + '=0 应去掉 ' + k);
+    assert.equal(left.length, steps.length - 1);
+  }
+  assert.equal(demoStepFilter(steps, '?demo=1&demoreveal=01').length, steps.length, '=01 不是 =0');
+  assert.equal(demoDriftOn('?demo=1'), true);
+  assert.equal(demoDriftOn('?demo=1&demodrift=0'), false);
 });
