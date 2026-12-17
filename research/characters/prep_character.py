@@ -4,7 +4,7 @@
 
 用途：AI 生成的半写实人物（或 UniRig 绑骨后的结果）在进项目之前统一成项目口径：
   1 单位 = 1 米、正面 = +Z、脚底原点、身高 = --height。
-规格见 docs/characters-asset-spec.md；落地清单见 research/characters/README.md。
+规格见 docs/archive/characters-asset-spec.md；落地清单见 research/characters/README.md。
 
 用法（PowerShell）：
   & "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe" --background \

@@ -137,7 +137,7 @@ try {
     console.log(`      no-undef：${results.length} 个编译单元（src ${srcFiles.length}（含入口 main.js）+ build-entry.js + sw.js）无未定义标识符 ✓`);
   }
   /* ── 文本编码门禁（必须 UTF-8 · 2026-10-24）──────────────────────────────────
-     病因（eca0993 实录）：docs/guest-visit-choreography.md 前 191 行是 UTF-8，
+     病因（eca0993 实录）：docs/archive/guest-visit-choreography.md 前 191 行是 UTF-8，
      用 PowerShell 追加的 S6 段（192~225）却是 GBK ⇒ **同一份文件混合编码**：
      本地 PowerShell/Git Bash 看着正常，GitHub 网页直接乱码，后续编辑越描越花。
      判据：应用会读/人会读的文本一律 UTF-8（无 BOM 也接受）。用 fatal 解码，

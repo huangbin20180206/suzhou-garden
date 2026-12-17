@@ -1,10 +1,12 @@
-// @guards: probe/_gate-tags.mjs, probe/_ci-report.mjs, probe/verify-all.mjs, .github/workflows/ci.yml
+// @guards: probe/_gate-tags.mjs, probe/_ci-report.mjs, probe/_quarantine.mjs, probe/verify-all.mjs, .github/workflows/ci.yml
 // 门分类标签 + CI 结果呈现的单测（2026-11-29 · polish5 第 2 项）。纯 node，<0.3s。
 //   ① SUITES 每道门恰有一条 logic/pixel 标签，标签表没有 SUITES 之外的门；
 //   ② browser 位与源码一致（起 Chromium 的门不许标成纯 node，反之亦然）；纯 node 门一律 logic；
 //   ③ 分片：并集 = 全集、两两不交、格式错误响亮报错；
 //   ④ ::error 注解与 $GITHUB_STEP_SUMMARY 表格的格式与转义；
-//   ⑤ ci.yml 推送即跑 logic 浏览器门、pixel 门只在手动触发里出现；分片数与 matrix 一致；
+//   ⑤ ci.yml（2026-12-17 起）：push/PR 只跑可信托管 node-gates；logic 浏览器门只在 schedule / 手动 browsers
+//      时跑且**没有 continue-on-error**（红就是红）；已知红走 _quarantine.mjs 显式隔离清单（带到期日，仅 logic 浏览器门）；
+//      pixel 门只在手动/标签里出现；分片数与 matrix 一致；
 //   ⑥ logic 浏览器门的「最多等多久」（≥25s 的 timeout / setDefaultTimeout / Date.now()+N 截止 / Date.now()-t0<N 轮询）一律走 scaleMs。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -85,19 +87,84 @@ test('汇总表：中文表头、三种结果、表格转义', () => {
   assert.match(summaryMarkdown([{ name: 'x', ok: true, secs: 0 }]), /✅/);
 });
 
-test('ci.yml：推送即跑 logic 浏览器门（分片与 matrix 一致），pixel 门只能手动触发', () => {
+const jobBlock = (y, id) => {
+  const a = y.indexOf('\n  ' + id + ':\n');
+  assert.ok(a >= 0, `ci.yml 缺 job ${id}`);
+  const rest = y.slice(a + 1);
+  const next = rest.slice(1).search(/\n  [a-z][a-z0-9-]*:\n/);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+};
+const uncommented = (s) => s.split('\n').filter(l => !/^\s*#/.test(l)).join('\n');
+
+test('ci.yml：push/PR 只跑可信托管；logic 浏览器门只在夜间/手动跑且不吞红；pixel 门只能手动触发', () => {
   const y = read('.github/workflows/ci.yml');
-  assert.match(y, /^on:\n  push:/m, '应在推送到任意分支时触发');
-  assert.match(y, /--tag=logic --kind=browser --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ env\.SHARDS \}\}/);
+  const yc = uncommented(y);
+  assert.match(yc, /^on:\n  push:/m, '应在推送到任意分支时触发');
+  assert.match(yc, /^  schedule:\n    - cron: '30 18 \* \* \*'/m, 'logic 浏览器门应有夜间定时触发');
+  const logicJob = jobBlock(yc, 'browser-logic');
+  const logicHead = logicJob.slice(0, logicJob.indexOf('steps:'));
+  assert.match(logicHead, /github\.event_name == 'schedule'/, 'logic 门只在定时任务里跑，不再挂 push/PR');
+  assert.match(logicHead, /github\.event_name == 'workflow_dispatch' && inputs\.browsers/, '手动须显式勾选 browsers');
+  assert.doesNotMatch(logicJob, /continue-on-error/, 'logic 门不许再整组吞红——已知红走 _quarantine.mjs 显式清单');
+  assert.doesNotMatch(uncommented(yc).slice(0, yc.indexOf('browser-logic:')), /continue-on-error/, '其它 job 也不许 continue-on-error');
+  assert.match(logicJob, /run: node probe\/verify-all\.mjs --tag=logic --kind=browser --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ env\.SHARDS \}\}/);
   const shards = +(/SHARDS: '?(\d+)'?/.exec(y) || [])[1];
-  const matrix = (/shard: \[([\d, ]+)\]/.exec(y) || [])[1];
+  const matrix = (/shard: \[([\d, ]+)\]/.exec(logicJob) || [])[1];
   assert.ok(shards >= 1, 'SHARDS 未定义');
   assert.deepEqual(matrix.split(',').map(Number), Array.from({ length: shards }, (_, i) => i + 1));
-  const pixelJob = y.slice(y.indexOf('browser-pixel:'));
+  assert.equal((logicJob.match(/shard: \[/g) || []).length, 1);
+  const pixelJob = jobBlock(yc, 'browser-pixel');
   assert.match(pixelJob, /workflow_dispatch/, 'pixel 门 job 应只由手动触发');
   assert.match(pixelJob, /--tag=pixel/);
-  assert.match(y, /--kind=node/, 'node 门应经 verify-all 跑以获得注解与汇总');
-  assert.match(y, /HARK_TIMEOUT_SCALE/);
+  assert.match(yc, /--kind=node/, 'node 门应经 verify-all 跑以获得注解与汇总');
+  assert.match(yc, /HARK_TIMEOUT_SCALE/);
+  assert.match(y, /^  VERIFY_STRICT: '1'$/m, 'VERIFY_STRICT 必须保留');
+});
+
+test('隔离清单：只收 logic 浏览器门、条目齐全（owner/到期日/证据/reason）、到期自动失效', async () => {
+  const { QUARANTINE, quarantineState, findQuarantine, quarantineActive } = await import('./_quarantine.mjs');
+  const { GATE_TAGS, gateMatches } = await import('./_gate-tags.mjs');
+  assert.ok(QUARANTINE.length > 0 && QUARANTINE.length < suites.length / 2, '隔离清单不应为空也不应吞掉半个门禁');
+  const seen = new Set();
+  for (const q of QUARANTINE){
+    assert.ok(!seen.has(q.rel), `隔离清单重复：${q.rel}`); seen.add(q.rel);
+    assert.ok(Array.isArray(suites) && suites.includes(q.rel), `${q.rel} 不在 SUITES 里`);
+    assert.ok(gateMatches(q.rel, { tag: 'logic', kind: 'browser' }), `${q.rel} 不是 logic 浏览器门——纯 node / pixel 门不许隔离`);
+    assert.ok(GATE_TAGS[q.rel] && GATE_TAGS[q.rel].browser === true);
+    assert.ok(q.owner && q.expires, `${q.rel} 缺 owner/expires`);
+    assert.match(q.expires, /^\d{4}-\d{2}-\d{2}$/, `${q.rel} expires 格式`);
+    assert.ok(q.reason && q.reason.length > 8 && q.reason.length < 200, `${q.rel} reason`);
+    assert.ok(q.shard >= 1 && q.shard <= 6 && Number.isInteger(q.run), `${q.rel} 缺 shard/run 证据`);
+    assert.equal(quarantineState(q, Date.parse(q.expires + 'T00:00:00Z') - 1), 'active', `${q.rel} 到期前应有效`);
+    assert.equal(quarantineState(q, Date.parse(q.expires + 'T00:00:00Z')), 'expired', `${q.rel} 到期日 UTC 00:00 起应失效`);
+  }
+  const sample = QUARANTINE[0];
+  assert.equal(findQuarantine('probe/not-in-list.mjs', Date.parse('2026-12-17T00:00:00Z')), null);
+  assert.equal(quarantineActive(sample.rel, Date.parse('2026-12-17T00:00:00Z')), true);
+  assert.equal(quarantineActive(sample.rel, Date.parse('2030-01-01T00:00:00Z')), false, '过期后不得再豁免');
+  assert.throws(() => quarantineState({ rel: 'x', expires: '2027-13-99' }), /expires 非法/);
+  // verify-all 真的接线了：只在失败分支、且「隔离≠通过」
+  const va = read('probe/verify-all.mjs');
+  assert.match(va, /import \{ findQuarantine \} from '\.\/_quarantine\.mjs'/);
+  assert.match(va, /if \(!ok && qActive\) quarantined\.push/);
+  assert.match(va, /quarantined: qActive/);
+  assert.doesNotMatch(va, /say\('\[verify-all\] ALL GATES PASS ✓'\);/, '有隔离项时不得打印无条件的 ALL GATES PASS');
+  assert.match(va, /quarantined\.length \? '\[verify-all\] ✅ 可信托管全过/, '有隔离项时只许说"可信托管全过"');
+});
+
+test('隔离项呈现：汇总表单列「⏸ 隔离」，不计失败、不算通过；::warning 注解', async () => {
+  const { summaryMarkdown, annotation } = await import('./_ci-report.mjs');
+  const md = summaryMarkdown([
+    { name: 'smoke', ok: true, secs: 12 },
+    { name: 'macaw-guard', ok: false, quarantined: true, secs: 30, reason: '采样不足' },
+  ], { title: 'logic 分片 4/6' });
+  assert.match(md, /^### logic 分片 4\/6：⚠️ 通过 1 · 偶发 0 · 失败 0 · 隔离 1（共 2 道）/);
+  assert.match(md, /\| macaw-guard \| ⏸ 隔离（已知红，不计失败）：采样不足 \| 30\.0s \|/);
+  assert.doesNotMatch(md, /❌/);
+  // 同一行若 quarantined=false 仍按真红呈现
+  const red = summaryMarkdown([{ name: 'x', ok: false, secs: 1, reason: 'r' }], { title: 'T' });
+  assert.match(red, /^### T：❌ 通过 0 · 偶发 0 · 失败 1（共 1 道）/);
+  assert.equal(annotation('macaw-guard', '已知红', 'warning'), '::warning title=macaw-guard::已知红');
 });
 
 test('ci.yml：标签事件与常规 PR 验证、其它标签事件互不取消', () => {

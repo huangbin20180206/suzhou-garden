@@ -6,7 +6,7 @@
 // 捕获丢失、多指）摇杆量就冻在最后一个值，人会自己一直走。cf253c1 补了兜底（?lifecycle=0 关），
 // node 单测（walk-input-unit）用假 DOM 守逻辑；这道门在真 Chromium 的设备模拟下守接线：
 //   设备：iPhone 13（390×844）、Pixel 7（412×915），isMobile + hasTouch，Chromium 内核模拟
-//        （真 Safari / 真机见 docs/MOBILE-DEVICE-CHECKLIST.md）。
+//        （真 Safari / 真机见 docs/archive/MOBILE-DEVICE-CHECKLIST.md）。
 //   触摸：走 CDP Input.dispatchTouchEvent —— 产生 pointerType='touch' 的真指针事件（含多点）。
 //   用例（每台设备各跑一遍）：
 //     ① 摇杆中途 touchCancel（→ pointercancel）：停止，不残留位移；随后新手指能再走

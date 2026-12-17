@@ -1,3 +1,5 @@
+<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+
 # 发布与部署（GitHub Pages + Release）
 
 2026-11-29 · polish5 起。流水线文件：`.github/workflows/release.yml`；发版脚本：`tools/release.mjs`。

@@ -2,7 +2,9 @@
 //
 // 每道 verify-all 门（SUITES 里的每个 probe/*.mjs）在这里有且只有一条：
 //   tag:     'logic' —— 判据是状态 / 几何 / 计数 / 相对自身的前后对比，SwiftShader 上应能稳定判对；
-//                       推送到任意分支时 CI 自动跑（纯 node 门全部算 logic）。
+//                       纯 node 门全部算 logic，推送到任意分支时 CI 的 node-gates 跑（可信托管）。
+//                       浏览器 logic 门 2026-12-17 起只在 CI 夜间定时 / 手动勾选 browsers 时跑（不再挂 push/PR），
+//                       没有 continue-on-error；已知只在软渲染上红的门列在 probe/_quarantine.mjs（带到期日）。
 //            'pixel' —— 判据依赖 GPU 出图的绝对像素 / 亮度 / 色域阈值，或依赖本机录制的基线
 //                       （layout-fingerprint、visit-carriage 等），软渲染上会漂；CI 只手动触发。
 //                       2026-12-02 起也收「GPU 绝对耗时预算」与「墙钟实时窗口」类判据（warmboot / koi-feed / koi-ripple）：
@@ -11,7 +13,7 @@
 //            防止"其实起浏览器的门被当成纯 node 门塞进 3 分钟的 node 任务"。
 //
 // ⚠️ 新加一道门：先在 verify-all 的 SUITES 登记，再在这里补一行；漏了 gate-tags-unit 直接红。
-// ⚠️ 拿不准时标 pixel：标成 logic 而在 CI 软渲染上抖 = 每次推送都红，比漏跑一道更伤信任。
+// ⚠️ 拿不准时标 pixel：标成 logic 而在 CI 软渲染上抖 = 夜跑必红，比漏跑一道更伤信任。
 //    想把某道 pixel 门提为 logic：先在 CI 手动触发跑过 ≥2 次全绿，再改这里。
 
 const L = (browser = true) => ({ tag: 'logic', browser });
@@ -35,6 +37,7 @@ export const GATE_TAGS = {
   'probe/gate-coverage-unit.mjs': N(), 'probe/geese-transition-unit.mjs': N(),
   'probe/theme-tokens-unit.mjs': N(),
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
+  'probe/docs-sentinel.mjs': N(),
   'probe/breakpoint-sync.mjs': N(),
   'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
   'probe/physics-consistency.mjs': N(),    // 纯 node 读文本 + 纯计算：从源码抽公式，按理论复算

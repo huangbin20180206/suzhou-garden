@@ -2,17 +2,24 @@ name: CI
 
 # 苏州园林 · 自动门禁（2026-11-29 · polish5 第 2 项重写；前版见 polish4 B3）
 #
+# 2026-12-17 治理第 1 周：去掉"假绿"，push / PR 只留可信托管；浏览器门改成显式的夜间/手动任务。
+#   背景：此前 browser-logic 在每次 push/PR 上跑 6 分片 SwiftShader，默认 continue-on-error，
+#   实测一轮烧 5 小时、14 道门重跑仍红，运行页却整片"绿"——红门被静默吞掉（详见 docs/STATUS.md）。
 # 三层，全部按 probe/_gate-tags.mjs 的 logic / pixel 标签挑门（gate-tags-unit 保证每道门都有标签）：
-#   ① node-gates（推送到任意分支 / PR / 手动，约 3~5 分钟，零 GPU）：
+#   ① node-gates（推送到任意分支 / PR / 手动 / 夜间，约 3~5 分钟，零 GPU）——**唯一阻塞合并的托管**：
 #      eslint + unit 三组 + verify-all --kind=node（全部纯 node 门）+ 台账 / 清单 + build:prod。
-#   ② browser-logic（推送到任意分支 / PR / 手动，ubuntu + SwiftShader，按分片并行）：
-#      全部 logic 浏览器门（判据是状态 / 几何 / 计数 / 自身前后对比，软渲染上应稳定）。
+#   ② browser-logic（只在夜间定时 `schedule` 或手动勾选 browsers 时跑；ubuntu + SwiftShader，按分片并行）：
+#      全部 logic 浏览器门。**没有 continue-on-error**：红就是 job 红、run 红。
+#      已知只在软渲染上出现的红门列在 probe/_quarantine.mjs（带 owner / 到期日 / run 证据），
+#      verify-all 把它们单列为 ⏸ 隔离（不计失败、也不算通过），到期自动失效照常判红。
+#      分片 5 曾因 `playwright install --with-deps` 退出 100 未跑任何门——那是基础设施问题，
+#      不是门缺陷，禁止写进隔离清单。
 #   ③ browser-pixel（只在手动触发、且勾选 pixel 时跑；或 PR 打 `browser-gates` 标签）：
 #      依赖真 GPU 出图的绝对像素 / 亮度阈值或本机录制基线的门。软渲染上的结论**只作参考**，
 #      正式验收仍以本机真 GPU 独占跑 `npm run verify` 为准。
 #
 # 结果呈现：每道红门在运行页顶部打一行 `::error title=<门名>::<原因>`，
-#   每个 job 往 $GITHUB_STEP_SUMMARY 写一张「门 / 结果 / 耗时」表 —— 不登录也能看。
+#   隔离项打 `::warning`；每个 job 往 $GITHUB_STEP_SUMMARY 写一张「门 / 结果 / 耗时」表 —— 不登录也能看。
 #
 # ⚠️ 硬约束：
 #  1) 必须 `npm ci --include=dev`：check.mjs 缺 eslint 时主动抛错（"门禁没牙 = 没有门禁"）。
@@ -24,10 +31,17 @@ on:
   push:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # 每天 18:30 UTC = 次日 02:30 北京时间。软渲染 logic 浏览器门（约 1~5 小时）只在这里和手动触发里跑。
+    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
       pixel:
         description: '同时跑 pixel 类浏览器门（依赖 GPU 像素 / 本机基线，软渲染下仅供参考）'
+        type: boolean
+        default: false
+      browsers:
+        description: '同时跑 logic 浏览器门（SwiftShader 软渲染，约 1~5 小时；夜间定时任务已自动跑）'
         type: boolean
         default: false
 
@@ -87,16 +101,15 @@ jobs:
         run: npm run build:prod
 
   browser-logic:
-    name: 浏览器 logic 门 · 分片 ${{ matrix.shard }}
+    name: 浏览器 logic 门 · 分片 ${{ matrix.shard }}（夜间/手动 · 软渲染）
     needs: node-gates
-    if: github.event.action != 'labeled'
+    # 2026-12-17：不再挂在 push / PR 上（原来 6 分片 × 最长 5 小时且默认不阻塞，红门被吞）。
+    # 只在夜间定时、或手动勾选 browsers 时跑；没有 continue-on-error —— 红就是红，隔离走显式清单。
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.browsers)
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    # 2026-12-03：SwiftShader 下这批门实测红 9 道、且 5 道在合入前的 master 上就同集合红
-    # （intro / preload / birds / fixed-timestep / ripple-bounds），每轮 PR 烧 5 小时且必然红，
-    # 把真红淹掉。默认**不阻塞**合并；有 GPU runner 后把仓库变量 BROWSER_LOGIC_BLOCKING 置 true
-    # 即恢复「必绿」（workflow 里一行都不用改）。
-    continue-on-error: ${{ vars.BROWSER_LOGIC_BLOCKING != 'true' }}
     strategy:
       fail-fast: false
       matrix:

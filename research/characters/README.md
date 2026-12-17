@@ -9,7 +9,7 @@
 > 下面第 1~3 步的"工具没挂上"那段是当时的历史记录，留着说明**为什么**踩过这些坑；
 > 实操顺序以第 4 步之后为准。
 
-> 配套：`docs/characters-asset-spec.md`（规格/预算/骨架）、`research/characters/prompts.md`
+> 配套：`docs/archive/characters-asset-spec.md`（规格/预算/骨架）、`research/characters/prompts.md`
 > （可直接粘贴的英文提示词 + UniRig 注意事项）。
 
 ---
@@ -28,7 +28,7 @@
 
 ## 1. 生成 4 个基础模型
 
-- 规格与提示词：`docs/characters-asset-spec.md` §2、`research/characters/prompts.md` §1~§4。
+- 规格与提示词：`docs/archive/characters-asset-spec.md` §2、`research/characters/prompts.md` §1~§4。
 - 建议参数：`provider=rodin`、`tier=Gen-2.5-Medium`、`face_limit` 按各自预算（9k~14k）、
   `pbr=true`、`with_fbx=false`、`export_uv=true`。
 - 命名先落到 **`research/characters/_stage/`**（不要直接写 `assets/`）：

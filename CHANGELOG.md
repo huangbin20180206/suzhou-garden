@@ -12,6 +12,17 @@
 
 ## [Unreleased]
 
+### 2026-12-17 · 工程治理第 1 周：常驻契约、文档哨兵、CI 不再整组吞红
+
+- **唯一常驻契约 `AGENTS.md`**（84 行，≤200 机器核对）：开工五件套 / 读取 / 改动 / 验证 / 记录 / 并行六段 + 新增删门原子步骤 + 「数字不手写」真值源表。`CLAUDE.md` 改为薄壳（一行指向 + `@AGENTS.md`），不再与其它 LLM 各带一份会漂移的规则。
+- **新门 `docs-sentinel`（纯 node，第 147 道门，进 QUICK → 快门 52）**：S1 AGENTS 存在/≤200 行/§0–§6 齐全；S2 CLAUDE 是薄壳；S3–S5 `docs/STATUS.md` 与 `docs/` 顶层首行 `active`、`docs/archive/` 首行 `archived|superseded`、顶层不得再出现 `HANDOFF-*.md`；S6 活文档里的门数口径（N 道门 / N 道检查 / N 道快门 / 探针 N 个 / 场景代码 N 个）必须等于真值且 STATUS 至少一处命中（0 命中不算绿）；S7 `docs/….md` 引用目标存在。自带 14 个变异 + 1 个阳性对照自证不是假绿。`--branch` 额外只读本地 `origin/master` 报领先/落后（落后即红），不联网、不 fetch。
+- **文档瘦身**：`docs/` 顶层从 48 篇收敛到 6 篇活文档（新增 `docs/STATUS.md` 一页真实状态 + 原 5 篇活文档补状态头）；43 篇历史（29 篇 HANDOFF + 14 篇过期评审/审计/计划/清单）移入 `docs/archive/`，正文不改，只在首行加 `archived`/`superseded` 状态头；仓库内指向它们的 23 处旧路径同步改到 `docs/archive/…`（含 CHANGELOG 历史条目、src/probe/research 注释）。
+- **CI 不再假绿**：`.github/workflows/ci.yml` 的 `browser-logic`（6 分片、SwiftShader 软渲染）撤掉 `continue-on-error`，从 push/PR 改为**只在夜间定时（18:30 UTC）或手动勾选 `browsers`** 时跑（不再让每轮 PR 挂 5 小时超时任务）；push/PR 上唯一阻塞合并的是 `node-gates`。已知仅在软渲染上红的 14 道门登记在 `probe/_quarantine.mjs`（每条 owner / expires / run 证据）：`findQuarantine` 只在失败分支且 UTC 到期日 00:00 前生效，`verify-all` 单列 `⏸ 隔离`（不计失败、也不算通过、退出码不因它们变红，CI 出 warning annotation，Step Summary 多一列「隔离 N」）；到期自动失效照常判红并打 `✗ 隔离已到期`；`VERIFY_NO_QUARANTINE=1` 整体忽略隔离做无豁免验收；纯 node/pixel 门与基础设施（装 Chromium）失败禁止入清单。整组仍保留 `VERIFY_STRICT=1`。
+- **数字同步**：全量 146→147、快门 51→52、探针 225→227（新增 `probe/_quarantine.mjs` 与 `probe/docs-sentinel.mjs`）；README 的 56→57 项（smoke 实测）；`src/00c-ux.js` `DEMO_STATS` → `gates: 147, srcLines: 50819`，`probe/ux-pure-unit.mjs` 片尾期望串随之 147；`docs/PARALLEL-WORKFLOW.md`、`docs/SHARE-2026-12-24.md` 旧门数改真值。
+- 产品运行时代码零行为变更（`src/00c-ux.js` 仅常量、其余 src 改动只有注释路径）；`sw.js` 未动。
+- 验证：`docs-sentinel` 7 契约 + 15 自检 ALL PASS；`gate-count-sync` 7 判据 + 自检 ALL PASS（中途抓到 README 一处 `verify:quick = 51` 与 `DEMO_STATS.gates` 未跟）；`gate-tags-unit` 12/12；`npm run check` PASS；`unit:core` 390 pass；`unit:light` 245 pass；`unit:actor` 17 pass；`audit` PASS；`node probe/verify-all.mjs --kind=node` → ALL GATES PASS ✓（51 道纯 node 门全绿）；`npm test` → `[smoke] ALL PASS（57 项）`。未跑全量 `npm run verify`（浏览器 logic/pixel 门，需独占真 GPU 数小时）——那 14 道隔离项的现状仍以上面 run 为准，本次没有声称它们已修。
+- 顺带止血：`preload-manifest-sync` 首轮在纯 node 全量里红，原因是本机 `assets/` 残留两份被 `.gitignore` 忽略、零引用的旧 GLB（`WillowTree.glb`、`TaihuRock.glb`）；G3 反向扫磁盘不看 gitignore，判定为本机残留非回归，已把两份副本移到 `outputs/_diag/deprecated-assets/`（不在仓库内、可移回），门恢复绿，AGENTS.md 资产条与 `docs/STATUS.md` 已记。
+
 ### 2026-12-17 · polish24b follow-up：加载页入口不会因错过短提示而丢失
 
 - **修复开园卡住时的唯一入口**：加载页“先用基础版进入”仍只在用户首次主动操作后出现，保持默认安静；出现后不再 2.5 秒自动隐藏，直到用户选择进入或完整开园结束，避免长时间加载时错过按钮后无路可走。
@@ -699,7 +710,7 @@
 
 ### 文档
 - 真机验收清单新增 2.6 触控可达性（单手可达、行走双区、刘海 / 手势条、边缘返回）、2.7 帧时间 p95 基线采集流程（`?selftest=1` → `perf-budget --update/--check`，三类设备各至少 2 台）、2.8 长时观察（`?health=log` 记第 1/5/15 分钟 p95）。
-- 新增 `docs/HANDOFF-2026-12-02.md`：本轮 CI 收敛交接、未定性红门清单与下一步。
+- 新增 `docs/archive/HANDOFF-2026-12-02.md`：本轮 CI 收敛交接、未定性红门清单与下一步。
 
 ### 变更
 - `walk-real-guard` 岸线段：键盘行走没被拦时，改用 `HOOKS.walkMove` 按 0.08m 子步（= update 每帧拆的步长、同一个 move 碰撞函数）推进，与帧率解耦；判据不动。SwiftShader 本机实测 78 步后在 z=18.52 被拦、未入池、过月洞门，ALL PASS（与历史真 GPU 记录 z≈18.48 一致）。
@@ -717,7 +728,7 @@
 
 ## [1.2.0] - 2026-11-29
 
-基线：origin/master `43dd4f4`（1.0.0）。本版在 1.1.0（polish3 + polish4）之上合入 polish5，详见 `docs/HANDOFF-2026-11-29-polish5.md`。
+基线：origin/master `43dd4f4`（1.0.0）。本版在 1.1.0（polish3 + polish4）之上合入 polish5，详见 `docs/archive/HANDOFF-2026-11-29-polish5.md`。
 主题：能自动化的全部自动化——推送即跑 CI、打 tag 即发布、手机打开一个链接即自测。
 
 ### 新增
@@ -728,7 +739,7 @@
   基线 `probe/_baseline/perf-budget.json` 先占位（`pending-device-data`，只提示不判红）。
 - 发布流水线 `.github/workflows/release.yml`：推 `v*` tag（或手动）⇒ node 门 → build:prod → 部署 GitHub Pages → 发 Release（附 dist zip，说明取本文件）。
 - 发版脚本 `tools/release.mjs`：校验 CHANGELOG 有段、package / lock 版本一致、工作区干净、tag 未占用，再打 tag。
-- `docs/RELEASE.md`（Pages / 分支保护一次性设置 + gh 一键命令）、`docs/给本机AI的指令.md`。
+- `docs/RELEASE.md`（Pages / 分支保护一次性设置 + gh 一键命令）、`docs/archive/给本机AI的指令.md`。
 
 ### 变更
 - CI：推送到任意分支即跑全部纯 node 门 + build:prod + 全部 **logic** 浏览器门（ubuntu + SwiftShader，6 分片并行）；
@@ -741,7 +752,7 @@
 
 ## [1.1.0] - 2026-11-29
 
-基线：origin/master `43dd4f4`（1.0.0）。本版合入 polish3、polish4 两批，详见 `docs/HANDOFF-2026-11-28-polish3.md`、`docs/HANDOFF-2026-11-29-polish4.md`、`docs/QUALITY-AUDIT-2026-11-29.md`。
+基线：origin/master `43dd4f4`（1.0.0）。本版合入 polish3、polish4 两批，详见 `docs/archive/HANDOFF-2026-11-28-polish3.md`、`docs/archive/HANDOFF-2026-11-29-polish4.md`、`docs/archive/QUALITY-AUDIT-2026-11-29.md`。
 
 ### polish4（2026-11-29）
 
@@ -753,8 +764,8 @@
   - 手指拖出画布后抬起，摇杆即释放；pagehide 释放按键与手指。
   - 地址栏收放不再打断摇杆。
   - 水面多指捏合不再误判为点按；pointercancel 统一清理。
-- 浏览器门 `probe/mobile-lifecycle-guard.mjs`（只写、未跑），真机核对表 `docs/MOBILE-DEVICE-CHECKLIST.md`。
-- 质量体检文档 `docs/QUALITY-AUDIT-2026-11-29.md`：23 条，附"初步工业级"核对清单。
+- 浏览器门 `probe/mobile-lifecycle-guard.mjs`（只写、未跑），真机核对表 `docs/archive/MOBILE-DEVICE-CHECKLIST.md`。
+- 质量体检文档 `docs/archive/QUALITY-AUDIT-2026-11-29.md`：23 条，附"初步工业级"核对清单。
 - `CHANGELOG.md`。
 
 #### 修复

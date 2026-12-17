@@ -97,7 +97,7 @@ run `38501372786` @ `23f7dd2`（2026-10-14T02:30:21Z）：
 
 | 问题 | 结论 | 证据 |
 |---|---|---|
-| `file://` 双击能开吗 | **不能** | `index.html:942` 有 1 个 `<script type="module">`，其 `./src/*.js` import 在 file:// 下被 CORS 拦；`docs/real-device-acceptance-checklist.md:27-28` 已写明 |
+| `file://` 双击能开吗 | **不能** | `index.html:942` 有 1 个 `<script type="module">`，其 `./src/*.js` import 在 file:// 下被 CORS 拦；`docs/archive/real-device-acceptance-checklist.md:27-28` 已写明 |
 | http server 根挂载零配置 | **是** | 全站 `href/src` **无前导 `/`**（扫描 0 命中）；manifest `start_url:"./index.html"`、`scope:"./"`；`npm run serve` → `127.0.0.1:8935` |
 | 子路径部署（`/suzhou-garden/`） | **成立** | 全部相对路径；线上该子路径下所有资源实测 200 |
 | `sw.js` scope | **成立** | `src/11-loop.js:2118-2120`：`register('./sw.js', { scope: './' })`，且带 `/^https?:$/.test(location.protocol)` 守卫 ⇒ file:// 不注册、https 注册 |

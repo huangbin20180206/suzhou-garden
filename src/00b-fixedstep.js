@@ -45,7 +45,7 @@ export function planFixedSteps(accum, rawDt, opt = FIXED_STEP){
 }
 
 /* ── 人物更新的步进策略（2026-11-24 · 第 5 批）──────────────────────────────────────────
-   技术债（docs/HANDOFF-2026-10-31-batch3.md："仿真主体每帧仍只跑一次（传 步数×1/60）"）：
+   技术债（docs/archive/HANDOFF-2026-10-31-batch3.md："仿真主体每帧仍只跑一次（传 步数×1/60）"）：
    11-loop 每帧把人物更新一次性按 tickActors(步数 × 1/60) 调；tickActors 内部再按 ≤50ms 切片 ⇒
    60Hz 每帧 1 步时与"每步一调"相同，掉帧时（2~3 步/帧）变成一次 advance(1/30) / advance(1/20)，
    6 步（100ms）切成两次 advance(0.05)。人物的步态 / 转身 / 导演层计时都是按 dt 积分的，

@@ -385,7 +385,7 @@ const WAVE = { sx: -3.30, sz: 0.20, ex: 0.25, ampZ: 0.22, ampY: 0.18, hz: 0.15, 
    ⚠️ 全关时导演层与改动前**逐帧一致**（probe/actor-replay-unit 的 carriage-2 / walk-1
       两份原基线就是带 ?etiquette=0 跑的）：所有新分支都挂在 VISIT.rite 上，
       新加的权重项全部以"+ 0"的形式叠在原表达式**末尾**。
-   细则见 docs/guest-visit-choreography.md「礼仪三段」。 */
+   细则见 docs/archive/guest-visit-choreography.md「礼仪三段」。 */
 export const VISIT_POLICY = {
   porter: true,          // 门房通报：客人到门外 → 门房入内走到主人前作揖 → 返回 → 主人才出迎
   tea: true,             // 奉茶：主客入座后，书童从月台西侧端盏走到两人之间、俯身奉茶后退下
@@ -992,7 +992,7 @@ const DEFS_RAW = [
   },
   /* ── 客人（2026-10-23，P4 第五个角色）────────────────────────────────────────
      叙事位置：**从马厩沿石板路走到园子南门口**（"客人到访"主序列的第一段，见
-     docs/guest-visit-choreography.md）。走到门内就停、面朝园子，等主人出迎。
+     docs/archive/guest-visit-choreography.md）。走到门内就停、面朝园子，等主人出迎。
      ⚠️ 航点直接用 15-stable 导出的 STABLE_ROAD_PTS（石板路控制点）+ 门内两点：
         改路时人物自动跟着改，不另抄坐标。
      ⚠️ 走长路必须 `followFloor`：老的 floorRay 是"头 4 秒取最高再冻结"（给站着不动的人用的），

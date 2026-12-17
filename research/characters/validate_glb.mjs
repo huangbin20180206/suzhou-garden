@@ -12,7 +12,7 @@
  * 退出码：0 = 全部硬性判据通过；1 = 有硬性失败（解析失败 / 无网格 / 缺 POSITION|NORMAL|TEXCOORD_0 /
  *         --require-skin 但没有 skin）。
  *
- * 硬性判据为什么这么定（出处：docs/characters-asset-spec.md）：
+ * 硬性判据为什么这么定（出处：docs/archive/characters-asset-spec.md）：
  *   · 缺 POSITION → 没有几何；缺 NORMAL → 低模会读成平面色块；缺 TEXCOORD_0 → 1K 图集贴不上。
  *   · skins 默认不作硬判据：生成完（未绑骨）时 skins=0 是正常的，绑骨后用 --require-skin 卡。
  */

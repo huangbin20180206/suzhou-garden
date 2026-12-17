@@ -120,6 +120,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { GATE_TAGS, gateMatches, shardOf } from './_gate-tags.mjs';
 import { firstReason, annotation, summaryMarkdown } from './_ci-report.mjs';
+import { findQuarantine } from './_quarantine.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NODE = process.execPath;
@@ -214,6 +215,9 @@ const SUITES = [
      本门：C1 全量门数 / C2 quick 门数 / C3 探针文件数 / C1b 门名笔误（SUITES 里写了磁盘上
      不存在的脚本 ⇒ verify-all 会静默少跑一道），外加 3 条负例自检 + 阳性对照。 */
   ['门数一致性 gate-count-sync', 'probe/gate-count-sync.mjs'],
+  /* 2026-12-17（治理第 1 周）：文档契约哨兵 —— AGENTS.md ≤200 行、CLAUDE.md 薄壳、docs/ 状态头与归档位置、
+     活文档里的门数口径 = 真值、活文档里的 docs/ 路径存在；外加 15 条变异负例自检。纯 node、<1s。 */
+  ['文档契约与数字哨兵 docs-sentinel', 'probe/docs-sentinel.mjs'],
   /* 2026-12-12 复核补：窄屏断点（768）散落在 CSS 4 条 @media 与 main / 11-loop / 11c-ux /
      mobile-panel-guard 的 matchMedia 里 —— 六处必须同值。历史上 520→768 那次只改了 CSS，
      JS 没跟上，在 521~767 的非触控带里 CSS 判窄屏、JS 判桌面 ⇒ 引导替用户展开面板，
@@ -855,6 +859,7 @@ const QUICK = new Set([
      （风钟与物理同一时间线）、水面 Schlick Fresnel（旧公式中角度就泛白）。
      桃·形态(68s)/夜空(69s) 超 1 分钟，按 quick 自己的规矩留在全量链。 */
   'probe/pmrem-env-guard.mjs', 'probe/fixed-timestep-guard.mjs', 'probe/fresnel-guard.mjs',
+  'probe/docs-sentinel.mjs',           // 2026-12-17 纯 node <1s（文档契约 / 状态头 / 数字哨兵 / 断链）
 ]);
 /* ── `--gates=a,b,c`：只跑指定的几道门（2026-10-02 加，评审 P2「分层验证」的第二半）──
    用途：交接文档里那种「晨间单跑复核三道疑似伪红」的活，一条命令就能干，
@@ -1092,9 +1097,14 @@ const dumpRed = (name, tag, r, dt) => {
   say(`✗✗ 红门明细结束（${name}${tag}）`);
   say(gpuTagMaybe());
 };
+/* 已知红隔离（2026-12-17）：只在「失败」分支生效。门仍照常运行、照常打完整红门明细；
+   若它在 probe/_quarantine.mjs 清单里且未到期 ⇒ 记 ⏸ 隔离：不计失败，也不算通过。
+   到期（UTC 到期日 00:00 起）自动失效、照常判红；`VERIFY_NO_QUARANTINE=1` 可整体忽略隔离。 */
+const quarantined = [];
 for (const [name, rel] of RUN){
   say(`── ${name} ──────────────────────────`);
   const t0 = Date.now();
+  const startedAt = t0;
   const r1 = spawnSync(NODE, [path.join(ROOT, rel)], { cwd: ROOT, encoding: 'utf8', timeout: timeoutFor(rel) });
   const dt1 = ((Date.now() - t0) / 1000).toFixed(1);
   let r = r1, dt = dt1, retried = false;
@@ -1109,6 +1119,9 @@ for (const [name, rel] of RUN){
   }
   const out = (r.stdout || '').trim();
   const ok = r.status === 0;
+  const qHit = ok ? null : findQuarantine(rel, startedAt);
+  const qActive = !!(qHit && qHit.state === 'active' && process.env.VERIFY_NO_QUARANTINE !== '1');
+  const qExpired = !!(qHit && qHit.state === 'expired');
   if (ok){
     /* 绿门也保留带 ✓/✗ 的行（这些行 — 后面就是读数），上限 40 行；末尾仍附原来的末 3 行。
        红门行为不变（走 dumpRed 完整明细）。 */
@@ -1128,12 +1141,16 @@ for (const [name, rel] of RUN){
     dumpRed(name, retried ? ' · 重跑仍红' : '', r, dt);
   }
   say(`${ok ? (retried ? '⚠' : '✓') : '✗'} ${name} — exit=${r.status}（${dt}s${retried ? ' · 重跑' : ''}）`);
+  if (qActive) say(`⏸ 隔离（已知红，不计失败；到期 ${qHit.entry.expires} · owner ${qHit.entry.owner}）：${qHit.entry.reason}`);
+  if (qExpired) say(`✗ 隔离已到期（${qHit.entry.expires}）—— 照常判红；请修复或按 docs/STATUS.md 流程续期`);
+  if (!ok && qHit && qHit.state === 'active' && process.env.VERIFY_NO_QUARANTINE === '1') say('✗ VERIFY_NO_QUARANTINE=1：忽略隔离，照常判红');
   say('');
-  if (!ok) failed.push(name);
+  if (!ok && qActive) quarantined.push(`${name}（至 ${qHit.entry.expires}）`);
+  else if (!ok) failed.push(name);
   else if (retried) flaky.push(name);
   const reason = ok ? '' : firstReason(r.stdout, r.stderr, r.status, r.signal);
-  rows.push({ name, ok, flaky: ok && retried, secs: +dt, reason });
-  if (!ok && IN_CI) console.log(annotation(name, reason));
+  rows.push({ name, ok, flaky: ok && retried, quarantined: qActive, secs: +dt, reason });
+  if (!ok && IN_CI) console.log(qActive ? annotation(name, `隔离至 ${qHit.entry.expires}（已知红，不计失败）：${reason}`, 'warning') : annotation(name, reason));
 }
 /* CI：汇总表写进 $GITHUB_STEP_SUMMARY（运行页正文，不登录也能看）。 */
 if (process.env.GITHUB_STEP_SUMMARY){
@@ -1149,6 +1166,10 @@ if (failed.length){
   process.exit(1);
 }
 say(gpuTagMaybe());
+if (quarantined.length){
+  say(`[verify-all] ⏸ 已知红隔离 ${quarantined.length} 道（不计失败，**也不算通过**）：${quarantined.join('、')}`);
+  say('[verify-all]    清单与到期日见 probe/_quarantine.mjs 与 docs/STATUS.md；`VERIFY_NO_QUARANTINE=1` 可忽略隔离照常判红。');
+}
 if (flaky.length){
   say(`[verify-all] ALL GATES PASS ✓ —— 但有 **${flaky.length} 道 FLAKY**：${flaky.join('、')}`);
   say('[verify-all] ⚠️ FLAKY ≠ 通过：它们是"不稳的门"，按 GPU 档位 / 就绪竞态两条线查；');
@@ -1159,5 +1180,5 @@ if (flaky.length){
     process.exit(1);
   }
 } else {
-  say('[verify-all] ALL GATES PASS ✓');
+  say(quarantined.length ? '[verify-all] ✅ 可信托管全过（ALL TRUSTED GATES PASS ✓）—— 隔离项见上，发版前须真 GPU 全量' : '[verify-all] ALL GATES PASS ✓');
 }

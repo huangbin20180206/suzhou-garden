@@ -23,26 +23,31 @@ export function firstReason(stdout = '', stderr = '', status = null, signal = nu
   return r.length > 200 ? r.slice(0, 197) + '…' : r;
 }
 
-/** 一行 ::error 注解。 */
-export function annotation(name, reason){
-  return `::error title=${escapeProp(name)}::${escapeData(reason)}`;
+/** 一行工作流注解（默认 ::error；level='warning' 用于隔离清单里的已知红，不把运行页染红）。 */
+export function annotation(name, reason, level = 'error'){
+  return `::${level} title=${escapeProp(name)}::${escapeData(reason)}`;
 }
 
 /** Markdown 表格单元格转义（| 与换行）。 */
 const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 /**
- * 汇总表。rows: [{ name, ok, flaky, secs, reason }]
+ * 汇总表。rows: [{ name, ok, flaky, quarantined, secs, reason }]
+ *   quarantined=true（2026-12-17 起）：已知红、在有效隔离期内 ⇒ 单列为「⏸ 隔离」，不计入失败也不算通过；
+ *   没有隔离行时表头与此前逐字相同（旧调用方/单测不受影响）。
  * 返回 markdown 字符串（中文表头：门 / 结果 / 耗时）。
  */
 export function summaryMarkdown(rows, { title = '门禁汇总' } = {}){
   const pass = rows.filter(r => r.ok && !r.flaky).length;
   const flaky = rows.filter(r => r.ok && r.flaky).length;
-  const fail = rows.filter(r => !r.ok).length;
-  const head = `### ${cell(title)}：${fail ? '❌' : '✅'} 通过 ${pass} · 偶发 ${flaky} · 失败 ${fail}（共 ${rows.length} 道）\n\n`;
+  const quarantined = rows.filter(r => !r.ok && r.quarantined).length;
+  const fail = rows.filter(r => !r.ok && !r.quarantined).length;
+  const icon = fail ? '❌' : quarantined ? '⚠️' : '✅';
+  const head = `### ${cell(title)}：${icon} 通过 ${pass} · 偶发 ${flaky} · 失败 ${fail}${quarantined ? ` · 隔离 ${quarantined}` : ''}（共 ${rows.length} 道）\n\n`;
   const table = ['| 门 | 结果 | 耗时 |', '|---|---|---|'];
   for (const r of rows){
-    const res = !r.ok ? `❌ 失败：${cell(r.reason || '')}` : r.flaky ? '⚠️ 偶发（重跑通过）' : '✅ 通过';
+    const res = !r.ok ? (r.quarantined ? `⏸ 隔离（已知红，不计失败）：${cell(r.reason || '')}` : `❌ 失败：${cell(r.reason || '')}`)
+                      : r.flaky ? '⚠️ 偶发（重跑通过）' : '✅ 通过';
     table.push(`| ${cell(r.name)} | ${res} | ${(+r.secs || 0).toFixed(1)}s |`);
   }
   return head + table.join('\n') + '\n';

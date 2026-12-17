@@ -1,6 +1,6 @@
 # 生成提示词与绑骨注意事项（可直接粘贴）
 
-> 配套文档：`docs/characters-asset-spec.md`（规格与预算）、`research/characters/README.md`（落地清单）。
+> 配套文档：`docs/archive/characters-asset-spec.md`（规格与预算）、`research/characters/README.md`（落地清单）。
 >
 > **前提**：本会话（2026-10-21）的工具清单里**没有** `generate_3d_model` / `unirig_rig`。
 > 下面的提示词是**备好的**，不是"已经生成过"的记录。等 TJGenerators 挂上再执行。

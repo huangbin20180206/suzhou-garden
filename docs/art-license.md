@@ -1,3 +1,5 @@
+<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+
 # 写意艺术处理（Art License）说明
 
 > 口径：**展示保留，标注为艺术处理，替代资产候选见表。**

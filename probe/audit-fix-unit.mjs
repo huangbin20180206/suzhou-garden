@@ -1,4 +1,4 @@
-// 质量体检修复单测（2026-11-29 · docs/QUALITY-AUDIT-2026-11-29.md 的 B2 条目）：node:test，零浏览器，<0.2s。
+// 质量体检修复单测（2026-11-29 · docs/archive/QUALITY-AUDIT-2026-11-29.md 的 B2 条目）：node:test，零浏览器，<0.2s。
 // 每个 describe 对应一个审计编号；全部是纯函数，不加载 three / WebGL。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

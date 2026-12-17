@@ -54,7 +54,7 @@ const check = (name, ok, detail = '') => {
      否则降频到 REFLECT_STATIC_EVERY=3 帧一次）⇒ 三张"同参数"里必有一张吃的是上一张的倒影，
      on 与 on2 因此不为 0，⑤ 间歇性报红（实测最大差在 49~227 之间乱跳 —— 那是**刷新相位**，
      不是场景内容漂移）。这不是产品缺陷：按需降频是刻意设计，由 probe/reflect-adaptive.mjs 单独守。
-     同款现象与修法早有留档：docs/HANDOFF-2026-10-06.md:62-66（fireworks-guard 同因，
+     同款现象与修法早有留档：docs/archive/HANDOFF-2026-10-06.md:62-66（fireworks-guard 同因，
      钉住后 12 轮全 0，不钉时 6 轮里 1 次 84px）；lampvol-guard:113 / legibility-guard:76 /
      fireworks-guard:70 / meteor-guard:224 / plum-guard:144 五道姊妹门都已这样钉，本门此前漏了。
      ⚠️ 钉桩只会让场景**更**冻结：③（换 uTime 画面必须变）与 ④（烟↔无烟 ≥ MIN_PX）的读数
