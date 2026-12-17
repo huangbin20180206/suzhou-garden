@@ -196,6 +196,21 @@ test('重复启动错误复用同一提示卡，不叠加卡片或重试入口',
   assert.equal(f.loading.children.filter(node => node.id === 'garden-boot-error').length,1);
 });
 
+test('提前开园入口：用户首次操作后保持可见，直到用户选择或正式开园', () => {
+  const button = { hidden:true, className:'', clicked:null,
+    classList:{ add(k){button.className=k;}, remove(k){if(button.className===k)button.className='';}, contains(k){return button.className===k;} },
+    addEventListener(type,fn){if(type==='click')button.clicked=fn;} };
+  const loading = { classList:{ contains:()=>false } };
+  const timers = [];
+  const ctx = { document:{ getElementById(id){return id==='ld-quick'?button:id==='loading'?loading:null;} },
+    basicEntered:()=>false, clearTimeout(id){timers.push(['clear',id]);}, setTimeout(fn,ms){timers.push(['set',ms]);return timers.length;} };
+  vm.runInNewContext('const QWINDOW=2500; let quickTimer=0;\n'+sourceFunction(loop,'showQuickEntry')+'; showQuickEntry();',ctx);
+  assert.equal(button.hidden,false);
+  assert.equal(button.classList.contains('show'),true);
+  assert.deepEqual(timers,[], '可选入口不应在用户思考或瞄准时自行消失');
+  assert.equal(typeof button.clicked,'function');
+});
+
 test('观众出字：先写入有效字形，再跳幕；演示外复用「烟花」一键开，已在放不重复切', () => {
   const calls = [];
   let fwOn = false;

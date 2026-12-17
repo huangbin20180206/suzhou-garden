@@ -2221,12 +2221,11 @@ function setWarmUI(done, total){
    正确做法是**让预载段不再等**：把还在飞的资产立刻结算掉（替身随即上场），
    然后照常走完整个 warmBoot -> 首帧流程。这样点完之后用户拿到的仍是
    满配程序化场景（柳/竹/立峰/远香堂/荷池…全在），只少了 4 个高模 GLB。 */
-const QWINDOW = 2500;                 // 淡入后可交互窗口
 const QKEY = 'sg.basicEntered';        // localStorage 标记
 const basicEntered = () => { try { return localStorage.getItem(QKEY) === '1'; } catch (e){ return false; } };
 const markBasicEntered = () => { try { localStorage.setItem(QKEY, '1'); } catch (e){ /* 隐私模式 */ } };
 
-let quickArmed = false, quickTimer = 0;
+let quickArmed = false;
 /* 武装：监听**第一次主动交互**。capture + passive 挂在 window 上，
    指针落在 loading 层任何子元素上都能收到。 */
 function armQuickEntry(){
@@ -2250,11 +2249,8 @@ function showQuickEntry(){
   btn.hidden = false;
   void btn.offsetWidth;                       // 强制回流，保证 hidden->display 也吃到 transition
   btn.classList.add('show');
-  clearTimeout(quickTimer);
-  quickTimer = setTimeout(() => {
-    btn.classList.remove('show');
-    setTimeout(() => { btn.hidden = true; }, 400);
-  }, QWINDOW);
+  /* 用户已主动表示想进入后，入口保持到其选择；默认未交互时仍静默。
+     不设短时自动隐藏，避免用户错过唯一入口后长期困在加载页。 */
   btn.addEventListener('click', () => {
     btn.classList.remove('show');
     btn.hidden = true;
