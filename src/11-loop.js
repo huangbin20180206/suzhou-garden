@@ -4,7 +4,7 @@ import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
 import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE, fwWordSanitize } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE, fwWordSanitize, fwWordCount } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -31,7 +31,7 @@ import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-a
 import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch, updateDemo, demoMaybeAuto, demoStart, demoStop, demoToggle, DEMO, DEMO_STEPS } from './08-assemble.js';
 /* 电闪雷鸣（2026-09-30）：闪电事件/推进从 12-env 取用（另起一行 import 同一模块，
    ESM 单例 —— 只是避免改动那行很长的既有导入）。 */
-import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce } from './12-env.js';
+import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce, toggleFireworksScene } from './12-env.js';
 /* 竹帘升降：状态与动画都住在 14-props（它拿着帘条子组与卷捆的引用），
    这里只负责每帧推进；UI 侧经 HOOKS.blind 转发（同音景/明信片的既有做法）。 */
 import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } from './14-props.js';
@@ -859,12 +859,16 @@ let _fwAskEl = null;
 function fwAskClose(){ if (_fwAskEl){ _fwAskEl.classList.remove('show'); _fwAskEl.querySelector('input').blur(); } }
 /* 先清洗并确认目标粒子可写，再切幕/开烟花；空值不应触发舞台副作用。 */
 function fwAskSubmit(raw){
+  if (fwWordCount(raw) > 4) return null;            // 超长不静默截断（输入框会提示当前字数）
   const w = fwWordSanitize(raw);
   if (!w) return null;
   const accepted = setFireworksWord(w);
   if (!accepted) return null;
   HOOKS.demoJumpFinale?.();
-  if (!DEMO.on) setFireworksForce(true);
+  /* 演示外（2026-12-17 复核）：原来直接 setFireworksForce(true)，白天/雨天会被 _fwOn 否决 —— 提示"下一发烟花"却什么都不放，
+     force 还一直挂着，到夜里突然开放（假成功）。改为复用面板「烟花」一键开：缺夜补夜、雨雪补晴、飞看烟花机位。
+     已经在放就不再切（toggle 在开着时会关掉）。 */
+  if (!DEMO.on && !(fireworksState && fireworksState().on)) toggleFireworksScene();
   HOOKS.feedback?.('下一发烟花：' + accepted, 'done');
   return accepted;
 }
@@ -884,15 +888,25 @@ function fwAskOpen(){
           e.preventDefault();
           const w = fwAskSubmit(inp.value);
           if (w) fwAskClose();
-          else { inp.setCustomValidity('请输入 1~4 个字'); HOOKS.feedback?.('请输入 1~4 个字', 'info'); }
+          else {
+            const n = fwWordCount(inp.value);
+            const msg = n > 4 ? `至多 4 个字（现在 ${n} 个）` : '请输入 1~4 个字';
+            inp.setCustomValidity(msg); HOOKS.feedback?.(msg, 'info');
+          }
         }
       });
-      inp.addEventListener('input', () => inp.setCustomValidity(''));
+      const tip = _fwAskEl.querySelector('small');
+      inp.addEventListener('input', () => {
+        inp.setCustomValidity('');
+        const n = fwWordCount(inp.value);
+        tip.textContent = `${n}/4 字` + (n > 4 ? ' · 多了' : '') + ' · 回车放烟花 · Esc 取消';
+      });
       inp.addEventListener('keyup', (e) => e.stopPropagation());
       document.body.appendChild(_fwAskEl);
     }
     const inp = _fwAskEl.querySelector('input');
     inp.value = '';
+    _fwAskEl.querySelector('small').textContent = '1~4 个字 · 回车放烟花 · Esc 取消';
     _fwAskEl.classList.add('show');
     setTimeout(() => inp.focus(), 0);
   } catch { /* 无 DOM */ }

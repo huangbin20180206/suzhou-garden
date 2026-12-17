@@ -196,27 +196,50 @@ test('重复启动错误复用同一提示卡，不叠加卡片或重试入口',
   assert.equal(f.loading.children.filter(node => node.id === 'garden-boot-error').length,1);
 });
 
-test('观众出字：先写入有效字形，再跳幕；演示外才强制开烟花', () => {
+test('观众出字：先写入有效字形，再跳幕；演示外复用「烟花」一键开，已在放不重复切', () => {
   const calls = [];
+  let fwOn = false;
   const ctx = {
     fwWordSanitize: raw => typeof raw === 'string' ? (raw.trim() || null) : null,
+    fwWordCount: raw => typeof raw === 'string' ? [...raw].filter(c => c.trim()).length : 0,
     setFireworksWord: word => { calls.push(['write', word]); return word === '梅花' ? word : null; },
     setFireworksForce: value => calls.push(['force', value]),
+    fireworksState: () => ({ on: fwOn }),
+    toggleFireworksScene: () => calls.push(['scene']),
     DEMO: { on:false },
     HOOKS: { demoJumpFinale: () => calls.push(['finale']), feedback: () => calls.push(['feedback']) },
   };
   vm.runInNewContext(sourceFunction(loop, 'fwAskSubmit') + '\nthis.submit = fwAskSubmit;', ctx);
   assert.equal(ctx.submit('   '), null);
   assert.deepEqual(calls, [], '空词不能有舞台/烟花副作用');
+  assert.equal(ctx.submit('一二三四五'), null);
+  assert.deepEqual(calls, [], '超过 4 字不静默截断、也不写字形');
   assert.equal(ctx.submit('无效'), null);
   assert.deepEqual(calls, [['write', '无效']], '字形未写入时不能跳幕或点火');
   calls.length = 0;
   assert.equal(ctx.submit('梅花'), '梅花');
-  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['force', true], ['feedback']]);
+  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['scene'], ['feedback']],
+    '演示外白天：走「烟花」一键开（补夜/补晴/机位），不再裸设 force（会被白天否决 = 假成功）');
+  assert.ok(!calls.some(c => c[0] === 'force'), '演示外不得直接 setFireworksForce');
   calls.length = 0;
-  ctx.DEMO.on = true;
+  fwOn = true;
   assert.equal(ctx.submit('梅花'), '梅花');
-  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['feedback']], '演示已接管烟花时不重复改 force');
+  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['feedback']], '已经在放：不再 toggle（toggle 会把烟花关掉）');
+  calls.length = 0;
+  fwOn = false; ctx.DEMO.on = true;
+  assert.equal(ctx.submit('梅花'), '梅花');
+  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['feedback']], '演示已接管烟花时不碰场景开关');
+});
+
+test('烟花火星预算：可交互会话一律够描汉字，探针下缺省数字仍 190（像素门画面不变）', () => {
+  const sky = fs.readFileSync(new URL('../src/12b-sky.js', import.meta.url), 'utf8');
+  const ctx = {};
+  vm.runInNewContext(sourceFunction(sky, 'fwSparkBudget') + '\nthis.f = fwSparkBudget;', ctx);
+  assert.equal(ctx.f('2027', false, false), 560, '真人会话默认数字也要备 560：F 键随时可能改成汉字');
+  assert.equal(ctx.f('2027', false, true), 190, '探针 + 缺省数字：保持 190，像素基线不动');
+  assert.equal(ctx.f('2027', true, true), 560, '演示模式一律 560');
+  assert.equal(ctx.f('远香', false, true), 560, '汉字一律 560');
+  assert.match(sky, /const FW_SPARKS = fwSparkBudget\(FW_WORD, FW_DEMO, PROBE_DRIVEN\)/, 'FW_SPARKS 必须走这条判定');
 });
 
 test('看灯笼复用人工导览入口，无调试对象也能接管', () => {

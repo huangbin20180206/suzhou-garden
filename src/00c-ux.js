@@ -622,12 +622,17 @@ export function fwWordSanitize(raw){
   const w = [...raw.trim()].filter(c => c.trim()).slice(0, 4).join('');
   return w || null;
 }
+/* 观众出字的字数（不截断；去空白后按码点数）。超 4 字时 F 键输入框提示而不是静默截掉（2026-12-17 复核）。 */
+export function fwWordCount(raw){
+  if (typeof raw !== 'string') return 0;
+  return [...raw].filter(c => c.trim()).length;
+}
 /* 片尾「AI 工作量」一行：天数按开工日（北京时间）现算，到分享当天自动是准数；提交数/代码行是快照（见 DEMO_STATS 注释）。
    ?demostats=0 ⇒ 不显示（返回空串）。 */
 export const DEMO_STATS = Object.freeze({
   start: '2026-09-10',          // git log --reverse 第一条提交日
-  asOf: '2026-12-16',           // 下面三项的快照日：git rev-list --count HEAD / cat src/*.js | wc -l / verify-all SUITES
-  commits: 675, srcLines: 50646, gates: 146,
+  asOf: '2026-12-17',           // 下面三项的快照日（gates/srcLines 由 gate-count-sync C8 守着；commits CI 浅克隆数不准，手动对）：git rev-list --count HEAD / cat src/*.js | wc -l / verify-all SUITES
+  commits: 675, srcLines: 50823, gates: 146,
 });
 export function demoStatsLine(nowMs, search, st = DEMO_STATS){
   let q = '';

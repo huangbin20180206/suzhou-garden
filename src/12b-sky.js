@@ -10,7 +10,7 @@
    这是**故意**的：静默兜底只会让它退化成「永远晴天、永不闪电」而无人察觉。 */
 import { THREE } from '../vendor.js';
 import { AUX_PASS_HIDDEN } from './01-materials.js';
-import { skyMesh, scene, camera, renderer } from './02-scene.js';
+import { skyMesh, scene, camera, renderer, PROBE_DRIVEN } from './02-scene.js';
 /* 第 4 批：减弱动效下压闪电的整屏泛白（零依赖模块，不新增环） */
 import { MOTION, lightningFlashGain, combineSkyLightBoost, fwWordSanitize } from './00c-ux.js';
 export { combineSkyLightBoost };
@@ -377,9 +377,14 @@ function fwDerive(){
   FW_GAP_REAL = FW_CJK ? FW_DIGIT_H * FW_WORD_K * 0.92 + 3.0 : FW_FIN_GAP;
 }
 const FW_SHELLS = 4;                 // 同时在空的弹数（错峰升空）
-/* 演示模式（?demo=1）一律按汉字密度备火星：现场可能临时改写汉字（数字 190 颗描不出汉字笔画）。缺省逐位不变。 */
+/* 火星预算在开园时一次定死（InstancedBufferGeometry 不重建）。F 键「观众出字」在**任何可交互会话**里都能改写汉字
+   （不只 ?demo=1），而 190 颗描不出汉字笔画 ⇒ 2026-12-17 复核：凡非探针驱动的会话一律按汉字密度备 560 颗。
+   探针（navigator.webdriver）下且缺省数字 ⇒ 仍 190，像素门禁的缺省画面逐位不变。4×560 点仍是 1 个 draw call。 */
 const FW_DEMO = (() => { try { return /[?&]demo=1(?:&|#|$)/.test(location.search); } catch { return false; } })();
-const FW_SPARKS = (/[^\x00-\x7F]/.test(FW_WORD) || FW_DEMO) ? 560 : 190;   // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**；汉字笔画多，190 颗描不出字（polish21 截图实测）⇒ 560
+export function fwSparkBudget(word, demo, probeDriven){
+  return (/[^\x00-\x7F]/.test(word) || demo || !probeDriven) ? 560 : 190;
+}
+const FW_SPARKS = fwSparkBudget(FW_WORD, FW_DEMO, PROBE_DRIVEN);   // 每发火星数 ⇒ 4×190 = 760 个点，**1 个 draw call**；汉字笔画多，190 颗描不出字（polish21 截图实测）⇒ 560
 const FW_RISE = 1.15;                // 升空时长（s）
 const FW_LIFE = 2.7;                 // 绽放后存活（s）
 const FW_GRAV = 4.6;                 // 火花重力（m/s²，比真重力小 ⇒ 更有"飘"感）

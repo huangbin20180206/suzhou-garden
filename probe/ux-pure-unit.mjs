@@ -13,7 +13,7 @@ import {
   isZenToggleKey, parseMotesParam, sunMoteOpacity, CURATED_SCENES, findCuratedScene,
   SEAL_DEFAULT, sanitizeSealText, normalizeSealStyle, parseSealPrefs, serializeSealPrefs, parseSealParam, resolveSeal,
   demoSealChars, sealOrder, FLOWER_MONTHS, doyOfAngle, angleOfDoy,
-  fwWordSanitize, demoStatsLine, DEMO_STATS, demoStepFilter, DEMO_STEP_FLAGS, demoDriftOn,
+  fwWordSanitize, fwWordCount, demoStatsLine, DEMO_STATS, demoStepFilter, DEMO_STEP_FLAGS, demoDriftOn,
 } from '../src/00c-ux.js';
 
 const OPTS = { seasons:['spring','summer','autumn','winter'],
@@ -381,6 +381,11 @@ test('观众出字：清洗去空白、至多四字、空串 ⇒ null', () => {
   assert.equal(fwWordSanitize('   '), null);
   assert.equal(fwWordSanitize(undefined), null);
   assert.equal(fwWordSanitize('AI'), 'AI');
+  /* 2026-12-17：字数不截断，供 F 键输入框提示「至多 4 个字（现在 N 个）」 */
+  assert.equal(fwWordCount(' 一二 三四五 '), 5);
+  assert.equal(fwWordCount('远香'), 2);
+  assert.equal(fwWordCount('   '), 0);
+  assert.equal(fwWordCount(undefined), 0);
 });
 test('片尾工作量：天数按北京时间现算；?demostats=0 关', () => {
   const day = (iso) => Date.parse(iso);
