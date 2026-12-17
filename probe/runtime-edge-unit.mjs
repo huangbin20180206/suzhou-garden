@@ -196,6 +196,29 @@ test('重复启动错误复用同一提示卡，不叠加卡片或重试入口',
   assert.equal(f.loading.children.filter(node => node.id === 'garden-boot-error').length,1);
 });
 
+test('观众出字：先写入有效字形，再跳幕；演示外才强制开烟花', () => {
+  const calls = [];
+  const ctx = {
+    fwWordSanitize: raw => typeof raw === 'string' ? (raw.trim() || null) : null,
+    setFireworksWord: word => { calls.push(['write', word]); return word === '梅花' ? word : null; },
+    setFireworksForce: value => calls.push(['force', value]),
+    DEMO: { on:false },
+    HOOKS: { demoJumpFinale: () => calls.push(['finale']), feedback: () => calls.push(['feedback']) },
+  };
+  vm.runInNewContext(sourceFunction(loop, 'fwAskSubmit') + '\nthis.submit = fwAskSubmit;', ctx);
+  assert.equal(ctx.submit('   '), null);
+  assert.deepEqual(calls, [], '空词不能有舞台/烟花副作用');
+  assert.equal(ctx.submit('无效'), null);
+  assert.deepEqual(calls, [['write', '无效']], '字形未写入时不能跳幕或点火');
+  calls.length = 0;
+  assert.equal(ctx.submit('梅花'), '梅花');
+  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['force', true], ['feedback']]);
+  calls.length = 0;
+  ctx.DEMO.on = true;
+  assert.equal(ctx.submit('梅花'), '梅花');
+  assert.deepEqual(calls, [['write', '梅花'], ['finale'], ['feedback']], '演示已接管烟花时不重复改 force');
+});
+
 test('看灯笼复用人工导览入口，无调试对象也能接管', () => {
   const m = main.match(/document\.getElementById\('see-lantern'\)\?\.addEventListener\('click', \(\) => \{[^]*?^\}\);/m);
   assert.ok(m, '产品按钮应在 main 中接线');

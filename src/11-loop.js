@@ -4,7 +4,7 @@ import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
 import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE, fwWordSanitize } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -857,6 +857,17 @@ HOOKS.demoRevealPrewarm = () => {
    中下 AI 认知的观众最大的疑问是"这是不是提前录好的视频"——当场出题、当场写在天上，是最直接的反证。 */
 let _fwAskEl = null;
 function fwAskClose(){ if (_fwAskEl){ _fwAskEl.classList.remove('show'); _fwAskEl.querySelector('input').blur(); } }
+/* 先清洗并确认目标粒子可写，再切幕/开烟花；空值不应触发舞台副作用。 */
+function fwAskSubmit(raw){
+  const w = fwWordSanitize(raw);
+  if (!w) return null;
+  const accepted = setFireworksWord(w);
+  if (!accepted) return null;
+  HOOKS.demoJumpFinale?.();
+  if (!DEMO.on) setFireworksForce(true);
+  HOOKS.feedback?.('下一发烟花：' + accepted, 'done');
+  return accepted;
+}
 function fwAskOpen(){
   if (PROBE_DRIVEN) return;
   try {
@@ -871,13 +882,12 @@ function fwAskOpen(){
         if (e.key === 'Escape'){ e.preventDefault(); fwAskClose(); }
         else if (e.key === 'Enter'){
           e.preventDefault();
-          fwAskClose();
-          HOOKS.demoJumpFinale?.();               // 不在终章就先跳过去（演示外：直接开烟花）
-          if (!DEMO.on) setFireworksForce(true);
-          const w = setFireworksWord(inp.value);
-          if (w) HOOKS.feedback?.('下一发烟花：' + w, 'done');
+          const w = fwAskSubmit(inp.value);
+          if (w) fwAskClose();
+          else { inp.setCustomValidity('请输入 1~4 个字'); HOOKS.feedback?.('请输入 1~4 个字', 'info'); }
         }
       });
+      inp.addEventListener('input', () => inp.setCustomValidity(''));
       inp.addEventListener('keyup', (e) => e.stopPropagation());
       document.body.appendChild(_fwAskEl);
     }
