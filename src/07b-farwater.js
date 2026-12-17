@@ -559,6 +559,11 @@ function makeBoats(){
     mats.forEach((m, k) => { m.userData.base = _boatMats[k].userData.base; });
     let man = null, pole = null, poleMesh = null, sail = null;
     for (const p of boatGeo(d.kind)){
+      /* 帆材质开了 vertexColors（福船帆骨），没有 color 属性的几何（扁舟斗笠、?junk=v1 的帆）会按 (0,0,0) 取色 ⇒ 全黑。
+         补一份全白顶点色，颜色仍由材质色决定。（2026-12-16 复核） */
+      if (p.k === 1 && !p.g.attributes.color){
+        p.g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.g.attributes.position.count * 3).fill(1), 3));
+      }
       const m = new THREE.Mesh(p.g, mats[p.k]);
       m.castShadow = false; m.receiveShadow = false; m.userData.noMerge = true; m.raycast = () => {};
       if (p.rig === 'man'){
