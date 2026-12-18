@@ -40,19 +40,21 @@ import { updateGroomBelt, sampleFloor, sampleFloorNear, ARM_DOWN, RELAXED_ARM, S
 import { WALK_K, HOST_GREET_PTS } from './16e-actor-defs.js';
 import { GROOM_H, horsePose, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';   // 批三十三：_gA/HORSE_AVOID/groomHorse/horseOffset/pushOutOfHorses 随 groomGoals/routeToHorse 改由 16l 导入，本文件不再用
 export { allHorseCapsules, groomCars, groomOccupied, groomPath };   // 批二十七：绑定来自 16f-actor-groom.js，原样转出（probe/stable-regression-guard.mjs 的 nav.* 调用零改动）
-import { ACTORS, _t, STEP_LEN, GAIT, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, SWING_STOP, SWING_DIR_ON, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
+import { ACTORS, _t, STEP_LEN, GAIT, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
 import { SIDES } from './16h-actor-load.js';   // 批二十九：GLB 人物装载 loadActor（256 行）+ SIDES 搬去 16h-actor-load.js
 import { buildActors, buildSeatedActors, DEFS, seatedDefs } from './16i-actor-roster.js';   // 批三十：人物名册装配（DEF_SHAPE/DEFS/seatedDefs/buildActors/buildSeatedActors + _built/_seatedBuilt）搬去 16i-actor-roster.js
 export { buildActors, buildSeatedActors, DEFS, seatedDefs };   // 批三十：绑定来自 16i-actor-roster.js，原样转出（08-assemble.js 导入与 probe/_actor-sim/hooks.mjs 的 EXTRA 零改动）
 import { tickRoute, walkerPos, stepBlocked, yieldNow } from './16j-actor-route.js';   // 批三十一：让行（YIELD/walkerPos/stepBlocked/yieldNow）+ 跟随 tickFollow + 航点巡游 tickRoute 搬去 16j-actor-route.js
 import { PAIR, SEAT, yawToOther, offsetPath, pathTable, pathAt, giveRoute, seatOne, drivePair } from './16k-actor-pair.js';   // 批三十二：并排同行（PAIR/drivePair）+ 入座（SEAT/seatOne）+ 路径工具（yawToOther/offsetPath/pathTable/pathAt/giveRoute）搬去 16k-actor-pair.js
-import { KNEEL, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, COACH_SIT, CARRIAGE_SIT, GO_ARM, QIN_ARM, QIN_HAND, CHILD_WELL } from './16m-actor-pose.js';   // 批三十四：坐姿/对弈/抚琴/井边站位等姿态与手臂反解参数表（151 行纯数据）搬去 16m-actor-pose.js
+import { KNEEL, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, COACH_SIT, CARRIAGE_SIT, GO_ARM, QIN_ARM, QIN_HAND, CHILD_WELL } from './16m-actor-pose.js';   // 批三十四：坐姿/对弈/抚琴/井边站位等姿态与手臂反解参数表（151 行纯数据）搬去 16m-actor-pose.js
 import { MEET_GUEST, VISIT_SNOW, carPoint, carSeat, setRide, routeToHorse, groomGoals, GUEST_ALIGHT } from './16l-actor-car.js';   // 批三十三：门外见面点/残雪门槛/马车摆位工具（carPoint/carSeat/setRide）/马夫作业（routeToHorse/groomGoals/GUEST_ALIGHT）搬去 16l-actor-car.js
 import { VISIT_POLICY, VISIT, CARRY, buildTourPath, TOUR, VISCAR, HOST_GREET_OUT_PTS, MEET_PAIR_PTS, GUEST_BACK_PTS, HOST_PAVILION_PTS, ENTER_PTS, EXIT_PTS, ESCORT, RITE_PTS, RITE } from './16n-actor-visit.js';   // 批三十五：到访导演状态与路线常量簇（VISIT_POLICY/VISIT/CARRY/TOUR/VISCAR/RITE + 全部迎送客/游园/礼仪航点表 259 行）原样搬去 16n-actor-visit.js
 import { _d2, homeOf, homingStart, homingTick } from './16p-actor-homing.js';   // 批三十七：重播复位走回去（WALKBACK/seenByCamera/_d2/homeOf/homePath/homingStart/homingTick 84 行）原样搬去 16p-actor-homing.js
 export { VISIT_POLICY };   // 批三十五：公开导出面不变（定义在 16n；EXTRA 里的 VISIT/VISCAR/RITE 走 import 绑定转出）
 import { actorFidgetUndo, actorFidgetApply, actorFidgetState } from './16o-actor-fidget.js';   // 批三十六：闲时小动作簇（FIDGET_ON/FIDGET_BONES/_fgState/fidgetBusy/fgAdd/actorFidgetUndo/actorFidgetApply/actorFidgetState 79 行）原样搬去 16o-actor-fidget.js
 export { actorFidgetUndo, actorFidgetApply, actorFidgetState };   // 批三十六：公开导出面不变（定义在 16o；11-loop.js 仍从本模块导入这三个名字）
+import { actorSwingKick, actorPose, actorTune, actorRig, actorWalk, actorVisit, actorState } from './16q-actor-probe.js';   // 批三十八：探针/调试导出簇（actorSwingKick/actorPose/actorTune/actorRig/actorWalk/actorVisit/actorState，99 行）原样搬去 16q-actor-probe.js
+export { actorSwingKick, actorPose, actorTune, actorRig, actorWalk, actorVisit, actorState };   // 批三十八：公开导出面不变（定义在 16q；11-loop.js 仍从本模块导入这 7 个名字）
 
 let _envRefWarned = false;      // ENV_REF.env 缺失只喊一次（否则每帧刷屏）
 /* 右手自然垂放时补半圈：绑定姿势的右手掌朝外（2026-10-29 老黄侧面截图），
@@ -2741,109 +2743,9 @@ export function tickActors(dt){
 
 /* 探针用：把 sim 快进 seconds 秒（软件渲染只有 1~3fps，实时等 6s 只走了 0.2s 的 sim）。
    与 tickActors 走同一份 advance()，不吃随机数、不改环境。 */
-/* 调试 / 截图：立刻让夫人到第 5 站驻足、冷却清零 ⇒ 下一步就去荡秋千（导演层未启用时无效果）。返回当前相位。 */
-export function actorSwingKick(){
-  const M = actorRef('madam');
-  if (M && SWG.st === 'off'){ M.pos.x = SWING_STOP[0]; M.pos.z = SWING_STOP[1]; M.waitT = 3; SWG.cool = 0; }
-  return { on: SWING_DIR_ON && !!HOOKS.swingSpec, st: SWG.st, theta: +SWG.theta.toFixed(3) };
-}
 export function actorStep(seconds, quantum){
   if (!ACTORS.length) return;
   const q = quantum || 1 / 60;
   let acc = Math.min(Math.max(seconds, 0), 30);
   while (acc > 1e-6){ const d = Math.min(q, acc); addActorTime(d); advance(d); acc -= d; }
-}
-
-/* 调试/探针用：a=on 走自家 route；b=指定 id 时只让那一个走 */
-/* 探针用：切站 / 跪坐 / 坐凳（权重会平滑过渡，不会瞬移）。
-   'sit' 与 'kneel' 互斥：切到其中一个就把另一个归零，否则两套腿角会叠加成怪姿势。 */
-export function actorPose(id, pose){
-  for (const a of ACTORS){
-    if (id && a.def.id !== id) continue;
-    a.kneelTarget = pose === 'kneel' ? 1 : 0;
-    a.sitTarget   = pose === 'sit'   ? 1 : 0;
-  }
-}
-
-/* 探针用：坐姿/对弈的参数对象（反解它们时要能改一改再看几何，不用改文件重跑）
-   ⚠️ 2026-11-09 追加 SIT_ARM：坐姿手位的四个角是**扫出来的**（不是推出来的），
-      扫参数必须能在页内改完立刻重测，否则每换一组都要重开浏览器（一次 40s）。 */
-export function actorTune(){
-  return { SIT, HALL_SIT, HALL_SIT_SCHOLAR, HALL_SIT_GUEST, SWING_SIT, GO_ARM, QIN_HAND, QIN_ARM, SIT_ARM, SEAT, GAIT,
-           /* 探针用（2026-12-10）：把某人挪到指定站位（坐姿扫参数时不必重跑整场到访） */
-           place: (id, x, z) => { const a = actorRef(id); if (a){ a.pos.x = x; a.pos.z = z; } } };
-}
-
-/* 探针用：某个人物的骨骼表与**绑定姿态**（只在页内用 —— 返回的是 THREE 对象，
-   跨 evaluate 序列化不了）。抚琴的肩/肘角度是"手落到弦上"反解出来的，
-   探针必须在同一个任务里按同一套公式（rest × Euler XYZ）复算，不能只读当前姿势。 */
-export function actorRig(id){
-  const a = ACTORS.find(x => x.def.id === id);
-  return a ? { bones: a.bones, base: a.base, holder: a.holder,
-               cup: a.cup, scroll: a.scroll } : null;
-}
-
-export function actorWalk(id, on){
-  for (const a of ACTORS) if (!id || a.def.id === id) a.walkOff = !on;
-}
-
-/* 探针用：迎客序列的现状（S2 验收要断"到站/间距/朝向/作揖同时性/文士没端茶"）。
-   与 actorState 分开，是因为导演层只有一组状态，不必塞进每个演员里。 */
-export function actorVisit(){
-  const one = (id) => {
-    const a = actorRef(id);
-    if (!a) return null;
-    return { id, pos: [+a.pos.x.toFixed(3), +a.y.toFixed(3), +a.pos.z.toFixed(3)],
-             yaw: +a.yaw.toFixed(3), arrived: !!a.arrived,
-             floorY: a.floorY == null ? null : +a.floorY.toFixed(3),
-             scrollW: +(a.scrollW || 0).toFixed(3), sipW: +(a.sipW || 0).toFixed(3),
-             sitW: +a.sitW.toFixed(3), offerW: +(a.offerW || 0).toFixed(3),
-             moveW: +(a.moveW || 0).toFixed(3),
-             ride: !!a.ride, trip: !!a.trip,
-             coachW: +(a.coachW || 0).toFixed(3), tieW: +(a.tieW || 0).toFixed(3),
-             visible: !!a.holder.visible };
-  };
-  const V = stableTravel();
-  return { phase: VISIT.phase, t: +VISIT.t.toFixed(2), bowW: +VISIT.bowW.toFixed(3),
-           mode: VISIT.mode,
-           rite: Object.assign({}, VISIT.rite), riteGroom: RITE.g,     // 礼仪三段：本场开关 + 接马子状态
-           waveW: +(VISIT.waveW || 0).toFixed(3), hostAtQin: !!VISIT.hostAtQin,
-           car: { state: VISCAR.state, s: +VISCAR.s.toFixed(2), leg: VISCAR.leg,
-                  odo: +VISCAR.odo.toFixed(3),          // 累计里程：门禁守"跨段连续、无跳变"
-                  tieOn: !!VISCAR.tieOn, guestOn: !!VISCAR.guestOn, coachOn: !!VISCAR.coachOn,
-                  ready: !!V,
-                  pos: V && V.car ? V.car.getWorldPosition(new THREE.Vector3()).toArray().map(n => +n.toFixed(3)) : null },
-           host: one(VISIT.hostId), guest: one(VISIT.guestId), coach: one(VISIT.coachId) };
-}
-
-export function actorState(){
-  return {
-    n: ACTORS.length,
-    actors: ACTORS.map(a => ({
-      id: a.def.id,
-      pos: a.holder.position.toArray().map(v => +v.toFixed(3)),
-      yaw: +a.holder.rotation.y.toFixed(3),
-      bones: Object.keys(a.bones).length,
-      mode: !a.def.route || a.walkOff ? 'stand' : (a.waitT > 0 ? 'wait' : 'walk'),
-      kneelW: +a.kneelW.toFixed(3),
-      sitW: +a.sitW.toFixed(3),
-      /* 探针用（2026-10-23 客人走路）：脚下踏面/是否走完，判断"悬空/到站"不必再猜 */
-      floorY: a.floorY == null ? null : +a.floorY.toFixed(3),
-      arrived: !!a.arrived, target: a.target,
-      /* 探针用：对弈块到底跑没跑 —— goId 从 idle 取，placeT 只有进了那块才会动 */
-      goId: (a.def.idle && a.def.idle.go) || null,
-      placeT: +a.placeT.toFixed(2),
-      teaT: +a.teaT.toFixed(2),
-      sipW: +a.sipW.toFixed(3),
-      brushT: +a.brushT.toFixed(2),
-      brushW: +a.brushW.toFixed(3),
-      chore: a.chore, hayHeld: !!a.hayHeld,      // 马夫杂役状态机（喂草行程排障用）
-      scrollPhase: a.scrollPhase,
-      scrollW: +a.scrollW.toFixed(3),
-      moveW: +a.moveW.toFixed(3),
-      floorY: a.floorY === null ? null : +a.floorY.toFixed(3),
-      floorTries: a.floorTries,
-      step: +a.step.toFixed(3),
-    })),
-  };
 }
