@@ -17,6 +17,16 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次六十五：`06b-atmos` `makeLensWeather` 抽私有 `lensWeatherMaterial`（166 → 83 行，函数债 43 → 42）
+
+已经合入。目标：函数债第二十一笔连续销账（63 → 42）。`makeLensWeather(cam)` 166 行（镜前雨帘/雪粒：粒子数据 → ShaderMaterial → Points 挂相机 → 因果链 update/causal）超函数软限四十六，文件 514 行 ≤800 不在模块台账——原地把中段的镜前天气层 `THREE.ShaderMaterial` 整段 84 行保持原缩进逐行抽成同文件私有函数，`makeLensWeather` 降到 83 行入限销账。
+- **搬了什么**：`src/06b-atmos.js` 原 L359–442（84 行：`const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: WIND.uTime, uAspect: { value: 1 }, uRain: { value: 0 }, uSnow: { value: 0 }, uWind: { value: new THREE.Vector2(0.2, 0) }, uPR: { value: Math.min(2, renderer.getPixelRatio() || 1) } }`、`vertexShader` 模板串（uniform float uTime, uAspect, uSnow, uPR; uniform vec2 uWind; varying vDep/vSeed；rainCyc/snowCyc 循环、spanY/spanX、uWind 倾斜、雨丝/雪粒 gl_PointSize × uPR）、`fragmentShader` 模板串（雨丝旋转 SDF lineW/lineL/trail + 雪片椭圆 body/core/bar1/bar2 + depthFade + rainCol/snowCol + discard a<0.004）、`});`）→ `function lensWeatherMaterial(){ … return mat; }`（L435–521，acorn 87 行，含 4 行头注释）。
+- **为什么这么切**：该段只读模块级 `THREE / WIND / renderer`，不读 `makeLensWeather` 的任何局部量（acorn 自由标识符体检：只用顶层 THREE、WIND、renderer）；`N/data/geo/mat → points` 的装配、`points.frustumCulled/aoSkip/AUX_PASS_HIDDEN/cam.add/visible` 与后段起雨延迟斜坡因果链状态（`RAIN_DELAY_S/RAIN_RISE_RATE/rainGoal/prevRainTgt/riseT/fade/tgtNow`）及返回对象 `{ points, update, level, causal }` 原位未动；`uTime: WIND.uTime` 仍是同一引用、`uPR` 仍是启动时 `renderer.getPixelRatio()` 快照；两段 GLSL 模板串逐字节未改；导出签名 `makeLensWeather(cam)` 不变；未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点 `const mat = lensWeatherMaterial();`（带批六十五注释）位于原段位置（`geo.setAttribute(…)` 之后、`const points = new THREE.Points(geo, mat);` 之前）；helper 置于 `makeLensWeather` 闭括号之后空一行 + 4 行头注释；`makeLensWeather` 166 → **83 行**（L347–429）；`lensWeatherMaterial` 87 行 < 120 不入账；`src/06b-atmos.js` 514 → **524 行**（≤800）。
+- **行为等价自证**：脚本 `outputs/_diag/extract-lensmaterial-20261218.mjs` 正变换后逆向还原（调用行还原回原 84 行、删 helper 与头注释）与备份 `outputs/_diag/06b-atmos.js.before-cor65-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 2 files changed, 78 insertions(+), 70 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'06b-atmos.js :: makeLensWeather': 166`（降到限内 ⇒ 销账）；G3 超软限函数 43 → **42** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51734 → **51743**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeLensWeather` 行、表头 42、新增批六十五证据行）、`CHANGELOG.md` 已同步（先全锚点只读预检、再整批内存改、全命中才写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 42 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次六十四：`06j-herbs` `makeBamboo` 抽私有 `bambooNodeRings`/`bambooBranchSolid`（174 → 117 行，函数债 44 → 43）
 
 已经合入。目标：函数债第二十笔连续销账（63 → 43）。`makeBamboo(x, z, count = 9, hBase = 6.6)` 174 行（青竹丛：竹竿/竹梢合并几何 + 逐竿竹枝 + 叶簇 + 竹竿实例化 + 竹节环 + 竹枝实体 + 竹叶实例化）超函数软限七十五，文件 666 行 ≤800 不在模块台账——原地把后段的「竹节环」23 行与「竹枝实体 + 注释」36 行保持原缩进逐行抽成两个同文件私有函数，`makeBamboo` 降到 117 行入限销账。
