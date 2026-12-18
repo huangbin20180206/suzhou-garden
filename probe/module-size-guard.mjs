@@ -37,7 +37,8 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
    软限模块：超出 800 行的全部现存模块。值 = 冻结上限；只许减不许增。
    硬限模块：超出 1500 行的现存模块 = 台账里值 > 1500 的那些，到期日见 HARD_EXPIRES。 */
 export const FROZEN_MODULES = Object.freeze({
-  '16-actors.js': 2526,   // 2026-12-18 批三十九：礼仪簇 + BOW 作揖参数表 222 行（BOW/RITE_BOW_T/riteBowCurve/riteGroomStart/tickRiteBoy/tickRiteGroom/riteReset/riteSendBoys）搬去 16r-actor-rite.js（2751→2526，只降冻结值；仍 >1500 属硬限未销账）
+  '16-actors.js': 1314,   // 2026-12-18 批四十：到访舞台簇 1206 行（19 个顶层声明 visitWeatherOK/tickCarriage/driveTour/setGroomVisible/startVisit/_avoidReveal/avoidCameraReveal/resetVisit/homingFinish/tickVisit/groomOnDuty/visitMustAbort 等）搬去 16s-actor-stage.js（2526→1314，≤1500 硬限销账；仍 >800 属软限，只降冻结值）
+  '16s-actor-stage.js': 1244,   // 2026-12-18 批四十：新模块（16-actors 舞台簇 1206 行搬家 + 头注释 19 + import 18 + 空行 1）；纯搬家，函数体逐字节未改；只降冻结值
   '11-loop.js': 3255,
   '12-env.js': 1879,
 });
@@ -102,8 +103,8 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '15j-garden-flora.js :: huajieTex': 152,   // 2026-12-18 批十九：随搬家改归属键（函数体未改，冻结值不变）
   '15j-garden-flora.js :: (anon#7)': 150,   // 2026-12-18 批十九：huajieTex 内 g/S 回调，随搬家改归属键（函数体未改，冻结值不变）
   '15f-flower-garden.js :: makeFlowerGarden': 438,
-  '16-actors.js :: tickCarriage': 278,   // 2026-12-18 批二十七：上移 236 行后行号变，函数体未改、冻结值不变
-  '16-actors.js :: tickVisit': 611,   // 2026-12-18 批二十七：同上
+  '16s-actor-stage.js :: tickCarriage': 278,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
+  '16s-actor-stage.js :: tickVisit': 611,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
   '16-actors.js :: advance': 965,   // 2026-12-18 批二十七：同上
   '16d-actor-finish.js :: markLiverySkin': 132,
   '16d-actor-finish.js :: (anon#7)': 129,
