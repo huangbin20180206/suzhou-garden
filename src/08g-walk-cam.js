@@ -391,6 +391,75 @@ export function buildViewpoints(heroPos){
       pos: new THREE.Vector3(hp.x - out.x * 6, 1.6, hp.z - out.z * 6),
       target: new THREE.Vector3(hp.x, 1.0, hp.z),
       minDist: 2.2 },
+    ...viewpointGardenStations(),   // 批七十二：原 L394–502 的静态站群（远香堂…看烟花，109 行含注释）原样抽去同文件顶层私有 viewpointGardenStations，原位展开
+    /* ── 导览增补三站（2026-10-13 · P0-4③）──
+       与 hero/stele 同一条路：锚点取项目里已存在的实体或轨道的实际落点，反算不写死；
+       机位键走面板 data-view + 巡游 TOUR_ORDER + 字幕 TOUR_CAPTIONS。
+       minDist 全部显式写齐（否则 OrbitControls.update() 会按 CAM_MIN_DIST 钳半径，
+       README P2-1 已记过这一坑）；落位实测见 probe/_tmp-tour-visual.mjs 的落位表。 */
+    /* 「观鱼」：锦鲤轨道（06g-koi.js:28-36）左瓣 cx=-7.5、右瓣 cx=+7.5，中点 (0,3)
+       是三条贯穿轨道共用的一片水面。机位贴水 y=1.55、从南岸往北看，minDist 2.0。 */
+    { id:'koi', label:'观鱼',
+      pos: new THREE.Vector3(0.0, 1.55, 11.4),
+      target: new THREE.Vector3(0.0, 0.15, 3.0),
+      minDist: 2.0 },
+    /* 「匾联」：远香堂匾额 04-buildings.js:374-378（plaque 4.6x1.35，落在堂前檐梁上）、
+       前檐金柱对联同文件 :381-384。堂位 (0,0,-12.8)（本文件 :153）。
+
+       ⚠️ 2026-10-18 改站（tour-guard 抓到）：旧站位 (0,2.2,-5.7) → (0,3.9,-7.5)
+       是**仰视**，而本项目的 OrbitControls 夹住 polar ≤ 88.6° ⇒ 相机只能在注视点之上或等高，
+       根本抬不起头。旧位姿飞行"落定"后会被 controls.update() 沿视线抬到 y≈3.83，
+       匾额上沿（y=6.52）落到 31°，超出 23° 的半视角 ⇒ **匾被切掉上半截**（实测出图）。
+       新站位把相机抬到匾下、注视点放在匾心略低处：相机在注视点之上 0.4m（polar≈86°，
+       不再触发钳制），匾与两侧对联、堂内陈设同框；实测匾额完整、字口清楚。
+       minDist 3.0 保持不变。 */
+    { id:'plaque', label:'匾联',
+      pos: new THREE.Vector3(0.0, 5.4, -3.0),
+      target: new THREE.Vector3(0.0, 5.0, -8.9),
+      minDist: 3.0 },
+    /* 「石拱桥」（2026-11-26 前叫「曲桥」，名不副实，统一取 SITE_NAMES.bridge）：石拱桥本文件 :183-187（04-buildings makeArchBridge）落位 (8.4,0,4.6)、
+       rotation.y=pi/2。机位在东北下游侧、不上桥（与 :267-272 的步行约定一致），
+       连汀步入画；桥面倾角经 controls.minPolarAngle=0.055rad 折算后取 (1.8, 1.35, 12.6)。
+       minDist 2.0。 */
+    { id:'bridge', label:SN.bridge,
+      pos: new THREE.Vector3(1.8, 1.35, 12.6),
+      target: new THREE.Vector3(8.4, 0.65, 4.6),
+      minDist: 2.0 },
+    /* ── 导览再补两站（2026-10-17 · 方案见 research/tour-lantern-hero-plan.md）──
+       石灯笼是新落地的实体、主峰换了 GLB（3639b6f），巡游里都还没有入口。
+       两站同样走"锚点反算不写死"，站位与距离均在当前树上**实测**过（见各自注释）。 */
+    /* 「石灯笼」：**2026-10-17 改站** —— 灯笼已由池北岸（原 (4.0,−3.8) 单盏）搬去院外
+       石板路两侧成对摆（老黄："可以放在马厩到院子的这条石板路两侧，每一段距离放一对，
+       毕竟还有晚上进出的需求"，见 15-stable 的 makeStableRoad ④）。
+       站位取第 2 对与第 3 对之间、朝北看：近处两对石灯夹道、尽头是院门与补铺好的喇叭口
+       （实测桩位：第 1 对 (37.7,9.9)/(40.8,10.4)、第 2 对 (33.8,20.0)/(36.4,21.7)）。
+       minDist 1.6：与院门口那对石狮留出距离，别让人以为可以直接怼到灯上。 */
+    { id:'lantern', label:'石灯笼',
+      pos: new THREE.Vector3(35.6, 1.95, 18.6),
+      target: new THREE.Vector3(40.0, 0.85, 6.0),
+      minDist: 1.6 },
+    /* 「主峰近观」：与 hero 互为远近两档 —— hero 是"石 + 座 + 碑 + 倒影"的构图中景
+       （hb 在建模期恒为 null ⇒ 走 14m 兜底），这站推到 6.5m 读石皮。
+       坐标与 hero/stele 同一条路：锚点复用本闭包内的 hp/out/side，不写死世界坐标。
+       实测（2026-10-17·当前树）：taihuHero 包围盒 3.97 × 4.49 × 3.82、水上顶高 3.31m
+       ⇒ 6.5m + fov 46° 的纵向视高 5.5m，峰体（含基座）在框内且留白 ≥1.1m，不切顶；
+       侧偏 0.45 ⇒ 与 stele（正径向 −6m）方位错开，两站不同框。
+       target y=1.9 取峰体中上段；minDist 1.6 显式写齐（不依赖 CAM_MIN_DIST 兜底）。 */
+    { id:'heroPeak', label:'主峰近观',
+      pos: new THREE.Vector3(hp.x - out.x * 6.5 + side.x * 6.5 * 0.45, 1.45,
+                             hp.z - out.z * 6.5 + side.z * 6.5 * 0.45),
+      target: new THREE.Vector3(hp.x, 1.9, hp.z),
+      minDist: 1.6 },
+  ];
+  })();
+  VIEWPOINTS = built;
+  return VIEWPOINTS;
+}
+/* 批七十二：机位表里的「园内景站 + 天空两台」—— 原 buildViewpoints 的机位数组里（原 L394–502，109 行：远香堂 / 凉亭 / 全园兜底 / 红梅 / 腊梅 / 桂花 / 马厩 / 厩内 / 花圃 / 流星雨 / 看彩虹 / 看烟花，含各自设计注释）
+   逐行搬出、逐令牌未改，只读模块顶层 THREE / SN / SITE_LABELS / CAM_HOME，不读 heroPos 派生的 hp/out/side/dist/camY/aimY；
+   由 buildViewpoints 在 return [ … ] 的原位置以 ...viewpointGardenStations() 展开，VIEWPOINTS 的条目与次序逐项不变。 */
+function viewpointGardenStations(){
+  return [
     { id:'hall', label:SN.hall,
       pos: new THREE.Vector3(0.5, 4.6, 5.0), target: new THREE.Vector3(0, 3.6, -12.0) },
     { id:'pavilion', label:SN.pavilion,
@@ -500,69 +569,9 @@ export function buildViewpoints(heroPos){
       pos: new THREE.Vector3(-13, 12, 26),
       target: new THREE.Vector3(-6, 10.5, -18),
       minDist: 2.0 },
-    /* ── 导览增补三站（2026-10-13 · P0-4③）──
-       与 hero/stele 同一条路：锚点取项目里已存在的实体或轨道的实际落点，反算不写死；
-       机位键走面板 data-view + 巡游 TOUR_ORDER + 字幕 TOUR_CAPTIONS。
-       minDist 全部显式写齐（否则 OrbitControls.update() 会按 CAM_MIN_DIST 钳半径，
-       README P2-1 已记过这一坑）；落位实测见 probe/_tmp-tour-visual.mjs 的落位表。 */
-    /* 「观鱼」：锦鲤轨道（06g-koi.js:28-36）左瓣 cx=-7.5、右瓣 cx=+7.5，中点 (0,3)
-       是三条贯穿轨道共用的一片水面。机位贴水 y=1.55、从南岸往北看，minDist 2.0。 */
-    { id:'koi', label:'观鱼',
-      pos: new THREE.Vector3(0.0, 1.55, 11.4),
-      target: new THREE.Vector3(0.0, 0.15, 3.0),
-      minDist: 2.0 },
-    /* 「匾联」：远香堂匾额 04-buildings.js:374-378（plaque 4.6x1.35，落在堂前檐梁上）、
-       前檐金柱对联同文件 :381-384。堂位 (0,0,-12.8)（本文件 :153）。
-
-       ⚠️ 2026-10-18 改站（tour-guard 抓到）：旧站位 (0,2.2,-5.7) → (0,3.9,-7.5)
-       是**仰视**，而本项目的 OrbitControls 夹住 polar ≤ 88.6° ⇒ 相机只能在注视点之上或等高，
-       根本抬不起头。旧位姿飞行"落定"后会被 controls.update() 沿视线抬到 y≈3.83，
-       匾额上沿（y=6.52）落到 31°，超出 23° 的半视角 ⇒ **匾被切掉上半截**（实测出图）。
-       新站位把相机抬到匾下、注视点放在匾心略低处：相机在注视点之上 0.4m（polar≈86°，
-       不再触发钳制），匾与两侧对联、堂内陈设同框；实测匾额完整、字口清楚。
-       minDist 3.0 保持不变。 */
-    { id:'plaque', label:'匾联',
-      pos: new THREE.Vector3(0.0, 5.4, -3.0),
-      target: new THREE.Vector3(0.0, 5.0, -8.9),
-      minDist: 3.0 },
-    /* 「石拱桥」（2026-11-26 前叫「曲桥」，名不副实，统一取 SITE_NAMES.bridge）：石拱桥本文件 :183-187（04-buildings makeArchBridge）落位 (8.4,0,4.6)、
-       rotation.y=pi/2。机位在东北下游侧、不上桥（与 :267-272 的步行约定一致），
-       连汀步入画；桥面倾角经 controls.minPolarAngle=0.055rad 折算后取 (1.8, 1.35, 12.6)。
-       minDist 2.0。 */
-    { id:'bridge', label:SN.bridge,
-      pos: new THREE.Vector3(1.8, 1.35, 12.6),
-      target: new THREE.Vector3(8.4, 0.65, 4.6),
-      minDist: 2.0 },
-    /* ── 导览再补两站（2026-10-17 · 方案见 research/tour-lantern-hero-plan.md）──
-       石灯笼是新落地的实体、主峰换了 GLB（3639b6f），巡游里都还没有入口。
-       两站同样走"锚点反算不写死"，站位与距离均在当前树上**实测**过（见各自注释）。 */
-    /* 「石灯笼」：**2026-10-17 改站** —— 灯笼已由池北岸（原 (4.0,−3.8) 单盏）搬去院外
-       石板路两侧成对摆（老黄："可以放在马厩到院子的这条石板路两侧，每一段距离放一对，
-       毕竟还有晚上进出的需求"，见 15-stable 的 makeStableRoad ④）。
-       站位取第 2 对与第 3 对之间、朝北看：近处两对石灯夹道、尽头是院门与补铺好的喇叭口
-       （实测桩位：第 1 对 (37.7,9.9)/(40.8,10.4)、第 2 对 (33.8,20.0)/(36.4,21.7)）。
-       minDist 1.6：与院门口那对石狮留出距离，别让人以为可以直接怼到灯上。 */
-    { id:'lantern', label:'石灯笼',
-      pos: new THREE.Vector3(35.6, 1.95, 18.6),
-      target: new THREE.Vector3(40.0, 0.85, 6.0),
-      minDist: 1.6 },
-    /* 「主峰近观」：与 hero 互为远近两档 —— hero 是"石 + 座 + 碑 + 倒影"的构图中景
-       （hb 在建模期恒为 null ⇒ 走 14m 兜底），这站推到 6.5m 读石皮。
-       坐标与 hero/stele 同一条路：锚点复用本闭包内的 hp/out/side，不写死世界坐标。
-       实测（2026-10-17·当前树）：taihuHero 包围盒 3.97 × 4.49 × 3.82、水上顶高 3.31m
-       ⇒ 6.5m + fov 46° 的纵向视高 5.5m，峰体（含基座）在框内且留白 ≥1.1m，不切顶；
-       侧偏 0.45 ⇒ 与 stele（正径向 −6m）方位错开，两站不同框。
-       target y=1.9 取峰体中上段；minDist 1.6 显式写齐（不依赖 CAM_MIN_DIST 兜底）。 */
-    { id:'heroPeak', label:'主峰近观',
-      pos: new THREE.Vector3(hp.x - out.x * 6.5 + side.x * 6.5 * 0.45, 1.45,
-                             hp.z - out.z * 6.5 + side.z * 6.5 * 0.45),
-      target: new THREE.Vector3(hp.x, 1.9, hp.z),
-      minDist: 1.6 },
   ];
-  })();
-  VIEWPOINTS = built;
-  return VIEWPOINTS;
 }
+
 export function gotoViewpoint(id, dur = 1.4, owner = 'manual'){
   const v = VIEWPOINTS.find(x => x.id === id);
   /* ⚠️ 必须把机位自带的 minDist 交给 flyTo：近观机位离目标 2.86m，远小于默认下限 9m，

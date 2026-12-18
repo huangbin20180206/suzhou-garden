@@ -59,8 +59,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '08b-figures.js :: makeSeatedScholar': 270,
   '08c-aquatic.js :: buildAquatic': 683,
   '08c-aquatic.js :: separateLilyPads': 210,
-  '08g-walk-cam.js :: buildViewpoints': 211,
-  '08g-walk-cam.js :: (anon#8)': 207,
   '08f-macaw.js :: updateMacaws': 291,
   '11j-quality.js :: (anon#7)': 158,   // 2026-12-18 批四十四：随搬家改归属键（QOS 的 IIFE 箭头，原 11-loop.js :: (anon#30)；函数体逐字节未改，冻结值不变）
   '11-loop.js :: frameWork': 781,
