@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批五：`03a-windows`（窗棂与小木作整簇搬家，第二笔还清的模块债）
+
+- **`src/03-factory.js` 856 → 528 行**：把窗棂格心 + 小木作整簇（原 L467–797，331 行原文）搬去新文件 **`src/03a-windows.js`**（344 行 = 8 行头注释 + 4 行 import + 空行 + 331 行原文 + 尾空行）：纹样样条 `latticeSegs_bujunjin` / `zhiLing` / `iceCrack` / `qingStyle` / `denglong`、`LATTICE_STYLE`、`buildLatticeMesh`、`makeRailing`（内部用）、对外 6 个符号 `makeQueTu` / `makeGuaLuo` / `makeJiangnanWindow` / `makeChangChuang` / `makeLatticePanel` / `LATTICE_STYLE` 只补 `export` 关键字，函数体逐字节未改。依赖 `THREE` / `mergeGeometries` / `mulberry32` / `MAT` 及同一工厂的 `mesh` / `box` / `instancedBoxes`（只读，单向 03a → 03-factory，无环）。
+- **调用方零改动**：`04-buildings.js` / `15e-stable.js` / `main.js` 仍从 `./03-factory.js` 取这些名字 —— `03-factory.js` 原位保留 2 行门面（`import { … } from './03a-windows.js'` + `export { … }` 同一批绑定）。`03-factory.js` 同时去掉只被搬走段使用的 `mulberry32` import。
+- **探针同步（断言一条没动）**：`probe/audit-fix-unit.mjs` 的芯仔/滴水测试改读 `03a-windows.js`（`lattice=qing`、`latticeSegs_denglong(iw, ih, 3, 7)`、灯笼锦段不吃随机流），瓦当与滴水那条 `InstancedMesh(dg, MAT.ridge, drips.length)` 仍读 `03-factory.js`。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'03-factory.js': 856`（实测 528 ≤ 800，销账）；`03-factory.js :: makeChineseRoof`（317 行）仍在原处、照旧入账 ⇒ 模块债 **21 → 20**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批五行为等价证据行。
+- **数字同步**：模块 79 → 80（`src/03a-windows.js` 入 `sw.js` `MODULES`，`tools/gen-module-manifest.mjs --write` 重生成）；`CACHE` 桶 `suzhou-garden-v77` → `v78`；`srcLines` 50874 → 50890（`src/00c-ux.js` `DEMO_STATS`）；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`audit-fix-unit` 33 pass；`module-size-guard` ALL PASS（G2 20 个、G3 63 个全部入账）；`import-audit` PASS（80 模块）；`npm run check` PASS；`npx eslint .` 0 错；`sw-module-unit` 5 pass；`gate-tags-unit` / `gate-count-sync` / `docs-sentinel` / `ux-pure-unit` ALL PASS；`unit:core` 390 pass、`unit:light` 245 pass、`unit:actor` 17 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS（启动分段里 §4 建筑正常装配）。真 GPU 全量对批五后的树尚未重跑（上次留档见 STATUS「真 GPU 全量留档」）。
 ### 2026-12-18 · 硬化批四：`06j-mist`（雾絮场整簇搬家，第一笔还清的模块债）
 
 - **`src/06j-herbs.js` 844 → 659 行**：把末尾雾絮场簇（原 L658–844，187 行，逐字节原样）搬去新文件 **`src/06j-mist.js`**（200 行 = 头注释 7 行 + 5 个 import + 原文 187 行 + 空行）：`makeMistSpriteTex` / `MIST_WHITE` / `MIST` / `makeMistField`。外部依赖只有 `THREE`、`TAU`、`mulberry32`、`WIND`（`WIND.uWindVec`）、`POND_RADII`、`fbm3`；`WIND` 与 `fbm3` 只被雾簇用到，import 随搬走。

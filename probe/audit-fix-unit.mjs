@@ -269,11 +269,13 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.equal((blk.match(/rr\(/g) || []).length, 8);
   });
   test('polish8 灯笼锦芯仔与瓦当/滴水：带逃生口、合并为单网格', () => {
-    assert.match(s03, /\[\?&\]lattice=qing/);
-    assert.match(s03, /latticeSegs_denglong\(iw, ih, 3, 7\)/);
+    /* 2026-12-18 硬化批五：窗棂/小木作搬到 03a-windows.js（纯搬家），芯仔两条断言改读新文件；瓦当/滴水仍在 03-factory。 */
+    const s03w = rd('03a-windows.js');
+    assert.match(s03w, /\[\?&\]lattice=qing/);
+    assert.match(s03w, /latticeSegs_denglong\(iw, ih, 3, 7\)/);
     assert.match(s03, /\[\?&\]eavetile=plain/);
     assert.match(s03, /new THREE\.InstancedMesh\(dg, MAT\.ridge, drips\.length\)/);
-    const dl = s03.slice(s03.indexOf('export function latticeSegs_denglong'), s03.indexOf('/* 把线段集合变成'));
+    const dl = s03w.slice(s03w.indexOf('export function latticeSegs_denglong'), s03w.indexOf('/* 把线段集合变成'));
     assert.ok(!/\brnd\(\)|jr\(\)/.test(dl), '芯仔纹样必须确定性（不吃随机流）');
   });
   test('polish8 丝绸：color 仍取 FIG_PALETTE（figure-audit 判色不变），带 ?silk=0', () => {
