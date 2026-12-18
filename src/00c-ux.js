@@ -632,7 +632,7 @@ export function fwWordCount(raw){
 export const DEMO_STATS = Object.freeze({
   start: '2026-09-10',          // git log --reverse 第一条提交日
   asOf: '2026-12-17',           // 下面三项的快照日（gates/srcLines 由 gate-count-sync C8 守着；commits CI 浅克隆数不准，手动对）：git rev-list --count HEAD / cat src/*.js | wc -l / verify-all SUITES
-  commits: 675, srcLines: 51355, gates: 148,
+  commits: 675, srcLines: 51368, gates: 148,
 });
 export function demoStatsLine(nowMs, search, st = DEMO_STATS){
   let q = '';

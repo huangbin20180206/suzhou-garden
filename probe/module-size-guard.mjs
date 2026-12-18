@@ -37,7 +37,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
    软限模块：超出 800 行的全部现存模块。值 = 冻结上限；只许减不许增。
    硬限模块：超出 1500 行的现存模块 = 台账里值 > 1500 的那些，到期日见 HARD_EXPIRES。 */
 export const FROZEN_MODULES = Object.freeze({
-  '16-actors.js': 3422,   // 2026-12-18 批三十三：门外见面点（MEET_HOST/MEET_GUEST）+ 残雪门槛（VISIT_SNOW）+ 马车摆位工具（carPoint/carSeat/setRide）+ 马夫作业站位（routeToHorse/groomGoals/GUEST_ALIGHT）62 行搬去 16l-actor-car.js（3483→3422，只降；仍 >1500 属硬限、到期 2027-03-31）
+  '16-actors.js': 3268,   // 2026-12-18 批三十四：坐姿/对弈/抚琴/井边站位等姿态与手臂反解参数表（KNEEL/HALL_SIT+/COACH_SIT/CARRIAGE_SIT/GO_ARM/QIN_ARM/QIN_HAND/CHILD_WELL）151 行搬去 16m-actor-pose.js（3422→3268，只降；仍 >1500 属硬限、到期 2027-03-31）
   '11-loop.js': 3255,
   '12-env.js': 1879,
 });
