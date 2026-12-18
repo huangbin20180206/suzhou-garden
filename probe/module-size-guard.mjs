@@ -58,7 +58,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '08m-figure-makers.js :: makeScholar': 422,   // 2026-12-18 批二十六：随搬家改归属键（函数体未改，冻结值不变）；08b-figures.js 已降到 795 行 ≤800 于模块台账销账
   '08b-figures.js :: makeSeatedScholar': 270,
   '08c-aquatic.js :: buildAquatic': 683,
-  '08c-aquatic.js :: separateLilyPads': 210,
   '08f-macaw.js :: updateMacaws': 291,
   '11j-quality.js :: (anon#7)': 158,   // 2026-12-18 批四十四：随搬家改归属键（QOS 的 IIFE 箭头，原 11-loop.js :: (anon#30)；函数体逐字节未改，冻结值不变）
   '11-loop.js :: frameWork': 781,

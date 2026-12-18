@@ -306,110 +306,8 @@ function separateLilyPads(){
       pads.push({ im, i, x: wp.x, y: wp.y, z: wp.z, s: scl.x, r: PAD_R * scl.x, q: quat.clone() });
     }
   }
-  /* ── ⓪ 驳岸石避让（2026-11-07 老黄："夏季，池塘里面有几个植物穿模"）─────────────
-     现象：2 片叶盘被驳岸石顶穿，最深 9.2cm（石头顶 y=0.183，叶盘 y=0.063）。
-     为什么 clampAquaticToPond 的 BANK_MARGIN=1.30 没兜住：那个余量是按**岸线多边形**
-     （POND_RADII）算的，而驳岸石沿 POND_PTS 布点、jitter 取 0.88~1.04 倍 ⇒ 石头
-     可以**越过岸线往池心伸**。余量量的是"到理论岸线"，不是"到真实石头"。
-     （这与 06j 里 2026-10-06 三轮那条教训同源：向外出射线先撞到池内物件、
-       量出来的"岸石带宽度"不可信 —— 所以这里改量"石头到底戳没戳出盘面"。）
-     做法：对每片叶盘沿盘面 3 圈各打若干竖直向下的射线，量石头最高点比该处盘面高多少；
-     超出 3mm 就沿"池心 → 叶盘"方向把这片叶盘往外推，退到不戳为止（上限 1.2m，
-     推到上限还没解决就把它抬到石头之上 —— 抬比推安全，不会离开水面）。
-     ⚠️ 纯几何、零随机数；在分层之前做，后面的分层会基于新位置重算交叠。 */
-  const _rockMeshes = [];
-  world.traverse(o => { if (o.isInstancedMesh && o.material === MAT.riverStone) _rockMeshes.push(o); });
-  if (_rockMeshes.length){
-    const _rc = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
-    const _o = new THREE.Vector3();
-    for (const p of pads){
-      /* ⚠️ 采样圈必须与验收探针**同一套**（[[0,1],[0.25,8],[0.5,12],[0.75,16],[0.95,16]]）：
-         第一版只采 3 圈（0 / 0.45 / 0.85），避让按粗采样判"没戳"，验收按密采样仍测到
-         0.079m ⇒ 同一片叶盘一边说干净、一边说穿模。判据与修法用同一个量才是闭环。 */
-      for (let iter = 0; iter < 24; iter++){
-        let poke = -9;
-        for (const [frac, n] of [[0, 1], [0.25, 8], [0.5, 12], [0.75, 16], [0.95, 16]]){
-          for (let k = 0; k < n; k++){
-            const a = k / n * TAU;
-            const px = p.x + Math.cos(a) * p.r * frac, pz = p.z + Math.sin(a) * p.r * frac;
-            _o.set(px, p.y + Math.pow(frac, 2.2) * RIM * p.s + 2.0, pz);
-            _rc.set(_o, _down); _rc.far = 3.0;
-            const h = _rc.intersectObjects(_rockMeshes, false)[0];
-            if (!h) continue;
-            const padY = p.y + Math.pow(frac, 2.2) * RIM * p.s;
-            if (h.point.y - padY > poke) poke = h.point.y - padY;
-          }
-        }
-        if (poke <= 0.003) break;
-        /* 做法：**直接抬到石头之上**，不做水平推移。
-           第一版试过"沿池心方向往外推，推满 1.2m 还戳就抬"，实测推不干净：
-           推出去 0.06m/次、24 次，而石头在池边是一串（jitter 0.88~1.04 倍布点），
-           推过一块又撞下一块，最后仍残留 0.0725m。
-           抬升是**一次到位**且单调收敛的：叶盘本来就在水面 5~13cm 处浮动
-           （makePondPads 的 y 取 CFG.water+0.055~0.13），抬到石头顶之上只是
-           让它"叠在石头上"，视觉上就是一片叶子搁在岸边石头上 —— 真实荷塘里就是这样。
-           ⚠️ 上限 0.55m：再高就读作"叶子浮在半空"，宁可留一点接缝也不要飘。
-           ⚠️ 纯确定性的：不消耗任何随机数（铁律 1），也不依赖遍历顺序。 */
-        /* ⚠️ 抬升上限 0.55m —— 基准取**这片叶盘自己第一次进入本循环时的高度**
-           （p.baseY，不是 CFG.water：08c 里没有 import CFG，而且叶盘本来就在
-           水面 +5.5~13cm 浮动，用自身基准才算"额外抬了多少"）。
-           再高就读作"叶子浮在半空"，宁可留一点接缝也不要飘。 */
-        if (p.baseY === undefined) p.baseY = p.y;
-        const lift = Math.min(poke + 0.006, 0.55 - (p.y - p.baseY));
-        if (lift <= 0) break;                        // 已到抬升上限，认了
-        p.y += lift;
-      }
-    }
-  }
-  /* ── ⓪b 荷花花梗避让（2026-11-09 老黄："荷花穿模"，红框里那朵花插在叶盘正中间）─────
-     现象：13 处花梗穿过叶盘，最狠的两处离叶盘中心只有 0.07m / 0.15m
-     （花 (-0.24,0.51) 与叶盘 (-0.36,0.45) —— 等于从盘心直插进去），
-     近景就是"一朵花从荷叶里长出来、杆和叶子糊成一片"。
-     根因与上面坐标那件事同源：**两套东西各自独立随机布点、互不避让** ——
-       · 荷花（杆/萼/花头）在 06j 的 makeAquatic 循环里撒；
-       · 叶盘另外在 makePondPads 里沿 lotusSpots 撒，还有 makeAquatic 那 36 片。
-     两侧都不知道对方在哪，池腰那一带必然撞上。
-     修法：把叶盘从花梗上推开，推距 = 叶盘半径 + 杆半径 + 余量 − 当前中心距。
-       ⚠️ **不能像驳岸石那样往上抬**：花梗是从水面笔直竖到花头的一整根，
-          叶盘抬多高都还套在同一根杆上（抬起来反而更明显：一片叶子卡在半截杆上）。
-          水平推开是唯一正确的自由度。
-       ⚠️ 推开方向：沿"花梗 → 叶盘"连线往外；中心几乎重合时方向是噪声 ⇒
-          退到"叶盘 → 组原点"的方向（也不消耗随机数），实在没有才按索引定一个轴。
-       ⚠️ 纯几何、零随机数（铁律 1）；放在分层之前，后面的分层会基于新位置重算交叠。
-       ⚠️ 杆半径按实测最粗的那一档取 0.040（makeAquatic 的 CylinderGeometry 底半径），
-          再留 0.02 余量 —— 与"碟沿厚度"同量级，近景看不出来。 */
-  const _stems = [];
-  world.traverse(o => {
-    if (o.isMesh && !o.isInstancedMesh && o.material === MAT.lotusStem && o.name === 'lotusStem'){
-      const wp = o.getWorldPosition(new THREE.Vector3());
-      _stems.push({ x: wp.x, z: wp.z });
-    }
-  });
-  if (_stems.length){
-    const STEM_R = 0.040, GAP = 0.02;
-    for (let pass = 0; pass < 3; pass++){          // 推开一片可能撞进另一根，反复几轮收敛
-      let moved = false;
-      for (const p of pads){
-        for (const st of _stems){
-          const need = p.r + STEM_R + GAP;
-          let dx = p.x - st.x, dz = p.z - st.z;
-          let d = Math.hypot(dx, dz);
-          if (d >= need) continue;
-          if (d < 1e-4){
-            /* 中心几乎重合：改用"叶盘 → 组原点"方向（绝大多数叶盘离原点是米级距离） */
-            const gx = -p.im.matrixWorld.elements[12], gz = -p.im.matrixWorld.elements[14];
-            dx = p.x - gx; dz = p.z - gz; d = Math.hypot(dx, dz);
-            if (d < 1e-4){ dx = 1; dz = 0; d = 1; }   // 真的一点方向都没有了
-          }
-          const push = need - d + 0.004;
-          p.x += dx / d * push;
-          p.z += dz / d * push;
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-  }
+  lilyPadsRockClear(pads, RIM);   // 批七十三：原 L309–363 的 ⓪ 驳岸石避让段（55 行含设计注释）原样抽去同文件顶层私有 lilyPadsRockClear，原位调用
+  lilyPadsStemClear(pads);   // 批七十三：原 L364–412 的 ⓪b 荷花花梗避让段（49 行含设计注释）原样抽去同文件顶层私有 lilyPadsStemClear，原位调用
   const hitPair = (a, b) => {
     const need = PAD_R * (a.s + b.s) * 0.95;
     if (Math.hypot(a.x - b.x, a.z - b.z) >= need) return false;
@@ -693,6 +591,121 @@ loadAssetOnce('assets/Turtle.glb', 0.46, (src)=>{
     swimDucks.push(h);
   });
 }
+}
+
+/* 批七十三：叶盘避让 ⓪「驳岸石避让」—— 原 separateLilyPads 内联段（原 L309–363，55 行：设计注释 + _rockMeshes 收集 + 逐片 5 圈共 53 个竖直向下射线测石头顶高出盘面多少 + 一次抬到石头之上）逐行搬出、逐令牌未改。
+   只读形参 pads（separateLilyPads 里刚按世界坐标重建好的叶盘记录数组，逐片就地改 p.y / p.baseY）与 RIM（碟沿上翘量，原函数顶部 const RIM = 0.045）；
+   另读模块级 world / MAT / THREE / TAU。纯几何、零随机数，不增删实例、不碰实例矩阵（回写由调用者做）。 */
+function lilyPadsRockClear(pads, RIM){
+  /* ── ⓪ 驳岸石避让（2026-11-07 老黄："夏季，池塘里面有几个植物穿模"）─────────────
+     现象：2 片叶盘被驳岸石顶穿，最深 9.2cm（石头顶 y=0.183，叶盘 y=0.063）。
+     为什么 clampAquaticToPond 的 BANK_MARGIN=1.30 没兜住：那个余量是按**岸线多边形**
+     （POND_RADII）算的，而驳岸石沿 POND_PTS 布点、jitter 取 0.88~1.04 倍 ⇒ 石头
+     可以**越过岸线往池心伸**。余量量的是"到理论岸线"，不是"到真实石头"。
+     （这与 06j 里 2026-10-06 三轮那条教训同源：向外出射线先撞到池内物件、
+       量出来的"岸石带宽度"不可信 —— 所以这里改量"石头到底戳没戳出盘面"。）
+     做法：对每片叶盘沿盘面 3 圈各打若干竖直向下的射线，量石头最高点比该处盘面高多少；
+     超出 3mm 就沿"池心 → 叶盘"方向把这片叶盘往外推，退到不戳为止（上限 1.2m，
+     推到上限还没解决就把它抬到石头之上 —— 抬比推安全，不会离开水面）。
+     ⚠️ 纯几何、零随机数；在分层之前做，后面的分层会基于新位置重算交叠。 */
+  const _rockMeshes = [];
+  world.traverse(o => { if (o.isInstancedMesh && o.material === MAT.riverStone) _rockMeshes.push(o); });
+  if (_rockMeshes.length){
+    const _rc = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
+    const _o = new THREE.Vector3();
+    for (const p of pads){
+      /* ⚠️ 采样圈必须与验收探针**同一套**（[[0,1],[0.25,8],[0.5,12],[0.75,16],[0.95,16]]）：
+         第一版只采 3 圈（0 / 0.45 / 0.85），避让按粗采样判"没戳"，验收按密采样仍测到
+         0.079m ⇒ 同一片叶盘一边说干净、一边说穿模。判据与修法用同一个量才是闭环。 */
+      for (let iter = 0; iter < 24; iter++){
+        let poke = -9;
+        for (const [frac, n] of [[0, 1], [0.25, 8], [0.5, 12], [0.75, 16], [0.95, 16]]){
+          for (let k = 0; k < n; k++){
+            const a = k / n * TAU;
+            const px = p.x + Math.cos(a) * p.r * frac, pz = p.z + Math.sin(a) * p.r * frac;
+            _o.set(px, p.y + Math.pow(frac, 2.2) * RIM * p.s + 2.0, pz);
+            _rc.set(_o, _down); _rc.far = 3.0;
+            const h = _rc.intersectObjects(_rockMeshes, false)[0];
+            if (!h) continue;
+            const padY = p.y + Math.pow(frac, 2.2) * RIM * p.s;
+            if (h.point.y - padY > poke) poke = h.point.y - padY;
+          }
+        }
+        if (poke <= 0.003) break;
+        /* 做法：**直接抬到石头之上**，不做水平推移。
+           第一版试过"沿池心方向往外推，推满 1.2m 还戳就抬"，实测推不干净：
+           推出去 0.06m/次、24 次，而石头在池边是一串（jitter 0.88~1.04 倍布点），
+           推过一块又撞下一块，最后仍残留 0.0725m。
+           抬升是**一次到位**且单调收敛的：叶盘本来就在水面 5~13cm 处浮动
+           （makePondPads 的 y 取 CFG.water+0.055~0.13），抬到石头顶之上只是
+           让它"叠在石头上"，视觉上就是一片叶子搁在岸边石头上 —— 真实荷塘里就是这样。
+           ⚠️ 上限 0.55m：再高就读作"叶子浮在半空"，宁可留一点接缝也不要飘。
+           ⚠️ 纯确定性的：不消耗任何随机数（铁律 1），也不依赖遍历顺序。 */
+        /* ⚠️ 抬升上限 0.55m —— 基准取**这片叶盘自己第一次进入本循环时的高度**
+           （p.baseY，不是 CFG.water：08c 里没有 import CFG，而且叶盘本来就在
+           水面 +5.5~13cm 浮动，用自身基准才算"额外抬了多少"）。
+           再高就读作"叶子浮在半空"，宁可留一点接缝也不要飘。 */
+        if (p.baseY === undefined) p.baseY = p.y;
+        const lift = Math.min(poke + 0.006, 0.55 - (p.y - p.baseY));
+        if (lift <= 0) break;                        // 已到抬升上限，认了
+        p.y += lift;
+      }
+    }
+  }
+}
+
+/* 批七十三：叶盘避让 ⓪b「荷花花梗避让」—— 原 separateLilyPads 内联段（原 L364–412，49 行：设计注释 + _stems 收集世界 x/z + 至多 3 轮把中心距不足 杆半径+盘半径+余量 的叶盘沿连线水平推开）逐行搬出、逐令牌未改。
+   只读形参 pads（逐片就地改 p.x / p.z）；另读模块级 world / MAT / THREE。纯几何、零随机数；水平推是唯一正确的自由度（抬起来仍套在同一根杆上）。 */
+function lilyPadsStemClear(pads){
+  /* ── ⓪b 荷花花梗避让（2026-11-09 老黄："荷花穿模"，红框里那朵花插在叶盘正中间）─────
+     现象：13 处花梗穿过叶盘，最狠的两处离叶盘中心只有 0.07m / 0.15m
+     （花 (-0.24,0.51) 与叶盘 (-0.36,0.45) —— 等于从盘心直插进去），
+     近景就是"一朵花从荷叶里长出来、杆和叶子糊成一片"。
+     根因与上面坐标那件事同源：**两套东西各自独立随机布点、互不避让** ——
+       · 荷花（杆/萼/花头）在 06j 的 makeAquatic 循环里撒；
+       · 叶盘另外在 makePondPads 里沿 lotusSpots 撒，还有 makeAquatic 那 36 片。
+     两侧都不知道对方在哪，池腰那一带必然撞上。
+     修法：把叶盘从花梗上推开，推距 = 叶盘半径 + 杆半径 + 余量 − 当前中心距。
+       ⚠️ **不能像驳岸石那样往上抬**：花梗是从水面笔直竖到花头的一整根，
+          叶盘抬多高都还套在同一根杆上（抬起来反而更明显：一片叶子卡在半截杆上）。
+          水平推开是唯一正确的自由度。
+       ⚠️ 推开方向：沿"花梗 → 叶盘"连线往外；中心几乎重合时方向是噪声 ⇒
+          退到"叶盘 → 组原点"的方向（也不消耗随机数），实在没有才按索引定一个轴。
+       ⚠️ 纯几何、零随机数（铁律 1）；放在分层之前，后面的分层会基于新位置重算交叠。
+       ⚠️ 杆半径按实测最粗的那一档取 0.040（makeAquatic 的 CylinderGeometry 底半径），
+          再留 0.02 余量 —— 与"碟沿厚度"同量级，近景看不出来。 */
+  const _stems = [];
+  world.traverse(o => {
+    if (o.isMesh && !o.isInstancedMesh && o.material === MAT.lotusStem && o.name === 'lotusStem'){
+      const wp = o.getWorldPosition(new THREE.Vector3());
+      _stems.push({ x: wp.x, z: wp.z });
+    }
+  });
+  if (_stems.length){
+    const STEM_R = 0.040, GAP = 0.02;
+    for (let pass = 0; pass < 3; pass++){          // 推开一片可能撞进另一根，反复几轮收敛
+      let moved = false;
+      for (const p of pads){
+        for (const st of _stems){
+          const need = p.r + STEM_R + GAP;
+          let dx = p.x - st.x, dz = p.z - st.z;
+          let d = Math.hypot(dx, dz);
+          if (d >= need) continue;
+          if (d < 1e-4){
+            /* 中心几乎重合：改用"叶盘 → 组原点"方向（绝大多数叶盘离原点是米级距离） */
+            const gx = -p.im.matrixWorld.elements[12], gz = -p.im.matrixWorld.elements[14];
+            dx = p.x - gx; dz = p.z - gz; d = Math.hypot(dx, dz);
+            if (d < 1e-4){ dx = 1; dz = 0; d = 1; }   // 真的一点方向都没有了
+          }
+          const push = need - d + 0.004;
+          p.x += dx / d * push;
+          p.z += dz / d * push;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
 }
 
 /* 批六十九：Macaw 翅膀权重烘焙（aWing）—— 原 loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {…}) 回调内联段（原 L555–608，54 行）逐行搬出、逐令牌未改。
