@@ -18,7 +18,8 @@ import { scene, camera } from './stubs/scene.mjs';
 import { groundHeight } from './stubs/water.mjs';
 import { SIM_CAR } from './stubs/stable.mjs';
 
-const SRC08D = fs.readFileSync(new URL('../../src/08d-tour.js', import.meta.url), 'utf8');
+/* 硬化批十三：WALK_ROUTE 随「步行环线 / 机位」整簇搬到 08g-walk-cam.js（08d-tour 只留门面 import/export，不再有 `export const WALK_ROUTE = [` 字面量）。 */
+const SRC08D = fs.readFileSync(new URL('../../src/08g-walk-cam.js', import.meta.url), 'utf8');
 const m = SRC08D.match(/export const WALK_ROUTE = (\[[\s\S]*?\]);/);
 const WALK_ROUTE = new Function('return ' + m[1].replace(/\/\/[^\n]*/g, ''))();
 export const ENV = { hour: 10, doy: 191, weather: 'clear', cur: { rainAmount: 0, snowAmount: 0, snowCover: 0 } };

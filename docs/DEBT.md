@@ -21,7 +21,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 14 个）
+## 模块债（> 800 行，共 13 个）
 
 | 模块 | 行数 | 档位 | 处置 |
 |---|---:|---|---|
@@ -31,7 +31,6 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `12-env.js` | 1879 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
 | `14-props.js` | 1299 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `01-materials.js` | 1183 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
-| `08d-tour.js` | 1160 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `15f-flower-garden.js` | 1148 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `12b-sky.js` | 1125 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `15c-horse-life.js` | 1112 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
@@ -73,9 +72,9 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `(anon#2)` | 246 | `16-actors.js` |
 | `(anon#21)` | 236 | `15c-horse-life.js` |
 | `(anon#22)` | 233 | `15c-horse-life.js` |
-| `buildViewpoints` | 211 | `08d-tour.js` |
+| `buildViewpoints` | 211 | `08g-walk-cam.js` |
 | `separateLilyPads` | 210 | `08c-aquatic.js` |
-| `(anon#8)` | 207 | `08d-tour.js` |
+| `(anon#8)` | 207 | `08g-walk-cam.js` |
 | `mergeStatics` | 195 | `09-lights.js` |
 | `makeStoneTableSet` | 195 | `14-props.js` |
 | `makeWisteria` | 180 | `06j-herbs.js` |
@@ -124,6 +123,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批十 | `src/15h-horse-skin.js`（原 15b-horse-rig.js L493–964，472 行原文逐字节未改：「补零件 + 上花纹 + 伪蒙皮」—— `taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry` / `horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`；只吃 THREE / mergeGeometries / mulberry32；头注释 8 行 + 2 行 import + 空行 + 472 行原文，482 行） | 拆前 `15b-horse-rig.js` 1006 行 → 拆后 537 行（原位留 3 行门面：注释 + import + export 同一批绑定十名；`15-stable.js` / `15c-horse-life.js` 调用方零改动；去掉只被搬出段用到的 `mergeGeometries` 与 `mulberry32` import）⇒ ≤800 销账；函数键 `'15b-horse-rig.js :: applyTinkerPose': 126` 保留，新文件无 >120 行函数（decorateHorseGeometry 95 / bakeHorseShading 84 / installHorseRig 84）；`import-audit` PASS（85 模块）、`eslint` 0 错、`npm run check` PASS（85 模块）、`module-size-guard` ALL PASS（模块债 15 · 函数债 63）、`sw-module-unit` 5 pass、`art-license-unit` + `sound-module-unit` + `runtime-edge-unit` 50 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批十一 | `src/15i-stable-road.js`（原 15e-stable.js L18–762，745 行原文逐字节未改：「院外两条花街路 + 路旁石灯笼桩位表 / 预建灯」—— `makeStableExitRoad` / `stableRoadLampSpots` / `prebuildStableRoadLamps` / `makeStableRoad`，连同块内原有的 `import { STABLE_ROAD_PTS, STABLE_EXIT_PTS } from './15a-shared.js'` / `import { markArtLicense } from './art-license.js'` / `export { STABLE_ROAD_PTS, STABLE_EXIT_PTS }` 三行原样在内；头注释 7 行 + 9 行 import + 空行 + 745 行原文，762 行） | 拆前 `15e-stable.js` 1305 行 → 拆后 560 行（只留 `makeStable` 马厩整组 + 它用到的 import；原位留 3 行门面：注释 + import + export 同一批绑定六名；`15-stable.js` 门面与 `08-assemble.js` 调用方零改动；源文件 import 收敛为 makeStable 真正用到的 8 条，去掉只被搬出段用到的 `mergeGeometries` / `mulberry32` / `pavingNormalTex` / `loadAssetOnce` / `ACTIVE_QUALITY / renderer / world` / `worldLights` / `markCasterBoxDirty` / `box`）⇒ ≤800 销账；函数键 `makeStableExitRoad` 121、`makeStableRoad` 511 改归属到 `15i-stable-road.js`（冻结值不变），`makeStable` 537 留在 `15e-stable.js`；新文件 >120 行函数仅 makeStableExitRoad 121 与 makeStableRoad 511 两键（已入账），stableRoadLampSpots 23 / prebuildStableRoadLamps 23 不入账；`probe/art-license-unit.mjs` ④ 改读 `src/15i-stable-road.js`（断言本身未改）；`import-audit` PASS（86 模块）、`eslint` 0 错、`npm run check` PASS（86 模块）、`module-size-guard` ALL PASS（模块债 14 · 函数债 63）、`sw-module-unit` 5 pass、`art-license-unit` + `sound-module-unit` + `runtime-edge-unit` 50 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批十二 | `src/12k-gates.js`（原 12a-presets.js L975–1430 共 456 行原文逐字节未改：「叠加特效的统一门控 / 自然节拍门控 / 余韵状态机」—— `waterSunGates` / `fxGates` / `dewWebGate` / `dewWebLayout` / `FIREFLY_WX` / `natureGates` / `windNature` / `lotusDropK` / `koiBreachRate` / `KOI_SWIM` 与 `koiSpeedMul` / `koiDepthBase` / `koiCruiseDepth` / `koiBreachWeight` / `koiPitchTarget` / `koiBeat` / `koiOrbitDir` / `soundPlan` / `footstepVoice` / `HUMID_DEFAULT` / `airHumidity` / `aerialFromHumidity` / `LINGER` / `lingerInit` / `lingerReset` / `lingerStep` / `SURFACE_EPS` / `SurfaceGate` / `lingerEff`，连同私有 `_slew` / `_SG_N`；再加同文件 L686–692 共 7 行的纯数学小件 `_clamp01` / `_sstep` / `sunAltDeg`——仅给原私有的 `_clamp01` / `_sstep` 补 `export` 关键字；头注释 7 行 + 7 行小件 + 1 空行 + 456 行原文 = 471 行，零 import） | 拆前 `12a-presets.js` 1430 行 → 拆后 972 行（原位留门面：L683–687 五行注释+import+export 取回 `_clamp01` / `_sstep` / `sunAltDeg`，L970–972 三行注释+import+export 转出 29 个门控名；原尾巴不在其余代码里被引用，依赖方向单向 12a → 12k 无环，调用方 `12-env` / `12e-precip` / `12i-ambient` / `11-loop` / `11c-ux` / `11d-sound` 与探针零改动） | 12a 仍 >800 ⇒ 模块债仍 14 个，但台账冻结值只降：`'12a-presets.js': 1430 → 972`（G2 14 个全部在台账内且未增长）；函数债仍 63（`applyWeatherTo` 135 留 12a，12k 内最大函数 fxGates 45 行未入账） | 门仓与证据：`module-size-guard` ALL PASS（6 判据 + 8 自检）；`import-audit` PASS（87 模块）；`npm run check` PASS（87 模块）；`npx eslint .` exit 0；`sw-module-unit` 5 pass（MODULES 87 件、CACHE v84→v85）；`env-blend-unit` + `env-nature-unit` + `env-state-unit` + `sound-module-unit` + `audit-fix-unit` + `unit-pure` + `ux-pure-unit` 七文件 175 pass 0 fail。 |
+| 批十三 | `src/08g-walk-cam.js`（原 08d-tour.js L19–573 共 555 行原文逐字节未改：「巡游观鱼者的闭合步行路径 + 机位飞行 / 开场运镜 / 机位表」—— `WALK_ROUTE`（32 航点环线，含 `HOOKS.walkRoute = WALK_ROUTE;` 发布）/ `WALK_PATH` 与 `buildWalkPath`（81 行，射线实测逐点高度）/ `walkPointAt` / `WALKERS` 与 `WALK_SPEED`·`WALK_TURN`·`WALK_STRIDE`·`WALK_BOB`·`WALK_SWAY` / `CAM_FLY` 单段飞行状态机 `flyTo`·`cancelCamFly`·`updateCamFly`·越墙中间点 `wallArcPoint` / `INTRO` 三段开场运镜 `introActive`·`introStart`·`introCancel`·`updateIntro`·`introMaybeAuto` 及三条 introCancel 监听器 / `VIEWPOINTS` 与 `buildViewpoints`（211 行）/ 匿名 IIFE（207 行）/ `gotoViewpoint`；头注释 9 行 + import 8 行 + 空行 1 + 原文 555 = 573 行，新文件不反向 import 08d-tour） | 拆前 `08d-tour.js` 1160 行 → 拆后 608 行（原位留门面：L5–22 注释+import 收窄+import 23 名+export 同一批 23 名；import 排在 08d 所有 import 之后 ⇒ 08g 模块体求值时点不变；留下的后半是「带字幕巡游 + ?demo=1 演示动线」587 行；调用方 `08-assemble` / `08b-figures` / `11c-ux` / `11-loop` / `12-env` / `main` 与探针零改动；`probe/_actor-sim/sim.mjs` 的 `SRC08D` 改读 `src/08g-walk-cam.js`） | 608 ≤ 800 ⇒ 模块债 14 → **13**（第九笔真正还掉）：台账删 `'08d-tour.js': 1160` 销账；函数键 `'08d-tour.js :: buildViewpoints': 211` / `'08d-tour.js :: (anon#8)': 207` 改名到 `08g-walk-cam.js`（函数体原文未动、匿名序号仍 #8）；函数债仍 63 | 门仓与证据：`module-size-guard` ALL PASS（6 判据 + 8 自检，G2 13 个 / G3 63 个全部入账且未增长）；`import-audit` PASS（88 模块）；`npm run -s check` PASS（88 模块）；`npx eslint .` exit 0；`sw-module-unit` 5 pass（MODULES 88 件、CACHE v85→v86）；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass；`ux-pure-unit` 33 pass；`gate-count-sync` / `docs-sentinel` ALL PASS。 |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 
