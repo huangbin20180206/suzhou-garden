@@ -38,7 +38,7 @@ import { _poseQ, _SB, setS, setSetA, setArmCtx, armBaseXOf, armBaseZOf, handBase
 import { updateGroomBelt, sampleFloor, sampleFloorNear, ARM_DOWN, RELAXED_ARM, SIT_ARM, TEA_SIT_ARM } from './16d-actor-finish.js';
 /* 2026-12-17 硬化批三：人物定义表 DEFS_RAW 与它的路线常量搬到 16e-actor-defs.js（纯搬家，逐行未改）。WALK_K / HOST_GREET_PTS 仍在本文件多处使用，只读导入。 */
 import { WALK_K, HOST_GREET_PTS } from './16e-actor-defs.js';
-import { GROOM_H, _gA, HORSE_AVOID, groomHorse, horsePose, horseOffset, pushOutOfHorses, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';
+import { GROOM_H, horsePose, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';   // 批三十三：_gA/HORSE_AVOID/groomHorse/horseOffset/pushOutOfHorses 随 groomGoals/routeToHorse 改由 16l 导入，本文件不再用
 export { allHorseCapsules, groomCars, groomOccupied, groomPath };   // 批二十七：绑定来自 16f-actor-groom.js，原样转出（probe/stable-regression-guard.mjs 的 nav.* 调用零改动）
 import { ACTORS, _t, STEP_LEN, GAIT, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, SWING_STOP, SWING_DIR_ON, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
 import { SIDES } from './16h-actor-load.js';   // 批二十九：GLB 人物装载 loadActor（256 行）+ SIDES 搬去 16h-actor-load.js
@@ -46,6 +46,7 @@ import { buildActors, buildSeatedActors, DEFS, seatedDefs } from './16i-actor-ro
 export { buildActors, buildSeatedActors, DEFS, seatedDefs };   // 批三十：绑定来自 16i-actor-roster.js，原样转出（08-assemble.js 导入与 probe/_actor-sim/hooks.mjs 的 EXTRA 零改动）
 import { tickRoute, walkerPos, stepBlocked, yieldNow } from './16j-actor-route.js';   // 批三十一：让行（YIELD/walkerPos/stepBlocked/yieldNow）+ 跟随 tickFollow + 航点巡游 tickRoute 搬去 16j-actor-route.js
 import { PAIR, SEAT, yawToOther, offsetPath, pathTable, pathAt, giveRoute, seatOne, drivePair } from './16k-actor-pair.js';   // 批三十二：并排同行（PAIR/drivePair）+ 入座（SEAT/seatOne）+ 路径工具（yawToOther/offsetPath/pathTable/pathAt/giveRoute）搬去 16k-actor-pair.js
+import { MEET_HOST, MEET_GUEST, VISIT_SNOW, carPoint, carSeat, setRide, routeToHorse, groomGoals, GUEST_ALIGHT } from './16l-actor-car.js';   // 批三十三：门外见面点/残雪门槛/马车摆位工具（carPoint/carSeat/setRide）/马夫作业（routeToHorse/groomGoals/GUEST_ALIGHT）搬去 16l-actor-car.js
 
 let _envRefWarned = false;      // ENV_REF.env 缺失只喊一次（否则每帧刷屏）
 /* 右手自然垂放时补半圈：绑定姿势的右手掌朝外（2026-10-29 老黄侧面截图），
@@ -438,8 +439,6 @@ const VISCAR = {
     最后主人返回凉亭站在抚琴人旁边听琴。"
    石狮在 (±2.55, 23.25)、门前铺装平台 x∈[−2,2] / z∈[23.10,24.55]（实测台面 −0.36~−0.28），
    所以两个见面点都落在平台上、狮子内侧，不会踩到狮子或挡在门洞正中。 */
-const MEET_HOST = [-0.75, 23.60];        // 主人在门外恭候（西侧、雌狮内侧）
-const MEET_GUEST = [0.75, 24.35];        // 客人下车后走到的位置（东侧、雄狮内侧）
 /* 主人出迎：原 S2 路线 + 穿月洞门（洞口半径 1.62、门槛顶 0.22）到门外 */
 const HOST_GREET_OUT_PTS = [...HOST_GREET_PTS, [0, 21.2], [0, 22.5], MEET_HOST];
 /* 门外作揖后并排进园：从平台起步穿月洞门，再并回原并排线（PAIR.pts 起点 = 门内 (0,19.75)） */
@@ -587,69 +586,9 @@ function visitWeatherOK(){
   if (snowFast > VISIT_SNOW.fast || snowGround > VISIT_SNOW.ground) return false;
   return true;
 }
-/* 到访的残雪门槛（见 visitWeatherOK）：石面要化净、地面化过半 */
-const VISIT_SNOW = { fast: 0.05, ground: 0.5 };
 
-/* 车局部点 → 世界（车的 +z 是车头方向） */
-function carPoint(P, lx, lz){
-  const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
-  return { x: P.x + lx * c + lz * s, z: P.z - lx * s + lz * c };
-}
-function carSeat(P, local){
-  const q = carPoint(P, local.x, local.z);
-  return { x: q.x, y: P.y + (local.y || 0), z: q.z, yaw: P.yaw };
-}
-/* 让人物"坐在车上/站在车夫位"：之后每帧由 tickCarriage 重写 ride（车动人也动）。 */
-function setRide(a, P, local, sit){
-  const q = carSeat(P, local);
-  a.ride = q;
-  a.pos.x = q.x; a.pos.z = q.z; a.y = q.y; a.yaw = q.yaw;
-  a.arrived = false; a.walkOff = true; a.moveW = 0; a.moved = 0;
-  a.sitTarget = sit ? 1 : 0;
-}
 
-function routeToHorse(a, goal, h, speed){
-  const from = [a.pos.x, a.pos.z];
-  const pts = groomPath(from, goal, h || groomHorse());
-  if (!pts){
-    a.def.route = null; a.walkOff = true; a.arrived = false;
-    if (window.__groomRouteTrace) console.warn('[groom-route] 无安全路径，等待重试', from, goal);
-    return false;
-  }
-  giveRoute(a, pts, speed, 0);
-  if (window.__groomRouteTrace) console.log('[groom-route] 安全路线 ' + JSON.stringify(pts));
-  return true;
-}
-/* 四个"实时站位"（全部相对马此刻的位置）；没有马就是 null（退回原来站桩） */
-const _gGoal = { feed: [0, 0], brush: [0, 0], idle: [0, 0], muzzle: [0, 0] };
-function groomGoals(C){
-  const H = groomHorse();
-  if (!H) return null;
-  const p = horseOffset(H, C.feedFwd, C.feedLat, _gA);
-  _gGoal.feed[0] = p.x; _gGoal.feed[1] = p.z;
-  const b = horseOffset(H, C.brushFwd, C.brushLat, _gA);
-  _gGoal.brush[0] = b.x; _gGoal.brush[1] = b.z;
-  const i = horseOffset(H, C.standFwd, C.standLat, _gA);
-  _gGoal.idle[0] = i.x; _gGoal.idle[1] = i.z;
-  const m = horseOffset(H, C.muzzleFwd, 0, _gA);
-  _gGoal.muzzle[0] = m.x; _gGoal.muzzle[1] = m.z;
-  /* 站位若压在别的马身上，先推出来。原为每帧一个 fix 闭包 + pushOutOfHorses 每次新数组；
-     现在 pushOutOfHorses 直接写回 pt（先读完两个分量再写，与原"取回再赋值"等价）。 */
-  const gf = _gGoal.feed, gb = _gGoal.brush, gi = _gGoal.idle;
-  pushOutOfHorses(gf[0], gf[1], H, HORSE_AVOID, gf);
-  pushOutOfHorses(gb[0], gb[1], H, HORSE_AVOID, gb);
-  pushOutOfHorses(gi[0], gi[1], H, HORSE_AVOID, gi);
-  _gGoal.H = H;
-  return _gGoal;
-}
 
-/* 给访客路线（马车版）：
-   下车点在东侧草地 → 绕过停在门口的马车 → 并回石板路 → 门内。
-   ⚠️ 不能直接用 STABLE_ROAD_PTS[0]=(40,4.2)：那一点正好被停着的车占住。 */
-/* 2026-10-29：终点改到**院门外**（石狮旁的平台）——主人到那里迎他。
-   原来最后一截 [0,23.55]→[0,20.90] 是穿月洞门走到门内，现在不进门了。 */
-const GUEST_ALIGHT = [[41.20, 4.20], [41.50, 5.40], [40.90, 6.60], [39.80, 8.60],
-                      ...STABLE_ROAD_PTS.slice(1), MEET_GUEST];
 /* 2026-10-29：GUEST_BACK_PTS 取代旧的 GUEST_HOME2（旧表从门内出发；见文件上方的路线常量）。 */
 
 /* ── 马车/马夫的子状态机 ─────────────────────────────────────────────────────
