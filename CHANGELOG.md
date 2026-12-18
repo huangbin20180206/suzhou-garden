@@ -17,6 +17,13 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批六：`01c-textures-flora`（花木/器物/宫灯贴图整簇搬家，第三笔还清的模块债）
+
+- **`src/01b-textures.js` 881 → 529 行**：把尾部花木/器物/宫灯贴图簇（原 L525–881，357 行原文，含其横幅注释）搬去新文件 **`src/01c-textures-flora.js`**（365 行 = 7 行头注释 + 2 行 import + 空行 + 357 行原文）：`makeWillowCurtainTex` / `makePeachPetalTex` / `makeLotusPetalTex` / `makePlumPetalTex` / `makePlumBarkTex` / `makeBlueWhiteTex` / `makePalaceSilkTex` / `makeLampGlowTex` 与 4 个懒缓存 `_peachPetalTex` / `_lotusPetalTex` / `_plumPetalTex` / `_plumBarkTex`（函数体、注释逐字节未改；`export` 关键字原样随行）。只依赖 `THREE` 与 `mulberry32` / `TAU`（局部固定种子，不碰全局随机流 `rnd()` / `rr()`）。
+- **调用方零改动**：`01-materials.js` 仍从 `./01b-textures.js` 取这 8 个名字 —— `01b-textures.js` 末尾保留 3 行门面（注释 + `import { … } from './01c-textures-flora.js'` + `export { … }` 同一批绑定）；`01b-textures.js` 前半贴图仍在用 `mulberry32` / `TAU`，两个 import 原样保留（`eslint` 0 错可证无未用导入）。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'01b-textures.js': 881`（实测 529 ≤ 800，销账）；01b 原本没有 >120 行的带块体函数入账 ⇒ 模块债 **20 → 19**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批六证据行。
+- **数字同步**：模块 80 → 81（`src/01c-textures-flora.js` 入 `sw.js` `MODULES`，`tools/gen-module-manifest.mjs --write` 重生成）；`CACHE` 桶 `suzhou-garden-v78` → `v79`；`srcLines` 50890 → 50903；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（81 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 19 个、G3 63 个全部入账）；`sw-module-unit` 5 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS（贴图与材质全量装配正常）；`unit:core` / `unit:light` / `unit:actor`、`gate-tags-unit`、`ux-pure-unit`、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批六后的树尚未重跑。
 ### 2026-12-18 · 硬化批五：`03a-windows`（窗棂与小木作整簇搬家，第二笔还清的模块债）
 
 - **`src/03-factory.js` 856 → 528 行**：把窗棂格心 + 小木作整簇（原 L467–797，331 行原文）搬去新文件 **`src/03a-windows.js`**（344 行 = 8 行头注释 + 4 行 import + 空行 + 331 行原文 + 尾空行）：纹样样条 `latticeSegs_bujunjin` / `zhiLing` / `iceCrack` / `qingStyle` / `denglong`、`LATTICE_STYLE`、`buildLatticeMesh`、`makeRailing`（内部用）、对外 6 个符号 `makeQueTu` / `makeGuaLuo` / `makeJiangnanWindow` / `makeChangChuang` / `makeLatticePanel` / `LATTICE_STYLE` 只补 `export` 关键字，函数体逐字节未改。依赖 `THREE` / `mergeGeometries` / `mulberry32` / `MAT` 及同一工厂的 `mesh` / `box` / `instancedBoxes`（只读，单向 03a → 03-factory，无环）。

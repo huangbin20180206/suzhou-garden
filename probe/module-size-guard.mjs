@@ -54,7 +54,6 @@ export const FROZEN_MODULES = Object.freeze({
   '08-assemble.js': 1019,
   '15b-horse-rig.js': 1006,
   '06h-rock.js': 923,
-  '01b-textures.js': 881,
   '04-buildings.js': 858,
   '11c-ux.js': 807,
 });
