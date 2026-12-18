@@ -49,7 +49,6 @@ export const HARD_EXPIRES = '2027-03-31';
 /* 超软限函数台账：键 = `文件 :: 函数名`，值 = 冻结上限（行）。只许减不许增。 */
 export const FROZEN_FUNCTIONS = Object.freeze({
   '02-scene.js :: makeSkyMat': 259,
-  '02-scene.js :: makeRainbowMesh': 176,
   '03-factory.js :: makeChineseRoof': 317,
   '04-buildings.js :: makeYuanxiangHall': 488,
   '05-water.js :: makePond': 176,

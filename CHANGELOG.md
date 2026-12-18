@@ -17,6 +17,16 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次六十二：`02-scene` `makeRainbowMesh` 抽私有 `rainbowArchMaterial`（176 → 101 行，函数债 46 → 45）
+
+已经合入。目标：函数债第十八笔连续销账（63 → 45）。`makeRainbowMesh` 176 行（世界空间大拱虹带：r≈68m 的 128×5 网格 + ShaderMaterial）超函数软限七十五，文件 742 行 ≤800 不在模块台账——原地把其中 76 行的虹带材质 `new THREE.ShaderMaterial({ … })` 保持原缩进逐行抽成同文件私有函数 `rainbowArchMaterial`，`makeRainbowMesh` 降到 101 行入限销账。
+- **搬了什么**：`src/02-scene.js` 原 L592–667（76 行 `const mat = new THREE.ShaderMaterial({ … });`：`uniforms:{ uRainbow:0.0, uTime:0, uBright:2.10, uAlphaC:0.75 }`（含第十四轮扫描定值的整段注释）、`vertexShader` 的 `attribute float aT; varying float vT; …`、`fragmentShader` 的七色内紫外红 `mix/smoothstep` 链 + 饱和度 1.10 + `col = spSat * uBright` + 径向羽化 `smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.95, 1.0, t))` + `alpha = uRainbow * breathe * edge * uAlphaC` + `if (alpha < 0.012) discard`、`customProgramCacheKey: () => 'rainbow-arch-v12'`、`side: THREE.DoubleSide`、`transparent: true`、`depthWrite: false`、`depthTest: true`、`fog: false`）→ `function rainbowArchMaterial(){ … return mat; }`（L607–685，acorn 79 行；头注释 5 行说明 uniforms/shader/键/它只依赖模块级 THREE）。helper 置于 `makeRainbowMesh` 闭括号之后空一行（`export const rainbowMesh = makeRainbowMesh();` 之后、下一个注释块之前）。
+- **为什么这么切**：虹带材质是一整块纯数据 + 纯函数字面量（模板串 shader 与缓存键），只引用模块级 `THREE`，不读 `makeRainbowMesh` 的任何局部量（`CAM_POS/CAM_AZ/DIST/R/T0/T1/BAND/SEG_T/SEG_S/dirH/right/archTopY/C/pos/tArr/idx/geo/m` 全留在原位）。着色器源码、`customProgramCacheKey` 键、uniform 初值、混合/深度标志逐字节未改（`afterrain-guard` 的负例自检直接改 `uBright.value`、`12-env` 写 `uRainbow`、`11-loop` 推 `uTime` 的对象仍是同一个 `mat`）。导出签名 `makeRainbowMesh()` 与 `export const rainbowMesh` 不变；未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点 `const mat = rainbowArchMaterial();`（带批六十二注释）位于原声明处；`makeRainbowMesh` 176 → **101 行**（L499–599）；`rainbowArchMaterial` 79 行 < 120 不入账；`src/02-scene.js` 742 → **752 行**（≤800）。
+- **行为等价自证**：脚本 `outputs/_diag/extract-rainbowmaterial-20261218.mjs` 正变换后逆向还原（调用行还原回 76 行 `const mat = new THREE.ShaderMaterial({ … });`、删 helper 与注释）与备份 `outputs/_diag/02-scene.js.before-cor62-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 2 files changed, 17 insertions(+), 8 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'02-scene.js :: makeRainbowMesh': 176`（降到限内 ⇒ 销账）；G3 超软限函数 46 → **45** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51698 → **51708**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeRainbowMesh` 行、表头 45、新增批六十二证据行）、`CHANGELOG.md` 已同步（先全锚点只读预检、再整批内存改、全命中才写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 45 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次六十一：`06j-herbs` `makeWisteria` 抽私有 `wisteriaSprays`（180 → 109 行，函数债 47 → 46）
 
 已经合入。目标：函数债第十七笔连续销账（63 → 46）。`makeWisteria` 180 行（紫藤重建版：老藤沿梁 + 短花茎 + 真·总状花序）超函数软限七十五，文件 658 行 ≤800 不在模块台账——原地把花茎/花穗生成段（原 72 行 `for (let i = 0; i < count; i++){ … }`）保持原缩进逐行抽成同文件私有函数 `wisteriaSprays`，`makeWisteria` 降到 109 行入限销账。

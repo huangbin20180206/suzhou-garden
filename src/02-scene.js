@@ -589,6 +589,22 @@ function makeRainbowMesh(){
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aT', new THREE.Float32BufferAttribute(tArr, 1));
   geo.setIndex(idx);
+  const mat = rainbowArchMaterial();   // 批六十二：原 L592–667（76 行虹带 ShaderMaterial）原样抽去同文件私有 rainbowArchMaterial
+  const m = new THREE.Mesh(geo, mat);
+  /* ⚠️ 虹 −1 **小于** 远山卡片的 0 ⇒ 虹**先画**、山后画 ⇒ **山压虹**（有意，别翻；
+     理由与取证见 07-ground 的 renderOrder 长注释 / 08-assemble 的「看彩虹」机位注释）。 */
+  m.renderOrder = -1;
+  m.frustumCulled = false;
+  return m;
+}
+export const rainbowMesh = makeRainbowMesh();
+
+/* 批六十二：makeRainbowMesh 的虹带材质（原 L592–667 共 76 行 `const mat = new THREE.ShaderMaterial({ … });`）原样抽出的同文件私有件，保持原缩进逐令牌未改：
+   uniforms 四枚（uRainbow 由 12-env applyEnv 写、uTime 由 11-loop 每帧推、uBright:2.10 / uAlphaC:0.75 第十四轮扫描定值）；
+   vertexShader 传 aT→vT，fragmentShader 七色内紫外红 + 饱和度 1.10 + 径向羽化 5% + alpha<0.012 discard；
+   customProgramCacheKey 'rainbow-arch-v12'（改 shader 源必须换键）、DoubleSide、transparent、depthWrite:false、depthTest:true、fog:false。
+   本件不读 makeRainbowMesh 的任何局部量（只用模块级 THREE）；调用点在原声明处，返回同一个 mat 供 new THREE.Mesh(geo, mat) 使用。 */
+function rainbowArchMaterial(){
   const mat = new THREE.ShaderMaterial({
     uniforms:{
       uRainbow:{value:0.0},                    // 由 12-env applyEnv 写（×时段乘子 rainbowMul）
@@ -665,14 +681,8 @@ function makeRainbowMesh(){
     depthTest: true,          // 近景园景（写深度的不透明网格）照常挡虹；山不写深度（见 07-ground）
     fog: false,
   });
-  const m = new THREE.Mesh(geo, mat);
-  /* ⚠️ 虹 −1 **小于** 远山卡片的 0 ⇒ 虹**先画**、山后画 ⇒ **山压虹**（有意，别翻；
-     理由与取证见 07-ground 的 renderOrder 长注释 / 08-assemble 的「看彩虹」机位注释）。 */
-  m.renderOrder = -1;
-  m.frustumCulled = false;
-  return m;
+  return mat;
 }
-export const rainbowMesh = makeRainbowMesh();
 /* ⚠️ 视觉层不参与任何射线判定（雾团 2026-09-28 显式 raycast=()=>{} 的同款先例）：
    这层半径 300m 的球壳罩住全场，不关 raycast 会把所有朝天的射线先拦下 ——
    mist-guard 找"山脊上方的天空"（认定半径 420 的天空球）整批 0 列就是它挡的
