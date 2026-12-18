@@ -4,7 +4,7 @@
 // 「窄屏」这个判定散落在**六处**，每一处都必须同值，否则产品会自相矛盾：
 //   index.html  4 条 @media (max-width:768px),(hover:none)   —— CSS 版式
 //   src/main.js                    isNarrow()  的 matchMedia  —— 面板分组折叠
-//   src/11-loop.js   guideTouchUI / _mqNarrow 的 matchMedia  —— 引导与触控 UI
+//   src/11h-guide.js guideTouchUI / _mqNarrow 的 matchMedia  —— 引导与触控 UI（批四十二从 11-loop 搬来；11-loop 余部仍有 _mqNarrow）
 //   src/11c-ux.js                  速览条的窄屏定位 @media
 //   probe/mobile-panel-guard.mjs   panelState() 的 matchMedia —— 门禁自己的口径
 // 历史事故（2026-10-12）：断点从 520 抬到 768 时，CSS 改了、两处 JS 的 matchMedia
@@ -41,6 +41,7 @@ const NARROW_FILES = [
   'index.html',
   'src/main.js',
   'src/11-loop.js',
+  'src/11h-guide.js',
   'src/11c-ux.js',
   'probe/mobile-panel-guard.mjs',
 ];

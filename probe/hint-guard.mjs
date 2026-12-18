@@ -47,7 +47,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   /* ── 0. 源码静态：四条旁路都得真的接上（运行期只验得了两条） ──
      这组是"存在性"断言，替代跑 18 秒运镜去等池水邀请的做法。 */
   const srcUx = fs.readFileSync(path.join(ROOT, 'src', '11c-ux.js'), 'utf8');
-  const srcLoop = fs.readFileSync(path.join(ROOT, 'src', '11-loop.js'), 'utf8');
+  // 2026-12-18 批四十二：池水邀请闸口随「首次引导」簇原样搬去 11h-guide.js（原 11-loop.js），存在性断言改读新家。
+  const srcLoop = fs.readFileSync(path.join(ROOT, 'src', '11h-guide.js'), 'utf8');
   check('M2/M5 的 PROBE_DRIVEN 闸口带 ?hint=1 旁路',
     /if \(PROBE_DRIVEN && !HINT_FORCE\) return;/.test(srcUx));
   check('M3 到访字幕的闸口带 ?hint=1 旁路',
