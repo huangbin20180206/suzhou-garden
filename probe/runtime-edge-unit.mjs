@@ -1,4 +1,4 @@
-// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/07b-farwater.js
+// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/16d-actor-finish.js, src/07b-farwater.js
 // 对真实源码的小段做依赖注入；不复制被测算法，不加载 WebGL，错误分支可在毫秒内复验。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,10 @@ const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
+/* 2026-12-17 硬化：addMadamFinery 整块纯搬家到 16d-actor-finish.js（函数体未改），
+   调用点 `if (def.id === 'madam') addMadamFinery(holder, bones)` 仍在 16-actors 的 loadActor 里。
+   期望值不变：定义去新卷找，接线回 16-actors 找。 */
+const actorFinish = fs.readFileSync(new URL('../src/16d-actor-finish.js', import.meta.url), 'utf8');
 const farwater = fs.readFileSync(new URL('../src/07b-farwater.js', import.meta.url), 'utf8');
 function sourceFunction(source, name){
   const m = source.match(new RegExp('(?:export )?function ' + name + '[(][^]*?^}', 'm'));
@@ -75,8 +79,8 @@ test('秋千坐姿：前襟压低且衣摆够长，遮住裤腿内层', () => {
 });
 
 test('主仆服饰：夫人独有头饰与胸前纹饰，女仆不挂同款首饰', () => {
-  assert.match(actors, /function addMadamFinery\(holder, bones\)/);
-  const body = sourceFunction(actors, 'addMadamFinery');
+  assert.match(actorFinish, /function addMadamFinery\(holder, bones\)/);
+  const body = sourceFunction(actorFinish, 'addMadamFinery');
   assert.match(body, /bones\.Head/);
   assert.match(body, /bones\.Chest/);
   assert.match(body, /madamHairpin/);
