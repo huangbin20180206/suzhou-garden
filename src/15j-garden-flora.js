@@ -477,41 +477,7 @@ function huajieTex(r){
       }
       g.closePath();
     };
-    /* 碎卵石：每种石色先画一张可平铺的小样（TS 像素见方，梅花用的两张更小，抖动网格竖插，长轴随一条缓变的"流"场摆向，
-       每颗一影一底一光），各区域再用 createPattern 一次填满。
-       ⚠️ 性能：最初逐区域逐颗画，全图 5.6 万颗 × 3 次 fill，2D 画布实测 4s 量级（2 核负载下）；
-       改成四张小样共约 3.5 千颗，降一个数量级。也别把几千颗并进一条 Path2D 再 fill ——
-       Skia 上多子路径大 path 反而更慢（实测 3 万颗 9s vs 逐颗 0.2s）。
-       大小样边长 0.625m 与海棠格 0.40m 不成整数比，重复不会跟纹样对齐成格。 */
-    const sprite = (pal, step, rMin, rMax, TS, mortar = '#8b877b') => {
-      const cv = document.createElement('canvas'); cv.width = cv.height = TS;
-      const q = cv.getContext('2d');
-      q.fillStyle = mortar; q.fillRect(0, 0, TS, TS);              // 灰浆底（深色区灰浆也压暗，否则青黑卵石读成灰）
-      const ell = (x, y, a, b, rot, style) => {
-        q.fillStyle = style;
-        /* 跨边的石子在对边补画一份 ⇒ 小样四边无缝 */
-        for (const ox of [-TS, 0, TS]) for (const oy of [-TS, 0, TS]){
-          if (x + ox < -a || x + ox > TS + a || y + oy < -a || y + oy > TS + a) continue;
-          q.beginPath(); q.ellipse(x + ox, y + oy, a, b, rot, 0, Math.PI * 2); q.fill();
-        }
-      };
-      for (let y = 0; y < TS; y += step) for (let x = 0; x < TS; x += step){
-        const px = x + (pr() - 0.5) * step * 0.9, py = y + (pr() - 0.5) * step * 0.9;
-        const r0 = rMin + pr() * (rMax - rMin), ry = r0 * (0.5 + pr() * 0.2);
-        const rot = 0.6 * Math.sin(px / TS * 2 * Math.PI) + 0.5 * Math.cos(py / TS * 2 * Math.PI) + (pr() - 0.5) * 1.4;
-        const c = pal[(pr() * pal.length) | 0], j = ((pr() - 0.5) * 18) | 0;
-        ell(px + r0 * 0.22, py + r0 * 0.3, r0, ry, rot, 'rgba(40,38,34,0.45)');
-        ell(px, py, r0, ry, rot, `rgb(${c[0] + j},${c[1] + j},${c[2] + j})`);
-        ell(px - r0 * 0.25, py - ry * 0.3, r0 * 0.5, ry * 0.45, rot, 'rgba(255,252,240,0.22)');
-      }
-      return g.createPattern(cv, 'repeat');
-    };
-    const PEB = {
-      light: sprite(LIGHT, 0.016 * M, 0.008 * M, 0.012 * M, 160),
-      dark:  sprite(DARK,  0.017 * M, 0.008 * M, 0.012 * M, 160, '#5f5d57'),
-      warm:  sprite(WARM,  0.014 * M, 0.007 * M, 0.010 * M, 64, '#7a6a5e'),   // 梅瓣 / 花心区域小，小样也小
-      gold:  sprite(GOLD,  0.011 * M, 0.004 * M, 0.007 * M, 48),
-    };
+    const PEB = huajiePebbles(g, pr, M, LIGHT, DARK, WARM, GOLD);   // 批七十：原 L480–514 碎卵石小样段（sprite 注释 + sprite + PEB，35 行）原样抽去同文件顶层私有 huajiePebbles
     /* 在某条闭合路径里填卵石：路径按当前坐标建好后再平移，只挪图案不挪路径 ⇒ 每块区域石子错开 */
     const fillIn = (pathFn, pat) => {
       g.save(); pathFn();
@@ -594,6 +560,48 @@ function huajieTex(r){
     tile(() => outlinePath(kIn), W); tile(() => outlinePath(kOut), W);
   }, 512);
 }
+/* 批七十：花街铺地「碎卵石小样」—— 原 huajieTex 的 canvasTex 回调内联段（原 L480–514，35 行：sprite 注释 + 可平铺小样绘制 + PEB 四张图案）逐行搬出、逐令牌未改。
+   只读形参 g（主 2D 上下文）、pr（huajieTex 的私有流 mulberry32(1207)，同一函数对象、按原次序抽数）、M（像素/米）与四张石色表 LIGHT/DARK/WARM/GOLD；
+   每种石色先画一张可平铺小样（createPattern 复用），返回 PEB。不建几何、不碰共享随机流、不碰 THREE。 */
+function huajiePebbles(g, pr, M, LIGHT, DARK, WARM, GOLD){
+    /* 碎卵石：每种石色先画一张可平铺的小样（TS 像素见方，梅花用的两张更小，抖动网格竖插，长轴随一条缓变的"流"场摆向，
+       每颗一影一底一光），各区域再用 createPattern 一次填满。
+       ⚠️ 性能：最初逐区域逐颗画，全图 5.6 万颗 × 3 次 fill，2D 画布实测 4s 量级（2 核负载下）；
+       改成四张小样共约 3.5 千颗，降一个数量级。也别把几千颗并进一条 Path2D 再 fill ——
+       Skia 上多子路径大 path 反而更慢（实测 3 万颗 9s vs 逐颗 0.2s）。
+       大小样边长 0.625m 与海棠格 0.40m 不成整数比，重复不会跟纹样对齐成格。 */
+    const sprite = (pal, step, rMin, rMax, TS, mortar = '#8b877b') => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = TS;
+      const q = cv.getContext('2d');
+      q.fillStyle = mortar; q.fillRect(0, 0, TS, TS);              // 灰浆底（深色区灰浆也压暗，否则青黑卵石读成灰）
+      const ell = (x, y, a, b, rot, style) => {
+        q.fillStyle = style;
+        /* 跨边的石子在对边补画一份 ⇒ 小样四边无缝 */
+        for (const ox of [-TS, 0, TS]) for (const oy of [-TS, 0, TS]){
+          if (x + ox < -a || x + ox > TS + a || y + oy < -a || y + oy > TS + a) continue;
+          q.beginPath(); q.ellipse(x + ox, y + oy, a, b, rot, 0, Math.PI * 2); q.fill();
+        }
+      };
+      for (let y = 0; y < TS; y += step) for (let x = 0; x < TS; x += step){
+        const px = x + (pr() - 0.5) * step * 0.9, py = y + (pr() - 0.5) * step * 0.9;
+        const r0 = rMin + pr() * (rMax - rMin), ry = r0 * (0.5 + pr() * 0.2);
+        const rot = 0.6 * Math.sin(px / TS * 2 * Math.PI) + 0.5 * Math.cos(py / TS * 2 * Math.PI) + (pr() - 0.5) * 1.4;
+        const c = pal[(pr() * pal.length) | 0], j = ((pr() - 0.5) * 18) | 0;
+        ell(px + r0 * 0.22, py + r0 * 0.3, r0, ry, rot, 'rgba(40,38,34,0.45)');
+        ell(px, py, r0, ry, rot, `rgb(${c[0] + j},${c[1] + j},${c[2] + j})`);
+        ell(px - r0 * 0.25, py - ry * 0.3, r0 * 0.5, ry * 0.45, rot, 'rgba(255,252,240,0.22)');
+      }
+      return g.createPattern(cv, 'repeat');
+    };
+    const PEB = {
+      light: sprite(LIGHT, 0.016 * M, 0.008 * M, 0.012 * M, 160),
+      dark:  sprite(DARK,  0.017 * M, 0.008 * M, 0.012 * M, 160, '#5f5d57'),
+      warm:  sprite(WARM,  0.014 * M, 0.007 * M, 0.010 * M, 64, '#7a6a5e'),   // 梅瓣 / 花心区域小，小样也小
+      gold:  sprite(GOLD,  0.011 * M, 0.004 * M, 0.007 * M, 48),
+    };
+  return PEB;
+}
+
 /* 曲径：Catmull-Rom 中线 → 贴地带（逐顶点取地形 + lift），UV 按米 */
 function pathRibbon(pts, w, lift, mat){
   const curve = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');

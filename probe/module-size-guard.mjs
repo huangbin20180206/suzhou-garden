@@ -76,8 +76,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '15d-carriage.js :: makeCarriage': 257,
   '15i-stable-road.js :: makeStableRoad': 511,
   '15e-stable.js :: makeStable': 537,
-  '15j-garden-flora.js :: huajieTex': 152,   // 2026-12-18 批十九：随搬家改归属键（函数体未改，冻结值不变）
-  '15j-garden-flora.js :: (anon#7)': 150,   // 2026-12-18 批十九：huajieTex 内 g/S 回调，随搬家改归属键（函数体未改，冻结值不变）
   '15f-flower-garden.js :: makeFlowerGarden': 438,
   '16s-actor-stage.js :: tickCarriage': 278,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
   '16s-actor-stage.js :: tickVisit': 611,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
