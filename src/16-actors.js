@@ -45,6 +45,7 @@ import { SIDES } from './16h-actor-load.js';   // 批二十九：GLB 人物装�
 import { buildActors, buildSeatedActors, DEFS, seatedDefs } from './16i-actor-roster.js';   // 批三十：人物名册装配（DEF_SHAPE/DEFS/seatedDefs/buildActors/buildSeatedActors + _built/_seatedBuilt）搬去 16i-actor-roster.js
 export { buildActors, buildSeatedActors, DEFS, seatedDefs };   // 批三十：绑定来自 16i-actor-roster.js，原样转出（08-assemble.js 导入与 probe/_actor-sim/hooks.mjs 的 EXTRA 零改动）
 import { tickRoute, walkerPos, stepBlocked, yieldNow } from './16j-actor-route.js';   // 批三十一：让行（YIELD/walkerPos/stepBlocked/yieldNow）+ 跟随 tickFollow + 航点巡游 tickRoute 搬去 16j-actor-route.js
+import { PAIR, SEAT, yawToOther, offsetPath, pathTable, pathAt, giveRoute, seatOne, drivePair } from './16k-actor-pair.js';   // 批三十二：并排同行（PAIR/drivePair）+ 入座（SEAT/seatOne）+ 路径工具（yawToOther/offsetPath/pathTable/pathAt/giveRoute）搬去 16k-actor-pair.js
 
 let _envRefWarned = false;      // ENV_REF.env 缺失只喊一次（否则每帧刷屏）
 /* 右手自然垂放时补半圈：绑定姿势的右手掌朝外（2026-10-29 老黄侧面截图），
@@ -431,19 +432,6 @@ const VISCAR = {
    不写真字 —— 5m 外只是一列列墨点，写真字反而会露出分辨率；抖动是确定性的
    （sin 哈希），不吃全局/私有随机流。 */
 
-/* ── 并排同行（S3 · 2026-10-23）──────────────────────────────────────────────
-   航点 = **S2 路线的反向**（同一条线已经逐点验过能走，见 docs §6），两人各按
-   法线方向偏 ±gap 走各自的那条：主人靠内侧（园内一侧，z 更小/x 更小）。
-   ⚠️ **偏移必须用航点自身的法线算，不能按世界 x 加**：拱桥那一段路沿 z 走、
-      桥面中心 x=8.3、两侧栏杆在 6.95/9.85 —— 按世界 x 加会让"并排"变成"一前一后"
-      （实测：按世界 x 加时过桥那一段两人纵向错开 0.9m，读作"主人在前面领路"）。
-   ⚠️ gap 0.45 ⇒ 两人中心距 0.90m。再宽就出桥面（2.9m 宽减去两侧栏杆各 0.5m），
-      再窄两条长袍下摆会互相穿（下摆半宽 ≈0.35m）。 */
-const PAIR = {
-  speed: 0.62 * WALK_K, gap: 0.45,
-  pts: [...HOST_GREET_PTS].reverse(),
-};
-
 /* ── 院门外迎客 / 送客（2026-10-29 · 老黄）──────────────────────────────────────
    "客人在下车的同时主人就从主堂门口走到院子的正门外（石狮子旁边）恭候客人，
     两人见面作揖后继续原来的设计路线；送客也送到院子正门外，作揖并挥手，
@@ -472,28 +460,6 @@ const HOST_PAVILION_PTS = [[0, 23.40], [0, 22.50], [0, 21.20], [2.0, 19.9], [5.0
   [13.6, 13.5], [14.2, 12.48], [14.2, 12.22], [14.2, 11.96], [14.2, 11.70],
   [14.2, 11.25], [14.2, 10.6], [14.2, 9.95], [14.45, 9.30], QIN_STAND];
 
-/* ── 入座（S4 · 2026-10-23）──────────────────────────────────────────────────
-   两把太师椅实测（outputs/_diag/hall-seat-layers.mjs，按 04-buildings 的
-   makeChair(±1.35, zBack+2.9) + hall.position.z = −12.8 算，再用射线复核座面 1.75）：
-     · 椅心 (±1.35, −13.6)、座面顶 1.75（地面 1.24 + 座厚 0.09/2 + 座高 0.47）；
-     · 椅子朝 +z（面向堂门）⇒ "落座"是人朝 +z、椅子在**身后**，退半步坐下去。
-   堂前 → 椅子的台阶（同一份日志）：
-     草地 −0.2 → 踏跺一级 0.31（z −6.0~−6.4）→ 二级 0.62（z −6.8~−7.2）→
-     月台/堂内地面 1.24（其上还有一层 1.30 的铺地砖）。
-   ⚠️ 最后一级 0.62 超过默认"一步"窗口 0.42 ⇒ 这一段把 stepUp 临时放到 0.70，
-      站到地上立刻收回 0.42（否则椅面 1.75 会被当成台阶、"坐"变成"站到椅子上"）。
-   ⚠️ 月台踏跺只有 4.6m 宽（x ±2.3）、堂门只开中间一开间 ⇒ 进门时收到 x ±0.45
-      再往两边分椅；直接按 ±1.35 走会擦到门框。 */
-const SEAT = {
-  yaw: 0,                       // 椅子朝 +z（面向堂门），坐的人也是 +z
-  host: [-1.35, -13.6],
-  guest: [1.35, -13.6],
-  frontZ: -12.55,               // 站定（还没转身）的位置
-  /* ⚠️ 2026-10-29：实测椅心那块真实地面是 **1.24**（射线，outputs/_diag/body-2026-10-29）。
-     原来写 1.30（把门槛/铺地砖那一层的高）⇒ 坐着的人整体离地 6cm、脚也踩不到地。
-     "入座时脚底必须压回这里"的口径不变，只是数值改成实测值。 */
-  floor: 1.24,
-};
 const ENTER_PTS = {
   /* 2026-11-03 老黄"上次改了台阶高度没改主人站位"：7532e53 把月台踏跺从 2 级×0.31
      改成 6 级×0.24（踏面宽 0.35、世界 z −5.375~−7.125，见 04-buildings 的 STEP_N），
@@ -587,167 +553,6 @@ const RITE = { g: 'off', gt: 0, home: null, tiePt: null, replanAt: 0, bucketPt: 
 /* ── 迎客导演层 ─────────────────────────────────────────────────────────────
    见 VISIT 的注释。这里只写 a.yaw（tickRoute 在 arrived/walkOff 时早退、不碰 yaw，
    所以两者不打架），以及 bowW —— 姿态块在同一帧里读它。 */
-
-const yawToOther = (a, b) => Math.atan2(b.pos.x - a.pos.x, b.pos.z - a.pos.z);
-
-/* 把一条航点线按**自身法线**平移 lat 米（lat>0 = 行进方向右手侧）。
-   取前后相邻点算切线 ⇒ 弯道上的偏移线仍是"等距线"，两人不会在转角处并到一起。
-   端点段只有单侧相邻点，直接用该段切线（航点线本身就是直的，够用）。 */
-function offsetPath(pts, lat){
-  const out = [];
-  for (let i = 0; i < pts.length; i++){
-    const p = pts[i];
-    const q = pts[Math.min(i + 1, pts.length - 1)];
-    const o = pts[Math.max(i - 1, 0)];
-    let dx = q[0] - o[0], dz = q[1] - o[1];
-    const L = Math.hypot(dx, dz) || 1;
-    dx /= L; dz /= L;
-    out.push([p[0] - dz * lat, p[1] + dx * lat]);   // 法线 = (−dz, dx)
-  }
-  return out;
-}
-
-/* 并排线的参数化表（弧长 → 点 / 法线 / 切线朝向）。
-   为什么 S3 不走 tickRoute 的"逐航点追"：两个人各追各的点，转角的 TURN_GATE 停顿
-   与外线更长这两件事会累积成纵向错位（实测间距从 0.9m 漂到 2.8m，"并排"变成"领路"）。
-   改成**同一条弧长 s 驱动两个人**：s 相同 ⇒ 永远并肩，间距恒等于 2×gap。 */
-function pathTable(pts){
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++)
-    cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  return { pts, cum, total: cum[cum.length - 1] };
-}
-function pathAt(P, s){
-  s = Math.max(0, Math.min(P.total, s));
-  let i = 1;
-  while (i < P.cum.length - 1 && P.cum[i] < s) i++;
-  const a = P.pts[i - 1], b = P.pts[i];
-  const L = (P.cum[i] - P.cum[i - 1]) || 1;
-  const u = (s - P.cum[i - 1]) / L;
-  const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-  return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u,
-           nx: -dz, nz: dx, yaw: Math.atan2(dx, dz) };
-}
-
-/* 并肩偏移在转角附近渐变方向：路径中心仍走原线，两人的间距仍为 2×gap。 */
-function pairPointAt(P, s){
-  const q = pathAt(P, s);
-  for (let i = 1; i < P.pts.length - 1; i++){
-    const l0 = P.cum[i] - P.cum[i - 1], l1 = P.cum[i + 1] - P.cum[i];
-    const span = Math.min(0.6, l0 / 2, l1 / 2);
-    if (span <= 1e-6 || Math.abs(s - P.cum[i]) > span) continue;
-    const p = P.pts[i - 1], c = P.pts[i], n = P.pts[i + 1];
-    const a0 = Math.atan2((c[0] - p[0]) / l0, -(c[1] - p[1]) / l0);
-    const a1 = Math.atan2((n[0] - c[0]) / l1, -(n[1] - c[1]) / l1);
-    const u = ease01((s - (P.cum[i] - span)) / (2 * span));
-    const a = a0 + angDiff(a1, a0) * u;
-    q.nx = Math.cos(a); q.nz = Math.sin(a);
-    break;
-  }
-  return q;
-}
-
-/* 给一位演员**换一条新路线**（导演层用）。
-   ⚠️ 必须一起复位 arrived / target / walkOff / waitT —— 少一个就会出现
-      "到了新路线的起点却永远站着"（tickRoute 见 arrived 直接早退）。
-   ⚠️ floorMax 也要跟着路走：客人原本只走地面（1.20），并排要过 2.10m 的拱桥。 */
-function giveRoute(a, pts, speed, waitT, floorMax, faceAfter){
-  a.def.route = { pts, speed, pause: [0, 0], mode: 'once' };
-  /* ⚠️ 2026-11-09 老黄："奉茶童子在送茶完毕和送客阶段站姿朝向不对"。
-     真因：faceAfter 以前只写进 route.faceAfter，而 tickRoute 到岗转身读的是
-     **a.faceTo** —— 两个名字，全项目没有任何一处把前者搬到后者，
-     所以每次传进来的"到岗朝东"其实一次都没生效，他停在了走路的末朝向。
-     （这正是 2026-11-03 那条"绿衣孩童在门口面朝东"没治好的原因。）
-     修法：直接写 a.faceTo，route 里不再留一份死字段。 */
-  a.faceTo = faceAfter;          // undefined = 到岗不转身（保持走上来的朝向）
-  a.target = pts.length > 1 ? 1 : 0;
-  a.arrived = false;
-  a.walkOff = false;
-  a.waitT = waitT;
-  a.sampleT = 0;
-  if (floorMax !== undefined){ a.def.floorMax = floorMax; a.def.followFloor = true; }
-}
-
-/* S4/S5 复用：单个人物的"转身 → 退半步 → 落座"，返回"是否已坐稳"。
-   从 'seat' 相位里原样提出（S5 送客后主人要坐回同一把椅子）——
-   两处各写一份迟早分家（本项目"两处公式不一致"的 bug 出过 41.7rad/s 那次）。 */
-function seatOne(a, sxy, dt){
-  /* ① 先转成"背对椅子"（椅子朝 +z ⇒ 人朝 +z、椅子在身后 / −z） */
-  const e = angDiff(SEAT.yaw, a.yaw);
-  if (Math.abs(e) > 0.10){
-    const d = GAIT.turn * dt;
-    a.yaw += Math.abs(e) <= d ? e : (e > 0 ? d : -d);
-    a.moved = 0;
-    a.step += dt * 0.17;
-    a.moveW = approach(a.moveW, 0.28, dt / 0.3);
-    return false;
-  }
-  const dx = sxy[0] - a.pos.x, dz = sxy[1] - a.pos.z;
-  const dist = Math.hypot(dx, dz);
-  if (dist > 0.02){
-    const k = Math.min(1, (0.55 * dt) / dist);
-    a.pos.x += dx * k; a.pos.z += dz * k;      // 退半步：不迈步，只往后退
-    a.moved = 0;
-    a.moveW = approach(a.moveW, 0, dt / 0.3);
-  }
-  /* ② 离座面 0.22m 以内才开始落座（sitW 自己 2.2/s 缓动 ≈0.45s）。
-     同时把脚底高度钉回**堂内地坪**：floorRay 在椅心向上取最高面会命中椅面 1.755，
-     不钉住的话整副人物是"站在椅子上再坐"，屁股/脚都悬空（2026-10-29 截图）。 */
-  if (dist < 0.22){
-    a.sitTarget = 1;
-    a.seatY = SEAT.floor;
-    a.floorY = SEAT.floor;      // 报告/兜底也保持地坪，不再显示椅面 1.755
-  }
-  return a.sitW >= 0.98 && dist < 0.06;
-}
-
-/* S3/S5 复用：并排段的驱动（同一条弧长 s 驱动两个人，位置 = 中心线 ± 法线×lat）。
-   S3 'pair'（门→堂）与 S5 'epair'（堂→门）共用；latH/latG 由调用方给
-   （S5 的偏移号与 S3 相反，理由见 ESCORT 注释）。 */
-function drivePair(v, host, guest, P, latH, latG, dt, onDone){
-  const eh = angDiff(pathAt(P, v.s).yaw, host.yaw);
-  const eg = angDiff(pathAt(P, v.s).yaw, guest.yaw);
-  /* 转角处两人**一起站住转**（同一条切线 ⇒ 同时转完、转完仍并肩），
-     s 这时不推进 —— 若各转各的，先转完那个会先走出去，队形立刻散掉。 */
-  if (Math.abs(eh) > 0.12 || Math.abs(eg) > 0.12){
-    for (const [a, e] of [[host, eh], [guest, eg]]){
-      const d = GAIT.turn * dt;
-      a.yaw += Math.abs(e) <= d ? e : (e > 0 ? d : -d);
-      a.step += dt * 0.17;                       // 原地倒步
-      a.moveW = approach(a.moveW, 0.32, dt / 0.3);
-      a.moved = 0;
-    }
-    return;
-  }
-  /* 让行（见 YIELD）：两人任一下一步撞进玩家 ⇒ 弧长不推进，两人一起站住（队形不散） */
-  const WP = walkerPos();
-  if (WP){
-    const s1 = Math.min(P.total, v.s + PAIR.speed * dt), q1 = pairPointAt(P, s1);
-    let hit = false;
-    for (const [a, lat] of [[host, latH], [guest, latG]])
-      hit = hit || stepBlocked(WP, a.y, a.pos.x, a.pos.z, q1.x + q1.nx * lat, q1.z + q1.nz * lat);
-    if (yieldNow(v, hit, dt)){
-      for (const a of [host, guest]){ a.moved = 0; a.moveW = approach(a.moveW, 0, dt / 0.45); }
-      return;
-    }
-  }
-  v.s = Math.min(P.total, v.s + PAIR.speed * dt);
-  const q = pairPointAt(P, v.s);
-  for (const [a, lat] of [[host, latH], [guest, latG]]){
-    a.pos.x = q.x + q.nx * lat;
-    a.pos.z = q.z + q.nz * lat;
-    const e = angDiff(q.yaw, a.yaw);
-    const d = GAIT.turn * dt;
-    a.yaw += Math.abs(e) <= d ? e : (e > 0 ? d : -d);
-    a.moved = PAIR.speed * dt;
-    a.step += a.moved;
-    a.moveW = approach(a.moveW, 1, dt / 0.40);
-  }
-  if (v.s >= P.total - 1e-6){
-    for (const a of [host, guest]){ a.arrived = true; a.pairDrive = false; a.moveW = 0; }
-    onDone();
-  }
-}
 
 /* ── 马车到访 · 条件与摆位工具（2026-10-23）──────────────────────────────────
    条件：白昼（老黄："时辰只是白天（上午、正午和下午）"）+ 不下雨不下雪。
