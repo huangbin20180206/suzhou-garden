@@ -132,7 +132,7 @@
 /* 2026-11-29 bump v50→v51（polish5 真机自测）：新增 src/00e-selftest.js（?selftest=1 时才动态加载），MODULES 多一件。 */
 /* 2026-12-01 bump v51→v52：更新 docs/cover.jpg 封面图（夏晨高清纯净渲染）。 */
 /* 2026-12-02 bump v52→v53：新增 src/15f-flower-garden.js（马厩后花圃）；锦鲤游姿。 */
-const CACHE = 'suzhou-garden-v96';   // 2026-12-18 工程治理硬化批二十三：08b-figures 拆出 08j-figure-acts（MODULES 成员变化 98 件）⇒ 升桶 v95→v96；上一桶 v95 注释：批二十二 15c-horse-life→15k-horse-behavior；v94 批二十一 06l-orchard→06o-peach-tree；v93 批二十 12b-sky→12m-meteors；v92 批十九 15f→15j-garden-flora；v91 批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
+const CACHE = 'suzhou-garden-v97';   // 2026-12-18 工程治理硬化批二十四：08b-figures 拆出 08k-figure-dress（MODULES 成员变化 99 件）⇒ 升桶 v96→v97；上一桶 v96 注释：批二十三 08b-figures→08j-figure-acts；v95 批二十二 15c-horse-life→15k-horse-behavior；v94 批二十一 06l-orchard→06o-peach-tree；v93 批二十 12b-sky→12m-meteors；v92 批十九 15f→15j-garden-flora；v91 批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
 /* 资产桶：**故意不带应用版本号**（它要跨应用版本存活，否则每次升版用户都得重下模型）；
    但它**自己带一个版本后缀** —— 改了任何一个模型文件就必须把这个后缀 +1，否则用户会一直
    吃旧的那份（`npm run check` 会替你盯着：GLBS 里的文件比 sw.js 新就报红）。 */
@@ -197,6 +197,7 @@ const MODULES = [
   './src/08h-aquatic-fauna.js',
   './src/08i-hero-stale.js',
   './src/08j-figure-acts.js',
+  './src/08k-figure-dress.js',
   './src/09-lights.js',
   './src/09b-batch.js',
   './src/10-post.js',

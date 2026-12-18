@@ -194,6 +194,8 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   const { airTempC, breathVisibility, SEASON_DOY } = await import('../src/12g-phenology.js');
   const src06n = readFileSync(new URL('../src/06n-breath.js', import.meta.url), 'utf8');
   const src08b = readFileSync(new URL('../src/08b-figures.js', import.meta.url), 'utf8');
+  /* 硬化批二十四（2026-12-18）：材质/贴图/躯干小工簇原样搬去 08k-figure-dress.js（hemWeight / addHemFlutter / silk 段随之而去），断言对象不变、只改读源。 */
+  const src08k = readFileSync(new URL('../src/08k-figure-dress.js', import.meta.url), 'utf8');
   /* 硬化批二十二（2026-12-18）：tickStableLife 整函数原样搬去 15k-horse-behavior.js（白雾/可见度两句随之而去），断言对象不变、只改读源。 */
   const src15c = readFileSync(new URL('../src/15k-horse-behavior.js', import.meta.url), 'utf8');
   const src06m = readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
@@ -201,7 +203,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   const mk = (src, name) => { const m = fnBody(src, name); return new Function(...m[1].split(',').map(s => s.trim()), m[2]); };
   const breathFade = mk(src06n, 'breathFade');
   const BREATH_MIN = Number(/minVis: ([\d.]+)/.exec(src06n)[1]);
-  const hemWeight = new Function('y', 'hemTop', /export function hemWeight\(y, hemTop\)\{ ([^}]*) \}/.exec(src08b)[1]);
+  const hemWeight = new Function('y', 'hemTop', /export function hemWeight\(y, hemTop\)\{ ([^}]*) \}/.exec(src08k)[1]);
 
   test('polish7 气温：苏州气候量级与日较差方向', () => {
     const w6 = airTempC(SEASON_DOY.winter, 6, 'clear'), w14 = airTempC(SEASON_DOY.winter, 14.5, 'clear');
@@ -229,7 +231,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.equal(hemWeight(0, 0.55), 1); assert.equal(hemWeight(0.55, 0.55), 0); assert.equal(hemWeight(1.2, 0.55), 0);
     assert.ok(hemWeight(0.1, 0.55) > hemWeight(0.3, 0.55));
     assert.match(src08b, /addHemFlutter\(robe, 0\.55\)/); assert.match(src08b, /addHemFlutter\(robe, 0\.42\)/);
-    assert.ok(!/addHemFlutter[\s\S]{0,400}jr\(\)/.test(src08b.slice(src08b.indexOf('function addHemFlutter'))), '袍摆不得消耗 jr()');
+    assert.ok(!/addHemFlutter[\s\S]{0,400}jr\(\)/.test(src08k.slice(src08k.indexOf('function addHemFlutter'))), '袍摆不得消耗 jr()');
   });
   test('polish7 马白气改看可见度，不再只认面板冬季；共享淡出', () => {
     assert.ok(!/ENV\.season === 'winter'/.test(src15c));
@@ -247,7 +249,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
 {
   const { readFileSync } = await import('node:fs');
   const rd = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
-  const s01 = rd('01-materials.js'), s01b = rd('01b-textures.js'), s03 = rd('03-factory.js'), s04 = rd('04-buildings.js'), s08b = rd('08b-figures.js');
+  const s01 = rd('01-materials.js'), s01b = rd('01b-textures.js'), s03 = rd('03-factory.js'), s04 = rd('04-buildings.js'), s08b = rd('08b-figures.js'), s08k = rd('08k-figure-dress.js');   // 2026-12-18 批二十四：丝绸/织物小工随搬家去 08k，只换读源
   test('polish8 表面细节：链式挂钩、带逃生口、只挂墙/漆木/石作', () => {
     const fn = s01.slice(s01.indexOf('export function installSurfaceDetail'));
     assert.match(fn, /prevCB\.call\(this, sh, r\)/, '必须链式调用已有 onBeforeCompile');
@@ -282,9 +284,9 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
     assert.ok(!/\brnd\(\)|jr\(\)/.test(dl), '芯仔纹样必须确定性（不吃随机流）');
   });
   test('polish8 丝绸：color 仍取 FIG_PALETTE（figure-audit 判色不变），带 ?silk=0', () => {
-    assert.match(s08b, /\[\?&\]silk=0/);
+    assert.match(s08k, /\[\?&\]silk=0/);
     assert.match(s08b, /figSilk\(P\.robe, 0\.92\)/);
-    assert.match(s08b, /new THREE\.MeshPhysicalMaterial\(\{ color, roughness/);
+    assert.match(s08k, /new THREE\.MeshPhysicalMaterial\(\{ color, roughness/);
   });
 }
 

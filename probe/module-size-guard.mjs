@@ -39,7 +39,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
 export const FROZEN_MODULES = Object.freeze({
   '16-actors.js': 4649,
   '11-loop.js': 3255,
-  '08b-figures.js': 1788,   // 2026-12-18 批二十三：末尾动作状态机 219 行搬去 08j-figure-acts.js（2005→1788，只降；仍 >1500 属硬限台账，未销账）
+  '08b-figures.js': 1483,   // 2026-12-18 批二十四：材质/贴图/躯干小工 307 行搬去 08k-figure-dress.js（1788→1483，只降；已 ≤1500 退出硬限，仍 >800 属软限台账、未销账）
   '12-env.js': 1879,
 });
 
@@ -66,7 +66,7 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '06m-banana.js :: makeLotusPod': 161,
   '07-ground.js :: makeDistantHills': 155,
   '08i-hero-stale.js :: heroStones': 353,   // 2026-12-18 批十八：随搬家改归属键（函数体未改，冻结值不变）
-  '08b-figures.js :: figFaceTexture': 137,
+  '08k-figure-dress.js :: figFaceTexture': 137,   // 2026-12-18 批二十四：随搬家改归属键（函数体未改，冻结值不变）
   '08b-figures.js :: makeScholar': 422,
   '08b-figures.js :: makeSeatedScholar': 270,
   '08j-figure-acts.js :: tickFigureAction': 153,   // 2026-12-18 批二十三：随搬家改归属键（函数体未改，冻结值不变）
