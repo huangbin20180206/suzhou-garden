@@ -391,7 +391,7 @@ test('片尾工作量：天数按北京时间现算；?demostats=0 关', () => {
   const day = (iso) => Date.parse(iso);
   assert.match(demoStatsLine(day('2026-09-10T08:00:00+08:00'), ''), /^开工 1 天 · /);
   const s24 = demoStatsLine(day('2026-12-24T14:00:00+08:00'), '?demo=1');
-  assert.match(s24, /^开工 106 天 · 675 次提交 · 5\.1 万行代码 · 147 道自动化检查$/);
+  assert.match(s24, /^开工 106 天 · 675 次提交 · 5\.1 万行代码 · 148 道自动化检查$/);
   assert.equal(demoStatsLine(day('2026-12-24T14:00:00+08:00'), '?demo=1&demostats=0'), '');
   /* 自检：快照数字一改，判据必须跟着红（判据量的是 DEMO_STATS 进了字符串，不是写死的样例） */
   const fake = { ...DEMO_STATS, commits: 1 };

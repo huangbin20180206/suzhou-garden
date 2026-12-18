@@ -1,4 +1,4 @@
-<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+<!-- status: active · last-verified: 2026-12-18 · owner: Hark -->
 
 # 现状 · STATUS（唯一活的一页）
 
@@ -7,29 +7,32 @@
 
 ## 一句话
 
-版本 **1.3.0**（`package.json`）。分支 `chore/governance-20261217`（基于 `fix/polish24b` `f4aa198`，**未提交**）：
-治理第 1 周 —— 常驻契约 [AGENTS.md](../AGENTS.md)、文档哨兵、docs 归档、CI 去「假绿」。
+版本 **1.3.0**（`package.json`）。分支 `chore/governance-20261217`（基于 `fix/polish24b` `f4aa198`）：
+工程治理三阶段开工 —— 第 1 周止血（`8662920`：常驻契约 [AGENTS.md](../AGENTS.md)、文档哨兵、docs 归档、CI 去「假绿」）；第 2–4 周减脂（`07dde91`：README 180 行 + 五卷分卷、CHANGELOG 801→231 行 + 两卷归档、债务看板 [DEBT.md](DEBT.md)）；第 5–8 周硬化首批，已提交为小步：
+`51b1e97` 批一 `16c-actor-ik`、`fe7ccbd` 批二 `16d-actor-finish`、`1a4ada9` 批三 `16e-actor-defs` + `sw.js` 78 模块 / `CACHE v76`（三批纯搬家，`16-actors.js` 6080 → 4649 行），接一笔体量守卫 `module-size-guard` + 数字真值同步（acorn 显式依赖、DEBT 看板、本页）。全部提交只在本地分支，**未 push / 未打 tag**。
 
 ## 基线（2026-12-17 本机实测）
 
 | 命令 | 结果 |
 |---|---|
-| `npm run check` | PASS（75 个模块语法/入口） |
+| `npm run check` | PASS（78 个模块语法/入口） |
 | `npm test`（`probe/smoke.mjs`，无头加载真页面） | ALL PASS（57 项，约 2 分钟） |
 | `npm run -s unit:core` | 390 pass |
-| `npm run -s unit:light` | 245 pass（新增/改后的 gate-tags-unit 等计入；ux-pure-unit 期望串已同步 147） |
+| `npm run -s unit:light` | 245 pass（新增/改后的 gate-tags-unit 等计入；ux-pure-unit 期望串已同步 148） |
 | `npm run -s audit` | 全部 PASS |
 | `node probe/gate-tags-unit.mjs` | pass（含隔离清单 / CI 不再吞红 / 隔离项呈现） |
 | `node probe/gate-count-sync.mjs` | ALL PASS |
 | `node probe/docs-sentinel.mjs` | ALL PASS（文档契约 + 变异自检） |
-| `node probe/verify-all.mjs --kind=node` | 纯 node 门全部 ALL PASS（含新增 docs-sentinel） |
+| `node probe/verify-all.mjs --kind=node` | 纯 node 门（52 道）全部 ALL PASS（含新增 docs-sentinel、module-size-guard） |
+| `node probe/module-size-guard.mjs` | ALL PASS：硬限超限 4 个（最大 `16-actors.js`）· 模块债 22 · 函数债 63；8 项变异自检真能红 |
+| `npx eslint .` / `node probe/import-audit.mjs` | 0 错 / PASS（78 模块） |
 
 **门数真值**（真值源：`probe/verify-all.mjs` 的 `SUITES` / `QUICK`、`probe/_gate-tags.mjs`、磁盘 `probe/*.mjs` / `src/*.js`）：
 
-- 全量 **147 道门**：纯 node 51 道 / 浏览器 logic 58 道 / 浏览器 pixel 38 道。
-- 快门 `verify:quick` = **52 道**（新增 docs-sentinel，纯 node <1s）。
-- 探针 227 个 .mjs；场景代码 75 个模块。
-- 片尾工作量快照 `src/00c-ux.js` 的 `DEMO_STATS.gates` 已同步为 147。
+- 全量 **148 道门**：纯 node 52 道 / 浏览器 logic 58 道 / 浏览器 pixel 38 道。
+- 快门 `verify:quick` = **53 道**（新增 docs-sentinel 与 module-size-guard，均纯 node）。
+- 探针 228 个 .mjs；场景代码 78 个模块。
+- 片尾工作量快照 `src/00c-ux.js` 的 `DEMO_STATS.gates` 已同步为 148；`srcLines` 已对齐实测（C8 允许 ±3%，快照值取建账日实测）。
 
 ## CI 现状（2026-12-17 起不再「假绿」）
 
@@ -78,13 +81,33 @@
 - 排查回归：`VERIFY_NO_QUARANTINE=1 node probe/verify-all.mjs --tag=logic --kind=browser`（忽略隔离，清单里的红照常判红）。
 - 隔离项若某次通过了：verify-all 不再列它，请顺手从清单删除并在这里勾掉。
 
+## 真 GPU 全量留档（2026-12-17 夜间 · 只读基线）
+
+**设置**：独立 worktree 检出于 `8662920`（即本轮改动之前的 HEAD，工作树干净），`VERIFY_STRICT=1 node probe/verify-all.mjs`（STRICT ⇒ FLAKY 也判红）；全程独占，无其它浏览器任务并行。日志副本：`outputs/_diag/baseline-full-20261217.log`（外层汇总）与 `outputs/_diag/baseline-verify-inner-20261217.log`（门内明细），本地产物不入库。
+
+**GPU 档**：ANGLE **Intel Iris Xe Graphics (D3D11)**，`pixelRatio=1`（`_harness` 在 Windows 默认 d3d11；本机双显卡时由 Chromium 选，本次挑到核显档，**不是 RTX 4060**）。所以像素/容差类门的读数按核显档解读。
+
+**结果**：共跑了 **147 项**（当时真值源的全部门数；新树多一道纯 node `module-size-guard`，全量见上）—— **146 道 ✓ exit=0，1 道 ✗ 真红，隔离项一条都没被跳过（0 条 ⏸）**：
+
+| 门 | 读数 | 定性 |
+|---|---|---|
+| `afterrain-guard`（浏览器 pixel） | ✗ exit=1，重跑仍红：彩虹横向跨度实测 **81.5%**，判据要求 45%~72%（`本轮实测 48~55%`）。其余 28 项 ✓ | **只在 D3D11 / Intel 核显档复现**。同一棵树、同一份探针换 `GARDEN_GL=vulkan` 后拿到 **RTX 4060 Laptop GPU（Vulkan 1.4）**，单跑 `afterrain-guard` **ALL PASS（29 项，跨度 58.9%）**。⇒ 不是产品回归、也不是纯软渲染问题，是**核显 D3D11 档的像素测量偏差**；测的是天空里虹的屏幕横向像素范围，受后端的色彩/采样差异影响。归类 = 硬件/后端相关的 pixel 门；处置 = 在 RTX/Vulkan 档上验收 pixel 结果，核显档的该门读数记为环境性红（到期日 2027-01-31，与隔离项同批重评）。**判据和阈值一个字没动**。 |
+
+**顺带观察（不属基线失败）**：`GARDEN_GL=vulkan` 在 RTX 4060 上跑 `gl-warning-guard` 会红：console warning `THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.` —— Vulkan 后端缺这个扩展，D3D11 档（核显与基线）该门是绿的。也就是说两个后端各有一条环境性差异：D3D11/核显红 `afterrain-guard`，Vulkan/RTX 红 `gl-warning-guard`；**Windows 默认 d3d11 档仍是正式口径**。
+
+### 改后新树全量（2026-12-18 02:58 结束 · 硬化 + 减脂全部改动在位）
+
+`VERIFY_STRICT=1 node probe/verify-all.mjs` 在**主工作区（当时含尚未提交的改动：16c/16d/16e、module-size-guard、docs、sw.js；随后已按小步拆成 `51b1e97`/`fe7ccbd`/`1a4ada9`/`07dde91` 与本笔，文件内容逐字节即该次全量所验的树）**独占跑完：**148 项里 147 项 ✓、1 项 ✗**，0 FLAKY、0 ⏸。日志 `outputs/_diag/verify-full-hardened-20261218.log`。
+
+- 唯一红门仍是 `afterrain-guard`（exit=1，重跑仍红）：读数与基线**逐位相同** —— 彩虹横向跨度 81.5%，其余 28 项 ✓。同一读法、同一 Intel Iris Xe（D3D11，`pixelRatio=1`）档 ⇒ 与改动前基线一致，非本次改动引入；RTX 4060 / Vulkan 单跑 ALL PASS（29 项，58.9%）。
+- 与人物/材质搬家直接相关的门全部 ✓：`runtime-edge-guard`（93/93，61.4s）、`stable-regression`（54.4s）、`figure-audit`（25.7s）、`figure-foot-guard`（66.5s）、`farwater-swing-guard`（32.8s）、`festival-lanterns-guard`（38.9s）、`context-restore`、`visit-carriage`（34 项，172.3s）、`smoke`（68.4s）、`pageerror-guard`（81.5s）、`gl-warning-guard`（16.8s）、`horse-motion` 等；`visit-edge-unit`、`actor-replay-unit`、`module-size-guard`、`docs-sentinel` 等在纯 node 段全绿。
+- 结论：硬化三批纯搬家在真 GPU 全量下**无行为回归**；全量里唯一的红是核显 D3D11 档已知的像素测量偏差（同上）。
+**隔离 14 条**：本次 D3D11 核显全量里没有一条落到 ⏸（`panel-fold`、`flower-perch`、`season-demo`、`festival-lanterns`、`aa-progressive`、`pwa-cache`、`ripple-bounds`、`fixed-timestep`、`macaw`、`macaw-wing` 等 14 条清单门都 ✓ 通过）—— 说明它们多数在真 GPU 下可绿，隔离只对软渲染失败分支生效；逐条修复/改判 pixel 仍按下一步 1 执行，到期照常失效。
 ## 下一步（只在这里更新，不再新增 HANDOFF）
 
-1. **本周内**：修复/重评 14 条软渲染隔离项（优先 `pageerror-guard` / `walk-guard` / `pwa-cache` / `guide-guard` 这些「本机大概是绿」的）；
-   在真 GPU 机器上跑一次 `npm run verify` 留档。CI 侧可在分支保护里只勾 `纯 node 门 + 生产构建`（见 `docs/RELEASE.md`）。
-2. **2–4 周**：README 从 858 行瘦到 <300 行（总览 + 索引）；`CHANGELOG.md` 按版本分卷；债务看板（单文件/单函数超限清单）；
-   把软渲染隔离项逐条修掉或改判为 pixel（机制本身不可靠的门不属于 logic）。
-3. **5–8 周**：拆 `src/16-actors.js`（约 6 千行）、`src/11-loop.js` 等大文件；单文件软上限 800 / 硬上限 1500、单函数 120 行由门禁核对。
+1. **隔离 14 条（到期 2027-01-31）**：待逐条定性 —— 软渲染专用判据改判 pixel、机制不可靠的修产品；到期自动失效照常判红。真 GPU 全量结果见上方「真 GPU 全量留档」一节（146/147 绿，唯一红门 `afterrain-guard` 只在 Intel 核显 D3D11 档复现，RTX 4060/Vulkan 单跑全过）。
+2. **减脂（已完成 2026-12-17）**：README 863→180 行（总览 + 索引，正文分五卷进 `docs/`）；`CHANGELOG.md` 801→202 行（最近滚动窗口 + 最近两版 1.3.0/1.2.0，更早两卷归档）；债务看板 [DEBT.md](DEBT.md)（模块债 22 · 函数债 63，机器可复核）；`docs/archive/ROADMAP-2026.md` 归档。
+3. **硬化（进行中，首批已提交）**：已立 `probe/module-size-guard.mjs`（纯 node：软 800 / 硬 1500 / 单函数 120，台账只许降不许升，硬限到期 2027-03-31）；`src/16-actors.js` 6080→4649，搬出 3 个模块（IK 姿态 / 材质落位 / 人物定义表）。**下一批（用户 2026-12-18 选定继续）**：`16-actors.js` 的 `advance`（约 965 行）、`tickVisit`（约 611 行）两个超大函数，以及 `11-loop.js`、`08b-figures.js`、`12-env.js` 等其余超限模块；每批仍按「纯搬家 → 逐帧/行为门 → 台账只降 → 文档同步」一批一提交。台账全貌见 [DEBT.md](DEBT.md)。
 
 ## 分支落后自检（开工前）
 
@@ -98,9 +121,13 @@ node probe/docs-sentinel.mjs --branch                      # 同一判断的机�
 
 ## 文档地图（2026-12-17 起）
 
-- 活文档（`docs/` 顶层，带 `status: active` 状态头）：本页 `STATUS.md`、[SCENE-GUIDE.md](SCENE-GUIDE.md)（写意边界）、
+- 活文档（`docs/` 顶层，带 `status: active` 状态头，12 篇）：本页 `STATUS.md`、[SCENE-GUIDE.md](SCENE-GUIDE.md)（写意边界）、
   [PARALLEL-WORKFLOW.md](PARALLEL-WORKFLOW.md)、[RELEASE.md](RELEASE.md)、[art-license.md](art-license.md)、
-  [SHARE-2026-12-24.md](SHARE-2026-12-24.md)。
+  [SHARE-2026-12-24.md](SHARE-2026-12-24.md)，以及 2026-12-17 从 README 正文分出的五卷：
+  [FEATURES.md](FEATURES.md)（实现了什么）、[RENDERING.md](RENDERING.md)（渲染与性能）、[STRUCTURE.md](STRUCTURE.md)（结构树与代码地图）、
+  [VERIFICATION.md](VERIFICATION.md)（门禁与测试）、[ENGINEERING-NOTES.md](ENGINEERING-NOTES.md)（工程决策与拆模块通则），
+  加上债务看板 [DEBT.md](DEBT.md)。
+- README 原文全文备份在 `outputs/_diag/README.before-slim-2026-12-17.md`、CHANGELOG 切前备份在 `outputs/_diag/changelog-rotate-20261217.before.md`（本地产物，不入库）。
 - 归档（`docs/archive/`，`archived`/`superseded`，只读）：29 篇 `HANDOFF-*.md` + 14 篇历史评审/审计/计划/清单/规格
   （`REVIEW-*`、`QUALITY-AUDIT-*`、`EVIDENCE-*`、`gate-map-*`、`refactor-plan-*`、`constraints-and-upgrades`、
   `characters-asset-spec`、`guest-visit-choreography`、`desktop-optimization-audit-*`、`MOBILE-DEVICE-CHECKLIST`、

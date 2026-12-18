@@ -1,0 +1,131 @@
+<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+
+# 债务看板 · DEBT
+
+> 只记**机器能复核**的债：每一格都能用命令重算。现状与下一步见 [STATUS.md](STATUS.md)。
+> 规矩的牙齿是门禁 `probe/module-size-guard.mjs`（纯 node / acorn / <1s，已登记进全量 SUITES 与 `verify:quick`）。
+
+## 怎么用
+
+```powershell
+node probe/module-size-guard.mjs            # 判据 G0–G6 + 8 项自检，ALL PASS / FAILED
+node probe/module-size-guard.mjs --debt     # 列全部超限条目（模块 + 函数）
+node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账行（只用于还债后**调低**冻结值）
+```
+
+## 规则（为什么这样定）
+
+- **软限**：单文件 ≤ **800** 行、单函数（带块体）≤ **120** 行。超限的现存条目登记在台账里，**只许降不许升** —— 新增超限文件或函数直接判红，改了别人的既有大函数（变长 1 行）也判红。
+- **硬限**：单文件 ≤ **1500** 行。超硬限的条目带到期日 `2027-03-31`（UTC 00:00）；到期后仍 > 1500 行判红。到期日与台账都是 `probe/module-size-guard.mjs` 里的常量，这里不复制数字真值以外的结论。
+- **还债**：拆小了就同步把台账里的冻结值调到实测（只调低）；降到限内/函数搬家的旧键由门禁提示"可销账"，从台账删掉即可。
+- **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
+- **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
+
+## 模块债（> 800 行，共 22 个）
+
+| 模块 | 行数 | 档位 | 处置 |
+|---|---:|---|---|
+| `16-actors.js` | 4649 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
+| `11-loop.js` | 3255 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
+| `08b-figures.js` | 2005 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
+| `12-env.js` | 1879 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
+| `12a-presets.js` | 1430 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `15e-stable.js` | 1305 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `14-props.js` | 1299 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `01-materials.js` | 1183 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `08d-tour.js` | 1160 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `15f-flower-garden.js` | 1148 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `12b-sky.js` | 1125 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `15c-horse-life.js` | 1112 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `08c-aquatic.js` | 1084 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `06l-orchard.js` | 1026 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `08-assemble.js` | 1019 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `15b-horse-rig.js` | 1006 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `06h-rock.js` | 923 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `01b-textures.js` | 881 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `04-buildings.js` | 858 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `03-factory.js` | 856 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `06j-herbs.js` | 844 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+| `11c-ux.js` | 807 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
+
+## 函数债（> 120 行，共 63 个）
+
+| 函数 | 行数 | 所在模块 |
+|---|---:|---|
+| `advance` | 965 | `16-actors.js` |
+| `frameWork` | 781 | `11-loop.js` |
+| `makePeachTree` | 773 | `06l-orchard.js` |
+| `buildAquatic` | 683 | `08c-aquatic.js` |
+| `tickVisit` | 611 | `16-actors.js` |
+| `makeStable` | 537 | `15e-stable.js` |
+| `createSoundscape` | 518 | `11d-sound.js` |
+| `makeWillow` | 512 | `06k-willow.js` |
+| `makeStableRoad` | 511 | `15e-stable.js` |
+| `makeYuanxiangHall` | 488 | `04-buildings.js` |
+| `createPostcards` | 456 | `11e-postcard.js` |
+| `makeTaihuHeroGeo` | 438 | `06h-rock.js` |
+| `makeFlowerGarden` | 438 | `15f-flower-garden.js` |
+| `applyEnv` | 431 | `12-env.js` |
+| `makeScholar` | 422 | `08b-figures.js` |
+| `heroStones` | 353 | `08-assemble.js` |
+| `makeChineseRoof` | 317 | `03-factory.js` |
+| `updateMacaws` | 291 | `08f-macaw.js` |
+| `tickCarriage` | 278 | `16-actors.js` |
+| `makeLanterns` | 273 | `12d-lantern.js` |
+| `makeSeatedScholar` | 270 | `08b-figures.js` |
+| `createWalk` | 269 | `11a-walk.js` |
+| `makeSkyMat` | 259 | `02-scene.js` |
+| `makeCarriage` | 257 | `15d-carriage.js` |
+| `loadActor` | 256 | `16-actors.js` |
+| `loadStableHorses` | 255 | `15c-horse-life.js` |
+| `(anon#2)` | 246 | `16-actors.js` |
+| `(anon#21)` | 236 | `15c-horse-life.js` |
+| `(anon#22)` | 233 | `15c-horse-life.js` |
+| `buildViewpoints` | 211 | `08d-tour.js` |
+| `separateLilyPads` | 210 | `08c-aquatic.js` |
+| `(anon#8)` | 207 | `08d-tour.js` |
+| `mergeStatics` | 195 | `09-lights.js` |
+| `makeStoneTableSet` | 195 | `14-props.js` |
+| `makeWisteria` | 180 | `06j-herbs.js` |
+| `makeRainbowMesh` | 176 | `02-scene.js` |
+| `makePond` | 176 | `05-water.js` |
+| `makeBamboo` | 174 | `06j-herbs.js` |
+| `makeLensWeather` | 166 | `06b-atmos.js` |
+| `makeAquatic` | 164 | `06j-herbs.js` |
+| `makeLotusPod` | 161 | `06m-banana.js` |
+| `(anon#30)` | 158 | `11-loop.js` |
+| `initSceneBar` | 158 | `11c-ux.js` |
+| `(anon#12)` | 156 | `08c-aquatic.js` |
+| `makeDistantHills` | 155 | `07-ground.js` |
+| `tickFigureAction` | 153 | `08b-figures.js` |
+| `tickStableLife` | 153 | `15c-horse-life.js` |
+| `huajieTex` | 152 | `15f-flower-garden.js` |
+| `(anon#7)` | 150 | `15f-flower-garden.js` |
+| `initDrawerUI` | 148 | `main.js` |
+| `figFaceTexture` | 137 | `08b-figures.js` |
+| `applyWeatherTo` | 135 | `12a-presets.js` |
+| `makeArchBridge` | 132 | `05-water.js` |
+| `markLiverySkin` | 132 | `16d-actor-finish.js` |
+| `(anon#7)` | 129 | `16d-actor-finish.js` |
+| `makeMistField` | 127 | `06j-herbs.js` |
+| `createVista` | 127 | `11b-vista.js` |
+| `applyTinkerPose` | 126 | `15b-horse-rig.js` |
+| `installSnow` | 124 | `12f-season.js` |
+| `birdStep` | 123 | `08e-birds.js` |
+| `tickFireworks` | 122 | `12b-sky.js` |
+| `makeCorridor` | 121 | `04-buildings.js` |
+| `makeStableExitRoad` | 121 | `15e-stable.js` |
+
+## 行为等价证据（2026-12-17 硬化批）
+
+| 批次 | 搬出 | 判据 | 结果 |
+|---|---|---|---|
+| 批一 | `src/16c-actor-ik.js`（31 节点 · 292 行） | `actor-replay-unit` 六条逐帧基线、`unit:actor`、`runtime-edge-guard` 93 项、`visit-edge-unit`、`visit-carriage-guard` | 全过（之后每批复跑） |
+| 批二 | `src/16d-actor-finish.js`（37 节点 · 769 行） | 同上 + `runtime-edge-unit` 39 项（主仆服饰正则改读新文件） | 全过 |
+| 批三 | `src/16e-actor-defs.js`（7 节点 · 410 行：`DEFS_RAW` 与 6 个路线常量） | `actor-replay-unit` 27 项（含 6 条逐帧基线）、`unit:actor`、`runtime-edge-unit` + `visit-edge-unit`、`check`、`eslint`、`import-audit`、`sw-module-unit` | 全过 |
+
+> 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
+
+## 谁更新这里
+
+改 `src/` 里被台账钉住的模块或函数后：先跑 `node probe/module-size-guard.mjs`；还了债就 `--ledger` 取新值，**只调低**冻结值，再把 `node outputs/_diag/board-debt-20261217.mjs`（一次性脚本，模板见本文件标记区间）生成的两张表替换进本文件对应标记区间。门禁只认 `probe/module-size-guard.mjs` 里的台账；本文件是给人看的看板。

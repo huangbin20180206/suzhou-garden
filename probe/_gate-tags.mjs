@@ -38,6 +38,7 @@ export const GATE_TAGS = {
   'probe/theme-tokens-unit.mjs': N(),
   'probe/vendor-fresh.mjs': N(), 'probe/preload-manifest-sync.mjs': N(), 'probe/gate-count-sync.mjs': N(),
   'probe/docs-sentinel.mjs': N(),
+  'probe/module-size-guard.mjs': N(),      // 纯 node + acorn 解析：体量冻结台账（不启浏览器）
   'probe/breakpoint-sync.mjs': N(),
   'probe/garden-surface-guard.mjs': N(),   // 纯 node 读文本：只解析接口面字面量 + 扫探针引用
   'probe/physics-consistency.mjs': N(),    // 纯 node 读文本 + 纯计算：从源码抽公式，按理论复算

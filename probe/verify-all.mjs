@@ -218,6 +218,10 @@ const SUITES = [
   /* 2026-12-17（治理第 1 周）：文档契约哨兵 —— AGENTS.md ≤200 行、CLAUDE.md 薄壳、docs/ 状态头与归档位置、
      活文档里的门数口径 = 真值、活文档里的 docs/ 路径存在；外加 15 条变异负例自检。纯 node、<1s。 */
   ['文档契约与数字哨兵 docs-sentinel', 'probe/docs-sentinel.mjs'],
+  /* 2026-12-17（治理第 2–8 周"减脂 + 硬化"）：体量守卫 —— 模块软限 800 / 硬限 1500 行、函数软限 120 行；
+     超限的现存条目冻结进 probe/module-size-guard.mjs 的台账（只许降不许升），硬限条目带到期日 2027-03-31。
+     用 acorn（package.json devDependency，明确声明，不再借 eslint 的传递依赖）只解析不改写；6 条判据 + 8 条自检。纯 node，约 1s。 */
+  ['体量守卫 module-size-guard', 'probe/module-size-guard.mjs'],
   /* 2026-12-12 复核补：窄屏断点（768）散落在 CSS 4 条 @media 与 main / 11-loop / 11c-ux /
      mobile-panel-guard 的 matchMedia 里 —— 六处必须同值。历史上 520→768 那次只改了 CSS，
      JS 没跟上，在 521~767 的非触控带里 CSS 判窄屏、JS 判桌面 ⇒ 引导替用户展开面板，
@@ -860,6 +864,7 @@ const QUICK = new Set([
      桃·形态(68s)/夜空(69s) 超 1 分钟，按 quick 自己的规矩留在全量链。 */
   'probe/pmrem-env-guard.mjs', 'probe/fixed-timestep-guard.mjs', 'probe/fresnel-guard.mjs',
   'probe/docs-sentinel.mjs',           // 2026-12-17 纯 node <1s（文档契约 / 状态头 / 数字哨兵 / 断链）
+  'probe/module-size-guard.mjs',       // 2026-12-17 纯 node ~1s（模块/函数体量冻结台账 + 硬限到期）
 ]);
 /* ── `--gates=a,b,c`：只跑指定的几道门（2026-10-02 加，评审 P2「分层验证」的第二半）──
    用途：交接文档里那种「晨间单跑复核三道疑似伪红」的活，一条命令就能干，
