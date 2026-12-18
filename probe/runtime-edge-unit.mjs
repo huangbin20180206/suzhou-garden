@@ -12,6 +12,8 @@ const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
+/* 2026-12-18 硬化批二十八：秋千导演簇（SWING_SIT 派生、swingPose）搬到 16g-actor-swing.js（函数体逐字节未改）——期望值不变，探针换卷读。 */
+const actorSwing = fs.readFileSync(new URL('../src/16g-actor-swing.js', import.meta.url), 'utf8');
 /* 2026-12-17 硬化：addMadamFinery 整块纯搬家到 16d-actor-finish.js（函数体未改），
    调用点 `if (def.id === 'madam') addMadamFinery(holder, bones)` 仍在 16-actors 的 loadActor 里。
    期望值不变：定义去新卷找，接线回 16-actors 找。 */
@@ -64,14 +66,14 @@ test('光阴阴影：连续拨日重复启用仍按四赫兹刷新，停止时�
 });
 
 test('秋千坐姿：前襟压低且衣摆够长，遮住裤腿内层', () => {
-  const sit = actors.match(/const SWING_SIT = Object\.assign\(\{\}, SIT, \{([^}]+)\}\)/)?.[1] || '';
+  const sit = actorSwing.match(/const SWING_SIT = Object\.assign\(\{\}, SIT, \{([^}]+)\}\)/)?.[1] || '';
   const lift = Number(sit.match(/lift: ([\d.]+)/)?.[1]);
   const skirtLen = Number(sit.match(/skirtLen: ([\d.]+)/)?.[1]);
   assert.ok(Number.isFinite(lift) && lift <= 0.45, `前襟抬起量 ${lift} 过大，会露出裤腿`);
   assert.ok(Number.isFinite(skirtLen) && skirtLen >= 0.90, `秋千衣摆长度 ${skirtLen} 不足`);
   const ctx = { HOOKS:{ swingSpec:{ x:37, z:-12.9, pivotY:2.7, boardTop:-2.2, rope:2.25, seat:[-0.3,0.3] } },
     SWING_SIT:{ drop:0.395 }, SWING_SEAT_CLEARANCE:0.09, SWING_FACE:Math.PI / 2 };
-  vm.runInNewContext(sourceFunction(actors, 'swingPose'), ctx);
+  vm.runInNewContext(sourceFunction(actorSwing, 'swingPose'), ctx);
   const hipH = 0.92, amp = 0.2;
   const a = { legDrop:hipH * (1 - Math.cos(amp)), amp, def:{ height:1.8 } };
   const q = ctx.swingPose(a, 0, 0);

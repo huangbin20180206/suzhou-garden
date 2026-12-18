@@ -38,7 +38,8 @@ const G = 9.8;   // 项目里各处统一用 9.8（不是 9.81）
 /* ── P1/P2：秋千 ──
    从源码抽：① 角频率公式所在行 ② 绳长常量 ③ 摆幅 ④ 梁高。
    ⚠️ 抽不到就**响亮报错**，不能"抽不到就跳过"——那样门会永远绿而什么也没守。 */
-const swingSrc = read('src/16-actors.js');
+/* 2026-12-18 硬化批二十八：秋千导演簇搬到 16g-actor-swing.js（纯搬家，常量与公式未改）；公式/摆幅继续在源码里抽，只是换卷找。 */
+const swingSrc = read('src/16g-actor-swing.js');
 const swingGeo = read('src/15g-swing.js');
 
 const omegaLine = swingSrc.match(/const\s+w\s*=\s*Math\.sqrt\(\s*([\d.]+)\s*\/\s*HOOKS\.swingSpec\.rope\s*\)/);
