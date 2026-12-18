@@ -194,7 +194,8 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   const { airTempC, breathVisibility, SEASON_DOY } = await import('../src/12g-phenology.js');
   const src06n = readFileSync(new URL('../src/06n-breath.js', import.meta.url), 'utf8');
   const src08b = readFileSync(new URL('../src/08b-figures.js', import.meta.url), 'utf8');
-  const src15c = readFileSync(new URL('../src/15c-horse-life.js', import.meta.url), 'utf8');
+  /* 硬化批二十二（2026-12-18）：tickStableLife 整函数原样搬去 15k-horse-behavior.js（白雾/可见度两句随之而去），断言对象不变、只改读源。 */
+  const src15c = readFileSync(new URL('../src/15k-horse-behavior.js', import.meta.url), 'utf8');
   const src06m = readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
   const fnBody = (src, name) => new RegExp(`export function ${name}\\(([^)]*)\\)\\{([\\s\\S]*?)\\n\\}`).exec(src);
   const mk = (src, name) => { const m = fnBody(src, name); return new Function(...m[1].split(',').map(s => s.trim()), m[2]); };

@@ -41,7 +41,6 @@ export const FROZEN_MODULES = Object.freeze({
   '11-loop.js': 3255,
   '08b-figures.js': 2005,
   '12-env.js': 1879,
-  '15c-horse-life.js': 1112,
 });
 
 /* 硬限（>1500 行）条目的到期日：到期后仍超硬限即判红。 */
@@ -93,10 +92,10 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '12f-season.js :: installSnow': 124,
   '14-props.js :: makeStoneTableSet': 195,
   '15b-horse-rig.js :: applyTinkerPose': 126,
-  '15c-horse-life.js :: tickStableLife': 153,
+  '15k-horse-behavior.js :: tickStableLife': 153,   // 2026-12-18 批二十二：随搬家改归属键（函数体未改，冻结值不变）
   '15c-horse-life.js :: loadStableHorses': 255,
-  '15c-horse-life.js :: (anon#21)': 236,
-  '15c-horse-life.js :: (anon#22)': 233,
+  '15c-horse-life.js :: (anon#18)': 236,   // 2026-12-18 批二十二：前移 369 行搬走、前面少了 3 个短匿名函数 ⇒ 序号 21→18（loadStableHorses 内 tinkerBuffer().then 回调，函数体与冻结值不变）
+  '15c-horse-life.js :: (anon#19)': 233,   // 2026-12-18 批二十二：同上，序号 22→19（嵌套 parse 回调，函数体不变）
   '15d-carriage.js :: makeCarriage': 257,
   '15i-stable-road.js :: makeStableExitRoad': 121,
   '15i-stable-road.js :: makeStableRoad': 511,
