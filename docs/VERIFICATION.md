@@ -9,7 +9,7 @@
 
 | 门禁 | 命令 | 说明 |
 |---|---|---|
-| 语法 | `npm run check` | `src/*.js`（**95 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
+| 语法 | `npm run check` | `src/*.js`（**96 个模块**，含入口 main.js）+ `build-entry.js` + `sw.js` 逐个 `node --check`，1 秒出结果 |
 | 拆分 | `npm run audit` | `import-audit.mjs` 四条判据（漏 import / 给 import 绑定赋值 / 引用内联专有名），3 秒 |
 | 拆分 | `node probe/codeonly-unit.mjs` | `_codeonly.mjs` 的"什么算引用"契约单元测试，0.2 秒 |
 | 单元 | `npm run unit` | 全部正式单元（含缓存恢复、输入生命周期、离线模块安装、清单完整性），保留人物 loader 分组，退出码即结论 |

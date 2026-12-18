@@ -42,7 +42,6 @@ export const FROZEN_MODULES = Object.freeze({
   '08b-figures.js': 2005,
   '12-env.js': 1879,
   '15c-horse-life.js': 1112,
-  '06l-orchard.js': 1026,
 });
 
 /* 硬限（>1500 行）条目的到期日：到期后仍超硬限即判红。 */
@@ -64,7 +63,7 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '06j-herbs.js :: makeAquatic': 164,
   '06j-mist.js :: makeMistField': 127,   // 2026-12-18 批四：随搬家改归属键（函数体未改，冻结值不变）
   '06k-willow.js :: makeWillow': 512,
-  '06l-orchard.js :: makePeachTree': 773,
+  '06o-peach-tree.js :: makePeachTree': 773,   // 2026-12-18 批二十一：随搬家改归属键（函数体未改，冻结值不变）
   '06m-banana.js :: makeLotusPod': 161,
   '07-ground.js :: makeDistantHills': 155,
   '08i-hero-stale.js :: heroStones': 353,   // 2026-12-18 批十八：随搬家改归属键（函数体未改，冻结值不变）
