@@ -1,4 +1,4 @@
-// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/16d-actor-finish.js, src/16g-actor-swing.js, src/16h-actor-load.js, src/07b-farwater.js
+// @guards: index.html, src/main.js, src/11-loop.js, src/11i-fwask.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/16d-actor-finish.js, src/16g-actor-swing.js, src/16h-actor-load.js, src/07b-farwater.js
 // 对真实源码的小段做依赖注入；不复制被测算法，不加载 WebGL，错误分支可在毫秒内复验。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,8 @@ import { THREE, OrbitControls } from '../vendor.js';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+/* 2026-12-18 硬化批四十三：现场「观众出字」fwAskSubmit / fwAskOpen 原样搬到 11i-fwask.js（函数体逐字节未改）——期望值不变，探针换卷读。 */
+const fwask = fs.readFileSync(new URL('../src/11i-fwask.js', import.meta.url), 'utf8');
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
@@ -233,7 +235,7 @@ test('观众出字：先写入有效字形，再跳幕；演示外复用「烟�
     DEMO: { on:false },
     HOOKS: { demoJumpFinale: () => calls.push(['finale']), feedback: () => calls.push(['feedback']) },
   };
-  vm.runInNewContext(sourceFunction(loop, 'fwAskSubmit') + '\nthis.submit = fwAskSubmit;', ctx);
+  vm.runInNewContext(sourceFunction(fwask, 'fwAskSubmit') + '\nthis.submit = fwAskSubmit;', ctx);
   assert.equal(ctx.submit('   '), null);
   assert.deepEqual(calls, [], '空词不能有舞台/烟花副作用');
   assert.equal(ctx.submit('一二三四五'), null);

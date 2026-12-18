@@ -4,7 +4,7 @@ import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
 import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, fwWordSanitize, fwWordCount } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -31,7 +31,7 @@ import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-a
 import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch, updateDemo, demoMaybeAuto, demoStart, demoStop, demoToggle, DEMO, DEMO_STEPS } from './08-assemble.js';
 /* 电闪雷鸣（2026-09-30）：闪电事件/推进从 12-env 取用（另起一行 import 同一模块，
    ESM 单例 —— 只是避免改动那行很长的既有导入）。 */
-import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce, toggleFireworksScene } from './12-env.js';
+import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce } from './12-env.js';
 /* 竹帘升降：状态与动画都住在 14-props（它拿着帘条子组与卷捆的引用），
    这里只负责每帧推进；UI 侧经 HOOKS.blind 转发（同音景/明信片的既有做法）。 */
 import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } from './14-props.js';
@@ -67,11 +67,11 @@ import { createPostcards } from './11e-postcard.js';
 /* 上下文恢复协调者（2026-11-28）：零依赖纯内核；各所有者的恢复动作从 02/05/09 导入。 */
 import { createCtxRestore, ctxRestoreHere, auditTextures } from './00d-ctx.js';
 import { restoreEnvAfterContext } from './02-scene.js';
-import { setFireworksWord } from './12b-sky.js';
 import { invalidateShadowsAfterContext } from './09-lights.js';
 import { invalidateWaterAfterContext } from './05-water.js';
 import { setRevealStage, stopStandaloneReveal, startStandaloneReveal, tickStandaloneReveal, _enforceRevealVisibility, _revealAuto } from './11g-reveal.js';   // 批四十一：造园推演分层点亮控制器 + 独立推演 + 离屏预热（153 行）原样搬去 11g-reveal.js
 import { VIEWER_OFF, GUIDE_STEPS, markAfterIntroPending, afterIntroTick, poolInviteOnce, guideMaybeAuto, guideTouchUI, guideStart, guideNext, guideStop, GUIDE } from './11h-guide.js';   // 批四十二：首次引导 + 触控口径 + 池水邀请（189 行）原样搬去 11h-guide.js；_afterIntroPending 状态私有于 11h，本模块经 markAfterIntroPending() 置位
+import { fwAskOpen } from './11i-fwask.js';   // 批四十三：观众出字（F 键面板 + 提交，59 行）原样搬去 11i-fwask.js；HOOKS.fwAsk 仍在 11i 内挂接
 /* ══════════════════════════════════════════════════════════════
    11 · 循环与自适应
    ══════════════════════════════════════════════════════════════ */
@@ -702,65 +702,6 @@ HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：�
 /* polish21（2026-12-13 · 12-24 分享）：演示站可再带 doy（指定日子）/ festival（上元灯会）/ fireworks（烟花 + 立刻彩蛋齐射）。
    演示开的烟花记在 _demoFw：换到不放烟花的站、或手动停演示时还回"自动"（force=null，产品缺省）。 */
 let _demoFw = false, _demoMeteor = false;
-/* 现场「观众出字」（F 键，2026-12-16 复核 · WOW）：请观众说一个词（1~4 字），讲者敲进去回车，下一发烟花就写它。
-   中下 AI 认知的观众最大的疑问是"这是不是提前录好的视频"——当场出题、当场写在天上，是最直接的反证。 */
-let _fwAskEl = null;
-function fwAskClose(){ if (_fwAskEl){ _fwAskEl.classList.remove('show'); _fwAskEl.querySelector('input').blur(); } }
-/* 先清洗并确认目标粒子可写，再切幕/开烟花；空值不应触发舞台副作用。 */
-function fwAskSubmit(raw){
-  if (fwWordCount(raw) > 4) return null;            // 超长不静默截断（输入框会提示当前字数）
-  const w = fwWordSanitize(raw);
-  if (!w) return null;
-  const accepted = setFireworksWord(w);
-  if (!accepted) return null;
-  HOOKS.demoJumpFinale?.();
-  /* 演示外（2026-12-17 复核）：原来直接 setFireworksForce(true)，白天/雨天会被 _fwOn 否决 —— 提示"下一发烟花"却什么都不放，
-     force 还一直挂着，到夜里突然开放（假成功）。改为复用面板「烟花」一键开：缺夜补夜、雨雪补晴、飞看烟花机位。
-     已经在放就不再切（toggle 在开着时会关掉）。 */
-  if (!DEMO.on && !(fireworksState && fireworksState().on)) toggleFireworksScene();
-  HOOKS.feedback?.('下一发烟花：' + accepted, 'done');
-  return accepted;
-}
-function fwAskOpen(){
-  if (PROBE_DRIVEN) return;
-  try {
-    if (!_fwAskEl){
-      _fwAskEl = document.createElement('div'); _fwAskEl.id = 'fwAsk';
-      _fwAskEl.setAttribute('role', 'dialog'); _fwAskEl.setAttribute('aria-label', '观众出字');
-      _fwAskEl.innerHTML = '<b>请现场观众出一个词</b><input maxlength="8" autocomplete="off" spellcheck="false" aria-label="烟花写的字（1~4 字）"><small>1~4 个字 · 回车放烟花 · Esc 取消</small>';
-      const inp = _fwAskEl.querySelector('input');
-      inp.addEventListener('keydown', (e) => {
-        e.stopPropagation();                       // 打字时别触发园子的快捷键（t/y/m/方向键…）
-        if (e.isComposing || e.keyCode === 229) return;   // 中文输入法候选中的回车不算
-        if (e.key === 'Escape'){ e.preventDefault(); fwAskClose(); }
-        else if (e.key === 'Enter'){
-          e.preventDefault();
-          const w = fwAskSubmit(inp.value);
-          if (w) fwAskClose();
-          else {
-            const n = fwWordCount(inp.value);
-            const msg = n > 4 ? `至多 4 个字（现在 ${n} 个）` : '请输入 1~4 个字';
-            inp.setCustomValidity(msg); HOOKS.feedback?.(msg, 'info');
-          }
-        }
-      });
-      const tip = _fwAskEl.querySelector('small');
-      inp.addEventListener('input', () => {
-        inp.setCustomValidity('');
-        const n = fwWordCount(inp.value);
-        tip.textContent = `${n}/4 字` + (n > 4 ? ' · 多了' : '') + ' · 回车放烟花 · Esc 取消';
-      });
-      inp.addEventListener('keyup', (e) => e.stopPropagation());
-      document.body.appendChild(_fwAskEl);
-    }
-    const inp = _fwAskEl.querySelector('input');
-    inp.value = '';
-    _fwAskEl.querySelector('small').textContent = '1~4 个字 · 回车放烟花 · Esc 取消';
-    _fwAskEl.classList.add('show');
-    setTimeout(() => inp.focus(), 0);
-  } catch { /* 无 DOM */ }
-}
-HOOKS.fwAsk = fwAskOpen;
 HOOKS.demoShowFrame = (kind) => {
   if (PROBE_DRIVEN) return;
   const url = kind === 'long' ? longExposureData() : seasonsPostcardData();
