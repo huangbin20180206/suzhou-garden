@@ -176,6 +176,29 @@ export function mergeStatics(root){
   const plan = planInstanceBatches(descs);
   stats.instBlocked = plan.blocked;
 
+  /* ① group：拼成 InstancedMesh（批六十：整段原样移交同文件私有 mergeInstanceGroups，见其头注释） */
+  mergeInstanceGroups(ims, plan, rootInv, root, stats, detached);
+
+  /* ② bake：每个实例展开成一个"虚拟网格"项塞进材质桶（批六十：原样移交同文件私有 collectBakeItems） */
+  const bakeItems = collectBakeItems(ims, plan);
+
+  /* ③ 普通网格按材质桶 + bake 原件摘除（批六十：原样移交同文件私有 mergeMaterialBuckets） */
+  mergeMaterialBuckets(root, bakeItems, stats, detached);
+
+  releaseDetached(detached, stats);
+  MERGE_STATS.push(stats);
+  console.log('[几何合并]', stats.meshGroups, '组材质 →', stats.meshRemoved, '个网格 · 实例拼合',
+              stats.instGroups, '组/', stats.instGrouped, '个 · 实例展开', stats.instBaked, '个 · 释放几何',
+              stats.geoDisposed, '/ 材质', stats.matDisposed);
+  return stats;
+}
+
+/* 批六十：mergeStatics（195 行）的三段保持原缩进逐行搬出为同文件私有件，逐令牌未改、只把共用临时量改走形参或本件局部：
+   ① mergeInstanceGroups —— plan.groups 里每组指纹相同的 InstancedMesh 拼成一个（世界矩阵 rootInv·matrixWorld·原实例矩阵；竹叶跨丛确定性洗匀、记录 MERGE_LEDGER group 条、摘原件进 detached）；
+   ② collectBakeItems —— plan.bakes 里落单实例展开成「虚拟网格」项（跳过 HOT-12 的 seasonBambooLeaf；记录 bake 台账；带出各自世界矩阵）；
+   ③ mergeMaterialBuckets —— 普通网格按 material.uuid|cast|recv|有无顶点色 分桶（同桶普通网格 ≥2 才合、bake 项有就合），逐件 clone/applyMatrix4/镜像翻绕序/补索引/补法线/补 uv，mergeGeometries 后挂 mergedStatic，摘普通原件与 bakedDone 原件。
+   原 mergeStatics 内声明的三个临时量 _mw/_mi/_col 随 group 段进 ①，② 只取矩阵 _mi，③ 不用。 */
+function mergeInstanceGroups(ims, plan, rootInv, root, stats, detached){
   /* ① group：拼成一个 InstancedMesh。实例矩阵 = rootInv · 原件 matrixWorld · 原实例矩阵 ⇒
      世界位姿逐实例不变（风摆/积雪 shader 读的是 modelMatrix·instanceMatrix 的世界坐标，结果一致）。 */
   const _mw = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _col = new THREE.Color();
@@ -230,7 +253,9 @@ export function mergeStatics(root){
     for (const o of members){ if (o.parent) o.parent.remove(o); detached.push(o); }
     stats.instGroups++; stats.instGrouped += members.length;
   }
-
+}
+function collectBakeItems(ims, plan){
+  const _mi = new THREE.Matrix4();   // 批六十：bake 台账/矩阵取样用的临时阵（原与 group 段共用的那个 _mi）
   /* ② bake：每个实例展开成一个"虚拟网格"项（geometry + 世界矩阵）塞进下面的材质桶。 */
   const bakeItems = [];
   for (const i of plan.bakes){
@@ -255,7 +280,9 @@ export function mergeStatics(root){
                        matrixWorld: _mi.clone().premultiply(o.matrixWorld), src: o });
     }
   }
-
+  return bakeItems;
+}
+function mergeMaterialBuckets(root, bakeItems, stats, detached){
   /* ── ③ 普通网格按材质桶 ── */
   const buckets = new Map();
   const bucketOf = (o) => {
@@ -335,13 +362,6 @@ export function mergeStatics(root){
   /* bake 的原件：它的**全部**实例都进了成功合并的桶才摘（一个 InstancedMesh 只属于一个桶，
      所以"桶成功"即"全部实例已落位"）。 */
   for (const o of bakedDone){ if (o.parent) o.parent.remove(o); detached.push(o); stats.instBaked++; }
-
-  releaseDetached(detached, stats);
-  MERGE_STATS.push(stats);
-  console.log('[几何合并]', stats.meshGroups, '组材质 →', stats.meshRemoved, '个网格 · 实例拼合',
-              stats.instGroups, '组/', stats.instGrouped, '个 · 实例展开', stats.instBaked, '个 · 释放几何',
-              stats.geoDisposed, '/ 材质', stats.matDisposed);
-  return stats;
 }
 
 /* ── draw call 统计入口（2026-10-30）：浏览器门验证用 ──
