@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次十四：`12l-time-season`（时段/季节两张纯数据表搬家，`12a-presets` 972 → 758 行，第十笔还清的模块债）
+
+- **`src/12a-presets.js` 972 → 758 行**：把原 L420–636（217 行原文逐字节未改）整簇搬去新模块 `src/12l-time-season.js`（227 行 = 头注释 7 + 空行 + `DUSK_WARM` 一行 + 空行 + 原文 217）：`export const ENV_TIME = {…}`（晨/午/暮/夜四档预设）与 `export const ENV_SEASON = {…}`（春/夏/秋/冬四档预设），连同两表之间的季节预设说明注释。两表原本就带 `export`，搬家不改一个字。
+- **为什么这么拆**：这两张表是「预设值」本身 —— 一组扁平标量/hex 颜色通道，零 import、零函数、无顶层副作用，只被 12a 剩下的合成规则读取；原 L211 的 `DUSK_WARM`（`?duskwarm=0` 开关，一行 IIFE）全文件只被 `ENV_TIME` 的 `dusk` 档引用一次，随表搬走、在新文件保持私有（不导出）。搬完 12a 972 → 758 行，落入软限 800 内。
+- **依赖方向与调用方零改动**：`12l-time-season.js` 零 import，`12a-presets → 12l` 单向、无环；12a 原位只留 4 行门面（`import { ENV_TIME, ENV_SEASON } from './12l-time-season.js'; export { ENV_TIME, ENV_SEASON };` + 两行说明注释），原 `DUSK_WARM` 的位置留一行说明注释。`12-env` / `12e-precip` / `12i-ambient` / `11-loop` / `11c-ux` / `11d-sound` 与九个探针（`env-blend-unit`、`env-nature-unit`、`sound-module-unit`、`random-guard`、`unit-pure`、`env-state-unit`、`shadow-product-gate`、`audit-fix-unit`、`ux-pure-unit`）都仍从 `./12a-presets.js` 取这些名字，零改动。
+- **台账只降 / 销账**：`probe/module-size-guard.mjs` 删 `'12a-presets.js': 972`（758 ≤ 800，销账；批十二才把它从 1430 降到 972，这一批把剩下的表搬走后彻底还清）；`'12a-presets.js :: applyWeatherTo': 135` 仍在 12a、保留不动；新文件最大函数为 0（全文件无函数声明），函数债仍 63 个。模块债 13 → 12。
+- **数字同步**：模块 88 → 89（`src/12l-time-season.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v86` → `v87`；`srcLines` 51005 → 51018（12a −214、12l +227）；README / STATUS / STRUCTURE / VERIFICATION 相应数字与 00c-ux `DEMO_STATS.srcLines` 一并由脚本同步。
+- **怎么验的**：`module-size-guard` ALL PASS（G2 12 个模块、G3 63 个函数全部入账且未增长，模块债少 1）；`import-audit` PASS（89 模块）；`npm run -s check` PASS（89 模块，no-undef 0 错）；`npx eslint .` exit 0；`sw-module-unit` 5 pass；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-count-sync` / `docs-sentinel` / `gate-tags-unit` 12 / `ux-pure-unit` 33 全 PASS；`npm test` smoke `[smoke] ALL PASS（57 项）`（实测 `[smoke] ALL PASS（57 项）`，日志 `outputs/_diag/smoke-after-timeseason-20261218.log`）。真 GPU 全量对批十四后的树未重跑。
 ### 2026-12-18 · 硬化批次十三：`08g-walk-cam`（步行环线 / 机位飞行 / 开场运镜 / 机位表整簇搬家，`08d-tour` 1160 → 608 行，第九笔还清的模块债）
 
 - **`src/08d-tour.js` 1160 → 608 行**：把文件前段原 L19–573（555 行原文逐字节未改）整簇搬去新模块 `src/08g-walk-cam.js`（573 行 = 头注释 9 + import 8 + 空行 1 + 原文 555）：`WALK_ROUTE`（32 个射线实测航点的闭合环线（原注释另记 33 个取样点做了池内断言），HOOKS.walkRoute 发布也随行）、`WALK_PATH` / `buildWalkPath`、`walkPointAt`、`WALKERS` 与 `WALK_SPEED` / `WALK_TURN` / `WALK_STRIDE` / `WALK_BOB` / `WALK_SWAY`，`CAM_FLY` 与 `flyTo` / `cancelCamFly` / `updateCamFly` / 越墙中间点 `wallArcPoint`，`INTRO` 三段开场运镜（`introStart` / `introCancel` / `updateIntro` / `introMaybeAuto` 与三条 introCancel 监听器），`VIEWPOINTS` 与 `buildViewpoints`（211 行）/ 匿名 IIFE（207 行）/ `gotoViewpoint`。留在 08d 的是「带字幕巡游 + ?demo=1 演示动线」（TOUR / DEMO / 字幕 / 驱动状态机，587 行）。

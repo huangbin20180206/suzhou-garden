@@ -41,7 +41,6 @@ export const FROZEN_MODULES = Object.freeze({
   '11-loop.js': 3255,
   '08b-figures.js': 2005,
   '12-env.js': 1879,
-  '12a-presets.js': 972,
   '14-props.js': 1299,
   '01-materials.js': 1183,
   '15f-flower-garden.js': 1148,
