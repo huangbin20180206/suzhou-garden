@@ -70,6 +70,58 @@ export const MIST = {
      不需要在这里再赋值（写了反而容易被别处覆盖）。 */
   uWindVec: WIND.uWindVec,
 };
+/* 批五十一：makeMistField 的雾片实例数据生成（N_POND 水雾 + N_SCATTER 散雾的 base/par 缓冲、独立随机流 mr）
+   原样抽成同文件私有 helper；返回 { N, geo, base, par }，随机消耗次序逐字节未变。 */
+function mistInstances(){
+const N_POND = 20, N_SCATTER = 22, N = N_POND + N_SCATTER;
+/* ⚠️ 独立随机流：绝不能消耗全局 rnd —— 否则全园布局（牌匾、驳岸石、柳枝、
+   人物日程）的序列整体后移，那是一次不动声色的全场改动。 */
+const mr = mulberry32(20260919);
+const geo = new THREE.PlaneGeometry(1, 1);
+const base = new Float32Array(N * 3);
+const par  = new Float32Array(N * 4);
+for (let i = 0; i < N; i++){
+  const overWater = i < N_POND;
+  let pos, rad, hw, hh, ang, ki, R;
+  if (overWater){
+    /* 水面雾：围绕池塘半圆分布，随机半径 */
+    ang = mr() * Math.PI;                  // 半圆分布，只在一侧
+    ki  = Math.floor((ang / TAU) * POND_RADII.length) % POND_RADII.length;
+    R   = POND_RADII[ki];
+    rad = Math.sqrt(mr()) * R * 0.8;       // 水面雾化范围更集中
+    hw  = 3.6 + mr() * 4.0;                // 半宽 3.6~7.6m（原 3.6~9.2）
+    hh  = 0.6 + mr() * 1.0;                // 半高 0.6~1.6m（原 0.9~2.6）
+    pos = {
+      x: Math.cos(ang) * rad,
+      y: 0.16 + mr() * 0.55 + hh * 0.3,   // 中心略抬：下缘没入水面
+      z: 3 + Math.sin(ang) * rad           // 池心在世界 z = +3
+    };
+  } else {
+    /* 散雾区：园子地面的随机分布，模拟晨雾 */
+    /* 缩小子区域，避免雾飘到建筑内部 */
+    const margin = 5.0;
+    const minX = -15 + margin, maxX = 20 - margin;
+    const minZ = -15 + margin, maxZ = 10 - margin;
+    pos = {
+      x: minX + mr() * (maxX - minX),
+      y: 0.1 + mr() * 0.8,                 // 地面雾高度更低
+      z: minZ + mr() * (maxZ - minZ)
+    };
+    /* 散布雾的大小和高度 */
+    rad  = 3.0 + mr() * 5.0;
+    hw   = 2.0 + mr() * 3.0;                // 半宽 2.0~5.0m
+    hh   = 0.4 + mr() * 0.8;                // 半高 0.4~1.2m
+  }
+  base[i * 3 + 0] = pos.x;
+  base[i * 3 + 1] = pos.y;
+  base[i * 3 + 2] = pos.z;
+  par[i * 4 + 0] = hw;
+  par[i * 4 + 1] = hh;
+  par[i * 4 + 2] = mr() * TAU;              // 相位：各吹各自的
+  par[i * 4 + 3] = 0.20 + mr() * 0.22;      // 个体不透明度：片数砍了 1/3，单片再收一档（0.30~0.60 → 0.20~0.42）
+}
+  return { N, geo, base, par };
+}
 
 export function makeMistField(){
   /* 雾场扩大版：从今天才有。用户反馈"雾只在水面"，于是把雾扩展到园子各处。
@@ -80,53 +132,7 @@ export function makeMistField(){
      这样可以避免"雾只覆盖水面"的感觉。 */
   /* 32+32 → 20+22（2026-09-21 走查 F5）：默认机位 40m 外，32 片贴水 billboard
      沿视线层层叠透，远半池被累加成近乎不透明的"磨砂玻璃"，正午也像起了大雾。 */
-  const N_POND = 20, N_SCATTER = 22, N = N_POND + N_SCATTER;
-  /* ⚠️ 独立随机流：绝不能消耗全局 rnd —— 否则全园布局（牌匾、驳岸石、柳枝、
-     人物日程）的序列整体后移，那是一次不动声色的全场改动。 */
-  const mr = mulberry32(20260919);
-  const geo = new THREE.PlaneGeometry(1, 1);
-  const base = new Float32Array(N * 3);
-  const par  = new Float32Array(N * 4);
-  for (let i = 0; i < N; i++){
-    const overWater = i < N_POND;
-    let pos, rad, hw, hh, ang, ki, R;
-    if (overWater){
-      /* 水面雾：围绕池塘半圆分布，随机半径 */
-      ang = mr() * Math.PI;                  // 半圆分布，只在一侧
-      ki  = Math.floor((ang / TAU) * POND_RADII.length) % POND_RADII.length;
-      R   = POND_RADII[ki];
-      rad = Math.sqrt(mr()) * R * 0.8;       // 水面雾化范围更集中
-      hw  = 3.6 + mr() * 4.0;                // 半宽 3.6~7.6m（原 3.6~9.2）
-      hh  = 0.6 + mr() * 1.0;                // 半高 0.6~1.6m（原 0.9~2.6）
-      pos = {
-        x: Math.cos(ang) * rad,
-        y: 0.16 + mr() * 0.55 + hh * 0.3,   // 中心略抬：下缘没入水面
-        z: 3 + Math.sin(ang) * rad           // 池心在世界 z = +3
-      };
-    } else {
-      /* 散雾区：园子地面的随机分布，模拟晨雾 */
-      /* 缩小子区域，避免雾飘到建筑内部 */
-      const margin = 5.0;
-      const minX = -15 + margin, maxX = 20 - margin;
-      const minZ = -15 + margin, maxZ = 10 - margin;
-      pos = {
-        x: minX + mr() * (maxX - minX),
-        y: 0.1 + mr() * 0.8,                 // 地面雾高度更低
-        z: minZ + mr() * (maxZ - minZ)
-      };
-      /* 散布雾的大小和高度 */
-      rad  = 3.0 + mr() * 5.0;
-      hw   = 2.0 + mr() * 3.0;                // 半宽 2.0~5.0m
-      hh   = 0.4 + mr() * 0.8;                // 半高 0.4~1.2m
-    }
-    base[i * 3 + 0] = pos.x;
-    base[i * 3 + 1] = pos.y;
-    base[i * 3 + 2] = pos.z;
-    par[i * 4 + 0] = hw;
-    par[i * 4 + 1] = hh;
-    par[i * 4 + 2] = mr() * TAU;              // 相位：各吹各自的
-    par[i * 4 + 3] = 0.20 + mr() * 0.22;      // 个体不透明度：片数砍了 1/3，单片再收一档（0.30~0.60 → 0.20~0.42）
-  }
+  const { N, geo, base, par } = mistInstances();   // 批五十一：原内联 47 行实例数据段（L83–129）原样抽去同文件 mistInstances()
   geo.setAttribute('aBase',  new THREE.InstancedBufferAttribute(base, 3));
   geo.setAttribute('aParam', new THREE.InstancedBufferAttribute(par, 4));
 

@@ -59,7 +59,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '06j-herbs.js :: makeBamboo': 174,
   '06j-herbs.js :: makeWisteria': 180,
   '06j-herbs.js :: makeAquatic': 164,
-  '06j-mist.js :: makeMistField': 127,   // 2026-12-18 批四：随搬家改归属键（函数体未改，冻结值不变）
   '06k-willow.js :: makeWillow': 512,
   '06o-peach-tree.js :: makePeachTree': 773,   // 2026-12-18 批二十一：随搬家改归属键（函数体未改，冻结值不变）
   '06m-banana.js :: makeLotusPod': 161,

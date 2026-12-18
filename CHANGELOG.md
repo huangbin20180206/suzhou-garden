@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十一：`06j-mist` `makeMistField` 抽私有 `mistInstances`（127 → 81 行，函数债 57 → 56）
+
+已经合入。目标：函数债第七笔连续销账（63 → 56）。`makeMistField` 127 行只超函数软限七行，文件 200 行 ≤800 不在模块台账——同前几批，原地把雾片实例数据生成段（47 行）抽成同文件私有 `mistInstances()`，`makeMistField` 降到 81 行入限销账。
+
+- **搬了什么**：`src/06j-mist.js` 原 L83–129（`const N_POND = 20, N_SCATTER = 22, N = N_POND + N_SCATTER;`、独立随机流 `const mr = mulberry32(20260919);`、`const geo = new THREE.PlaneGeometry(1, 1);`、`base`/`par` 两个 Float32Array → `for (let i = 0; i < N; i++)` 水雾 `if (overWater)`：`ang = mr() * Math.PI` / `ki` / `R` / `rad = Math.sqrt(mr()) * R * 0.8` / `hw = 3.6 + mr() * 4.0` / `hh = 0.6 + mr() * 1.0` / `pos = { x, y: 0.16 + mr() * 0.55 + hh * 0.3, z: 3 + … }`；散雾 `else`：`margin = 5.0`、`minX..maxZ`、`pos`、`rad = 3.0 + mr() * 5.0`、`hw = 2.0 + mr() * 3.0`、`hh = 0.4 + mr() * 0.8`；写 `base[i*3+0..2]` 与 `par[i*4+0..3]`（相位 `mr() * TAU`、个体不透明度 `0.20 + mr() * 0.22`））逐行抽成同文件、`makeMistField` 之前的私有 `function mistInstances(){ … }`（50 行 = 头注释 2 + 签名 1 + 原 47 行体去 2 空格缩进 + `return { N, geo, base, par };` + 闭括号；L75–124，acorn 实测）。
+- **为什么这么切**：实例数据段是 `makeMistField` 里唯一带循环与大段注释的整段，且它的产物恰好是 4 个名字（`N/geo/base/par`）——全部由后半段的着色器/材质/`InstancedMesh` 使用；抽成返回对象后调用点一行解构，零闭包（体里只用模块级 `mulberry32`/`THREE`/`Math`/`TAU`/`POND_RADII`）。独立随机流 `mr` 的调用次序与次数逐字节未变 ⇒ 42 片雾的位姿/相位/不透明度指纹不漂；`geo`/缓冲仍是新对象，`aBase`/`aParam` 仍挂在同一个 `geo` 上；未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点改为一行 `const { N, geo, base, par } = mistInstances();   // 批五十一：原内联 47 行实例数据段（L83–129）原样抽去同文件 mistInstances()`；抽出体每行去 2 空格缩进、空行保持空，注释与令牌逐字节未改；`makeMistField` 127 → **81 行**（L126–206）；`src/06j-mist.js` 200 → **206 行**（+6，仍 ≤800）；`mistInstances` 50 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-mistinstances-20261218.mjs` 做正变换后逆向还原（helper 体每行 +2 空格、调用行还原回原 47 行、撤头注/签名/`return`/闭括号）与备份 `outputs/_diag/06j-mist.js.before-cor51-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 53 insertions(+), 47 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'06j-mist.js :: makeMistField': 127`（降到限内 ⇒ 销账；该行原有批四「随搬家改归属键」注释一并删）；G3 超软限函数 57 → **56** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51609 → **51615**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeMistField` 行、表头 57→56、新增批五十一证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 56 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次五十：`15b-horse-rig` `applyTinkerPose` 抽私有 `tinkerLegs`（126 → 68 行，函数债 58 → 57）
 
 已经合入。目标：函数债第六笔连续销账（63 → 57）。`applyTinkerPose` 126 行只超函数软限（120）六行，文件 537 行 ≤800 不在模块台账——同前几批，原地把 ⑤ 四肢段（59 行）抽成同文件私有 `tinkerLegs(h, leg, B, R)`，`applyTinkerPose` 降到 68 行入限销账。
