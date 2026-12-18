@@ -1,5 +1,5 @@
 // 08j-figure-acts.js — 2026-12-18 硬化批二十三：自 08b-figures.js 原 L15 与 L1788–2005 整块搬出（共 219 行，逐字节未改）。
-// 人物动作状态机：figSmooth / figHash / figWin / figActInit / tickFigureAction(f, dt)（153 行：先生作揖 salute / 品茗举盏 sip / 对弈思考 board / 抚琴 qin / 书童小跳 hop / 仕女汲水 draw 六种动作；只写 pivot 层，相位由站位散列派生、不吃 jr/WR）。
+// 人物动作状态机：figSmooth / figHash / figWin / figActInit / tickFigureAction(f, dt)（119 行：先生作揖 salute / 品茗举盏 sip / 对弈思考 board / 抚琴 qin / 书童小跳 hop / 仕女汲水 draw 六种动作；只写 pivot 层，相位由站位散列派生、不吃 jr/WR；对弈支原样抽成同文件私有 figActBoard）。
 // 只依赖 00-config 的 TAU（_SIDES 只被本模块用，随行搬家）；不 import 08b；08b 先 import 再 export 列表转出 tickFigureAction（同一绑定），11-loop / 探针零改动。
 import { TAU } from './00-config.js';
 
@@ -131,41 +131,7 @@ export function tickFigureAction(f, dt){
     return;
   }
 
-  if (a.kind === 'board'){
-    /* ── 对弈：看盘 → 抬头思考 → 伸手落子 → 收回点头 ────────────────────────
-       ⚠️ 2026-10-25 老黄："下棋的两个人像僵尸，一动不动，固定的动作和位置异常怪异"。
-       根因两条：① 基础姿势把**头压到 0.40rad（23°）**、躯干不动 ⇒ 远看就是两个驼背人；
-       ② 动作幅度只有 0.10~0.22rad，18~25m 外折算不到 2 个像素，等于没有。
-       改法：基础低头收到 0.24；四段幅度全部放大（思考抬头 −0.34、伸手 −0.35），
-       再加一条很慢的躯干左右微摆（0.02rad）——静止的"呼吸感"比大动作更管用。
-       伸手仍只到盘沿：盘心离凳心 1.10m、人前伸只有 ~0.70（见 SLEEVE.go 的注释），
-       硬做"落子"会把手拉长成橡皮。 */
-    const P = a.period;
-    const u = ((a.c / P) + phOff) % 1;
-    const lean = figWin(u, 0.02, 0.46, 0.10);
-    const up   = figWin(u, 0.50, 0.72, 0.08);
-    const nod  = figWin(u, 0.74, 0.90, 0.08);
-    const reach= figWin(u, 0.64, 0.96, 0.10);
-    a.w = Math.max(lean, up, reach);
-    if (sp){
-      /* −0.05 是**坐直**的基线：光把头抬高不够，躯干还略微前倾时整个人仍读作"趴在桌上"。 */
-      sp.rotation.x = -0.02 + 0.03 * lean - 0.02 * up + 0.02 * nod; // 2026-10-26改直：原来趴桌（0.10/-0.06）
-      sp.rotation.z = 0.020 * Math.sin(a.c * 1.05 + a.ph);       // 慢摆：静物感的分界线
-    }
-    if (hd){
-      hd.rotation.x = a.headBase + 0.03 * lean - 0.12 * up + 0.05 * nod;
-      hd.rotation.y = 0.20 * up + 0.05 * Math.sin(a.c * 0.7 + a.ph * 1.3);   // 抬头时转头"看"
-    }
-    if (arms && arms.R){
-      arms.R.rotation.x = -0.35 * reach;
-      arms.R.rotation.y = -0.30 * reach;      // 向身体中线收 = 手移向棋盘
-    }
-    if (arms && arms.L){
-      /* 左手偶尔换个搭腿的位置（0.9rad 的慢周期）：不加这条，两只手都是"焊住的" */
-      arms.L.rotation.x = -0.06 * Math.max(0, Math.sin(a.c * 0.55 + a.ph * 2.1));
-    }
-    return;
-  }
+  if (a.kind === 'board'){ figActBoard(a, sp, hd, arms, phOff); return; }   // 批五十七：对弈四段（看盘/抬头/伸手/点头）原样抽去同文件私有 figActBoard
 
   if (a.kind === 'qin'){
     /* ── 抚琴：身体轻摆 + 双手交替拨弦 ──────────────────────────────────────
@@ -222,4 +188,42 @@ export function tickFigureAction(f, dt){
     if (hd) hd.rotation.x = a.headBase - 0.05 * w;
     return;
   }
+}
+
+/* 批五十七：tickFigureAction 的对弈支（看盘 → 抬头思考 → 伸手落子 → 收回点头）原样抽成同文件私有 helper。
+   吃形参 a（该角色 act 状态）、sp/hd/arms（三 pivot 引用，可为 null）与 phOff（相位偏移）；只写 pivot 与 a.w，不碰别的分支。 */
+function figActBoard(a, sp, hd, arms, phOff){
+    /* ── 对弈：看盘 → 抬头思考 → 伸手落子 → 收回点头 ────────────────────────
+       ⚠️ 2026-10-25 老黄："下棋的两个人像僵尸，一动不动，固定的动作和位置异常怪异"。
+       根因两条：① 基础姿势把**头压到 0.40rad（23°）**、躯干不动 ⇒ 远看就是两个驼背人；
+       ② 动作幅度只有 0.10~0.22rad，18~25m 外折算不到 2 个像素，等于没有。
+       改法：基础低头收到 0.24；四段幅度全部放大（思考抬头 −0.34、伸手 −0.35），
+       再加一条很慢的躯干左右微摆（0.02rad）——静止的"呼吸感"比大动作更管用。
+       伸手仍只到盘沿：盘心离凳心 1.10m、人前伸只有 ~0.70（见 SLEEVE.go 的注释），
+       硬做"落子"会把手拉长成橡皮。 */
+    const P = a.period;
+    const u = ((a.c / P) + phOff) % 1;
+    const lean = figWin(u, 0.02, 0.46, 0.10);
+    const up   = figWin(u, 0.50, 0.72, 0.08);
+    const nod  = figWin(u, 0.74, 0.90, 0.08);
+    const reach= figWin(u, 0.64, 0.96, 0.10);
+    a.w = Math.max(lean, up, reach);
+    if (sp){
+      /* −0.05 是**坐直**的基线：光把头抬高不够，躯干还略微前倾时整个人仍读作"趴在桌上"。 */
+      sp.rotation.x = -0.02 + 0.03 * lean - 0.02 * up + 0.02 * nod; // 2026-10-26改直：原来趴桌（0.10/-0.06）
+      sp.rotation.z = 0.020 * Math.sin(a.c * 1.05 + a.ph);       // 慢摆：静物感的分界线
+    }
+    if (hd){
+      hd.rotation.x = a.headBase + 0.03 * lean - 0.12 * up + 0.05 * nod;
+      hd.rotation.y = 0.20 * up + 0.05 * Math.sin(a.c * 0.7 + a.ph * 1.3);   // 抬头时转头"看"
+    }
+    if (arms && arms.R){
+      arms.R.rotation.x = -0.35 * reach;
+      arms.R.rotation.y = -0.30 * reach;      // 向身体中线收 = 手移向棋盘
+    }
+    if (arms && arms.L){
+      /* 左手偶尔换个搭腿的位置（0.9rad 的慢周期）：不加这条，两只手都是"焊住的" */
+      arms.L.rotation.x = -0.06 * Math.max(0, Math.sin(a.c * 0.55 + a.ph * 2.1));
+    }
+    return;
 }
