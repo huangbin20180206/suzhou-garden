@@ -17,6 +17,16 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次六十九：`08c-aquatic` 把 Macaw 加载回调里的翅膀权重烘焙抽成同文件顶层私有 `bakeMacawWingWeights`（回调 156→103 行，函数债 38→37）
+
+已经合入。`buildAquatic` 里 `loadAssetOnce('assets/Macaw.glb', 0.50, (src) => { … });` 的加载回调有 156 行（超函数软限 36 行），其中 `src.traverse(o => { … });` 54 行的翅膀权重烘焙（aWing）是一段连续自足、只依赖形参 `src` 与顶层 `THREE` 的子程序。整段原缩进搬到同文件模块顶层成为私有函数，回调降到 103 行入限。
+- **搬了什么**：`src/08c-aquatic.js` 原 L555–608（`src.traverse(o => { … });`，54 行：逐 Mesh 判 `!o.isMesh || o.geometry.userData.aWingDone` 跳过 → `ss(v,a,b)` smoothstep → `X_HALF = 0.40`、`isQuantized = !(pos.array instanceof Float32Array)` → 量化件扫 `mnx..mxz` 六极值、`kx/ky/kz` 分别归一（y 取 `X_HALF*2.4`、z 取 `X_HALF*2.2`）、中心 `cx/cy/cz`、逐顶点 `ss(Math.abs(x), 0.25, 0.34) * (1 − ss(y, 0.48, 0.62)) * (1 − ss(z, 0.52, 0.66)) * (x >= 0 ? 1 : -1)` → `geo.setAttribute('aWing', new THREE.BufferAttribute(arr, 1)); geo.userData.aWingDone = true; return;` → 浮点件同一公式 → 写属性与幂等标记）→ 同文件模块顶层私有 `function bakeMacawWingWeights(src){ … }`（新 L701–756，acorn 56 行 = 签名 1 + 原 54 行体原缩进未改 + 闭括号；另 L698–700 三行头注释），置于 `buildAquatic` 闭括号之后空一行、`export { … }` 转出注释块之前。头顶 L531–554 的权重设计注释（mask 窗口来源、2026-10-26 脚趾修正、2026-10-30 量化件 InterleavedBufferAttribute 说明）留在调用处上方原位未动。
+- **为什么这么切**：该段只读形参 `src`（`traverse` 的实参）与顶层 `THREE`，不读回调其余局部量；acorn 自由标识符体检（属性名排除、嵌套箭头形参计入局部）结果只有 `Math`、`Float32Array`、`Infinity`、`THREE`。函数声明提升，回调里在定义之前调用合法；不用拆成更碎的小函数。
+- **回写**：唯一调用点原 L555 `  src.traverse(o => { … });` → `  bakeMacawWingWeights(src);   // 批六十九：…`。Macaw 加载回调现 L526–628 共 **103 行**；`bakeMacawWingWeights` 56 行 < 120 不入账；文件 764 → **771 行**（末行有换行不变；≤800）。
+- **行为等价自证**：`outputs/_diag/extract-macawwing-20261218.mjs` 正变换 → acorn 校验回调 103 / helper 56 → 自由标识符体检 → 逆变换（helper 体与调用行原样还原）与备份 `outputs/_diag/08c-aquatic.js.before-cor69-20261218` 逐字节一致；`git diff --stat` 2 files changed, 61 insertions(+), 55 deletions(-)。aWing 的全部阈值与系数（0.25/0.34、0.48/0.62、0.52/0.66、X_HALF 0.40、2.4、2.2、正负号）与 `aWingDone` 幂等判据逐位未改；零随机数；helper 内联 `src.traverse` 计数在回调里归零。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'08c-aquatic.js :: (anon#12)': 156` 一行；G3 超软限函数 38 → **37** 个全部在账未增；模块键零改动（4 条：11-loop 2523 / 12-env 1879 / 16-actors 1314 / 16s-actor-stage 1244），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51775 → **51782**（实测 119 个 src 文件换行总数）。`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `(anon#12)` 行、表头 37、新增批六十九证据行）、`CHANGELOG.md` 已同步（先全锚点只读预检、再整批内存改、全命中才写盘）；顺手删掉批六十八写进 STATUS L110 时重复的一遍「**下一批**」尾句。
+- **怎么验的**：`module-size-guard` ALL PASS（G3 37 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`（draw calls=363 triangles=2,843,996 geos=407 tex=127）。
 ### 2026-12-18 · 硬化批次六十八：`16d-actor-finish` 把 `markLiverySkin` 内联采样箭头抽成同文件私有 `liverySamplePixel`（132→106 行、回调 129→104 行，函数债 40→38）
 
 已经合入。这一笔同时销掉两个冻结键：`markLiverySkin` 132 行、以及它里面 `inner.traverse(o => { … })` 的匿名回调 129 行（台账 `(anon#7)`）——只差 9 行就超限的回调，根因是里面内嵌了 26 行的贴图采样闭包 `samplePixel`。把它整段搬到同文件顶层，回调与外层函数一起降回软限以内。

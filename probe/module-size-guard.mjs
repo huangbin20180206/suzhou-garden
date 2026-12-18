@@ -59,7 +59,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '08b-figures.js :: makeSeatedScholar': 270,
   '08c-aquatic.js :: buildAquatic': 683,
   '08c-aquatic.js :: separateLilyPads': 210,
-  '08c-aquatic.js :: (anon#12)': 156,
   '08g-walk-cam.js :: buildViewpoints': 211,
   '08g-walk-cam.js :: (anon#8)': 207,
   '08f-macaw.js :: updateMacaws': 291,

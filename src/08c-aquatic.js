@@ -552,60 +552,7 @@ loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {
      修法：**先把坐标换算回米制再套阈值**。不用节点变换（几何是共享的、变换在 clone 上），
      直接按几何自身的包围盒归一 —— 以模型原始米制尺寸为目标尺度，
      等价于"把几何缩回压缩前那版浮点的量纲"，阈值一位不改。 */
-  src.traverse(o => {
-    if (!o.isMesh || o.geometry.userData.aWingDone) return;
-    const geo = o.geometry, pos = geo.attributes.position;
-    const ss = (v, a, b) => {
-      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-      return t * t * (3 - 2 * t);
-    };
-    /* 量纲对齐：量化件是 Uint16 原始整数，浮点件本来就是米制。
-       用**数组类型**这一个判据（不猜 scale），浮点件原样跳过 —— 与 06e 的
-       dequantizeGeometry 同一条思路：判据来自"数组到底是什么类型"，不来自猜测。
-       ⚠️ 归一化基准取 **x 轴半宽**，不是最长边：三个 `ss` 里只有 `ss(|x|,…)` 是
-         主轴判据（另两个是 `1−ss` 的"排除头颈/腿"），把最长边（这里是 y）当基准会
-         把 x 轴压得过小 ⇒ 权重又全落到 0（实测 k=4.88e-5、16413 顶点仍全 0）。
-         选定目标值 `X_HALF = 0.40`：这是压缩前浮点件实测的 |x| 上界（翅尖），
-         阈值 0.25/0.34 恰好落在该量纲里 —— 与原版一致，阈值一位不改。 */
-    const X_HALF = 0.40;
-    const isQuantized = !(pos.array instanceof Float32Array);
-    if (isQuantized){
-      let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity,
-          mnz = Infinity, mxz = -Infinity;
-      for (let i = 0; i < pos.count; i++){
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        if (x < mnx) mnx = x; if (x > mxx) mxx = x;
-        if (y < mny) mny = y; if (y > mxy) mxy = y;
-        if (z < mnz) mnz = z; if (z > mxz) mxz = z;
-      }
-      /* x 与 y 分别归一（不共用 k）：压缩件的 y 轴量程是 x 的 2.4 倍，
-         共用 k 会让 y 落在 [0,2.4×X_HALF] 而 ss(y,0.48,0.62) 判错。 */
-      const kx = (mxx - mnx) > 0 ? X_HALF / ((mxx - mnx) / 2) : 1;
-      const ky = (mxy - mny) > 0 ? (X_HALF * 2.4) / (mxy - mny) : 1;
-      const kz = (mxz - mnz) > 0 ? (X_HALF * 2.2) / (mxz - mnz) : 1;
-      const cx = (mnx + mxx) / 2, cy = (mny + mxy) / 2, cz = (mnz + mxz) / 2;
-      const arr = new Float32Array(pos.count);
-      for (let i = 0; i < pos.count; i++){
-        const x = (pos.getX(i) - cx) * kx, y = (pos.getY(i) - cy) * ky, z = (pos.getZ(i) - cz) * kz;
-        arr[i] = ss(Math.abs(x), 0.25, 0.34)
-               * (1 - ss(y, 0.48, 0.62)) * (1 - ss(z, 0.52, 0.66))
-               * (x >= 0 ? 1 : -1);
-      }
-      geo.setAttribute('aWing', new THREE.BufferAttribute(arr, 1));
-      geo.userData.aWingDone = true;
-      return;
-    }
-    /* 浮点件（压缩前的资产形态）：坐标本来就是米制，原样套阈值。 */
-    const arr = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++){
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      arr[i] = ss(Math.abs(x), 0.25, 0.34)
-             * (1 - ss(y, 0.48, 0.62)) * (1 - ss(z, 0.52, 0.66))
-             * (x >= 0 ? 1 : -1);
-    }
-    geo.setAttribute('aWing', new THREE.BufferAttribute(arr, 1));
-    geo.userData.aWingDone = true;
-  });
+  bakeMacawWingWeights(src);   // 批六十九：原内联 src.traverse(o => { … });（原 L555–608，54 行）原样抽去同文件顶层私有 bakeMacawWingWeights(src)
   for (const s of MACAW_SPOTS.slice(0, MACAW_COUNT)){
     const holder = new THREE.Group();
     /* ⚠️ 必须显式命名：Rodin 导出的这个 GLB **节点名就是泛用的 `Mesh`**
@@ -746,6 +693,66 @@ loadAssetOnce('assets/Turtle.glb', 0.46, (src)=>{
     swimDucks.push(h);
   });
 }
+}
+
+/* 批六十九：Macaw 翅膀权重烘焙（aWing）—— 原 loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {…}) 回调内联段（原 L555–608，54 行）逐行搬出、逐令牌未改。
+   逐 Mesh 只烘一次（userData.aWingDone 幂等）；量化件（position 非 Float32Array）先按包围盒把坐标归一回米制再套同一组阈值；
+   只读形参 src 与顶层 THREE，不耗随机数；三只 clone 共享同一份已烘几何（mask 公式与阈值说明见调用处上方原注释）。 */
+function bakeMacawWingWeights(src){
+  src.traverse(o => {
+    if (!o.isMesh || o.geometry.userData.aWingDone) return;
+    const geo = o.geometry, pos = geo.attributes.position;
+    const ss = (v, a, b) => {
+      const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    /* 量纲对齐：量化件是 Uint16 原始整数，浮点件本来就是米制。
+       用**数组类型**这一个判据（不猜 scale），浮点件原样跳过 —— 与 06e 的
+       dequantizeGeometry 同一条思路：判据来自"数组到底是什么类型"，不来自猜测。
+       ⚠️ 归一化基准取 **x 轴半宽**，不是最长边：三个 `ss` 里只有 `ss(|x|,…)` 是
+         主轴判据（另两个是 `1−ss` 的"排除头颈/腿"），把最长边（这里是 y）当基准会
+         把 x 轴压得过小 ⇒ 权重又全落到 0（实测 k=4.88e-5、16413 顶点仍全 0）。
+         选定目标值 `X_HALF = 0.40`：这是压缩前浮点件实测的 |x| 上界（翅尖），
+         阈值 0.25/0.34 恰好落在该量纲里 —— 与原版一致，阈值一位不改。 */
+    const X_HALF = 0.40;
+    const isQuantized = !(pos.array instanceof Float32Array);
+    if (isQuantized){
+      let mnx = Infinity, mxx = -Infinity, mny = Infinity, mxy = -Infinity,
+          mnz = Infinity, mxz = -Infinity;
+      for (let i = 0; i < pos.count; i++){
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+        if (y < mny) mny = y; if (y > mxy) mxy = y;
+        if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+      }
+      /* x 与 y 分别归一（不共用 k）：压缩件的 y 轴量程是 x 的 2.4 倍，
+         共用 k 会让 y 落在 [0,2.4×X_HALF] 而 ss(y,0.48,0.62) 判错。 */
+      const kx = (mxx - mnx) > 0 ? X_HALF / ((mxx - mnx) / 2) : 1;
+      const ky = (mxy - mny) > 0 ? (X_HALF * 2.4) / (mxy - mny) : 1;
+      const kz = (mxz - mnz) > 0 ? (X_HALF * 2.2) / (mxz - mnz) : 1;
+      const cx = (mnx + mxx) / 2, cy = (mny + mxy) / 2, cz = (mnz + mxz) / 2;
+      const arr = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++){
+        const x = (pos.getX(i) - cx) * kx, y = (pos.getY(i) - cy) * ky, z = (pos.getZ(i) - cz) * kz;
+        arr[i] = ss(Math.abs(x), 0.25, 0.34)
+               * (1 - ss(y, 0.48, 0.62)) * (1 - ss(z, 0.52, 0.66))
+               * (x >= 0 ? 1 : -1);
+      }
+      geo.setAttribute('aWing', new THREE.BufferAttribute(arr, 1));
+      geo.userData.aWingDone = true;
+      return;
+    }
+    /* 浮点件（压缩前的资产形态）：坐标本来就是米制，原样套阈值。 */
+    const arr = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++){
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      arr[i] = ss(Math.abs(x), 0.25, 0.34)
+             * (1 - ss(y, 0.48, 0.62)) * (1 - ss(z, 0.52, 0.66))
+             * (x >= 0 ? 1 : -1);
+    }
+    geo.setAttribute('aWing', new THREE.BufferAttribute(arr, 1));
+    geo.userData.aWingDone = true;
+  });
 }
 
 /* 已整块搬到上表模块，这里统一转出，消费方的 import 路径不变（⚠️ 先 import 再 export；末尾不留逗号）。 */
