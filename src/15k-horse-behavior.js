@@ -253,59 +253,8 @@ export function tickStableLife(dt){
        ②脉冲事件**拉长 + 降幅**（甩尾 0.60rad/0.9s → 0.34rad/1.6s；抬蹄 0.52rad/1.6s
        → 0.30rad/2.2s）；③抖颈里的 `sin(u*20)`（≈11 rad/s，24fps 下 0.46rad/帧 = 26°/帧）
        降成 `sin(u*5)`（≈2.8 rad/s ⇒ 0.12rad/帧）—— 这条是"抽搐"的主犯。 */
-    let headPitch = 0.030 * Math.sin(t * 0.90 + ph);
-    let headYaw   = 0.050 * Math.sin(t * 0.37 + ph * 1.7);
-    let tailYaw   = 0.22 * Math.sin(t * 0.95 + ph) + 0.05 * Math.sin(t * 2.30 + ph * 2.1);
     const leg = _leg4; leg[0] = 0; leg[1] = 0; leg[2] = 0; leg[3] = 0;   // 复用（原每马每帧新数组）；15b 只读 / 拷值
-    /* 甩尾 + 抬蹄：**所有角色共用** ——"休息的马匹也会不规则动"是明确要求，
-       上一版只有吃草那两匹有甩尾、只有辕里那两匹有抬蹄 ⇒ 厩内和马厩旁边那两匹
-       是完全静止的（正是老黄说"看不到"的那几匹）。 */
-    h.flick -= dt;
-    if (h.flick <= 0){ h.flick = 5.0 + _sr() * 9.0; h.flickT = 1.6; }
-    if (h.flickT > 0){ const u = 1 - h.flickT / 1.6; tailYaw += 0.34 * Math.sin(Math.PI * Math.min(1, u)); h.flickT -= dt; }
-    /* 2026-10-21：偶尔喷一下鼻翼（"噘嘴/打响鼻"里最轻的一档）。
-       flare 由 applyTinkerPose 逐帧衰减，所以这里只负责"点一下"。 */
-    if (h.flareNext == null) h.flareNext = 2.5 + _sr() * 4.0;
-    h.flareNext -= dt;
-    if (h.flareNext <= 0){
-      h.flare = Math.min(0.16, (h.flare || 0) + 0.14);
-      h.flareNext = 4.0 + _sr() * 7.0;
-    }
-    /* 走/跑的时候不叠加"原地点蹄"事件（步态已经给了四条腿），否则停下瞬间会跳一下。 */
-    if (!(h.gaitW > 0.20)){
-      h.hoofNext -= dt;
-      if (h.hoofT > 0){
-        const u = 1 - h.hoofT / 2.2;
-        leg[h.hoofLeg] = 0.30 * Math.sin(Math.PI * Math.min(1, u));   // 前腿绕 X 转 ⇒ 蹄往前抬起
-        h.hoofT -= dt;
-      } else if (h.hoofNext <= 0){ h.hoofT = 2.2; h.hoofNext = 7 + _sr() * 11; h.hoofLeg = h.hoofLeg ? 0 : 1; }
-    }
-    if (h.role === 'graze' || h.role === 'fed'){
-      /* ② 悠闲吃草：慢速点头（吃一口、抬一下）—— 幅度从 4.9°/3.3° 提到 12.6°/8.6°。
-         走动时按 grazeW 渐隐（否则"低着头走路"）。 */
-      const gw2 = h.grazeW == null ? 1 : h.grazeW;
-      headPitch += (h.role === 'graze' ? 0.22 : 0.15) * Math.sin(t * 0.30 + ph) * gw2;
-      headYaw   += 0.05 * Math.sin(t * 0.21 + ph * 1.3) * gw2;
-      /* 走动时头随躯干轻微上下，读起来不是"头钉在空中"。 */
-      headPitch += 0.030 * Math.sin((h.gait ? h.gait.phase : 0) * Math.PI * 4) * h.gaitW;
-    } else if (h.role === 'harnessed'){
-      /* ③ 辕里待发：平时安静；偶尔"仰天抖颈"。
-         ⚠️ 2026-10-21：`sin(u*20)`（11 rad/s ⇒ 24fps 下 26°/帧）是"抽搐"主犯 ⇒ 降到 sin(u*5)；
-            幅度也收一点（抬头 0.34→0.26rad、摇头 0.18→0.11rad）—— 马的抖颈是慢的。 */
-      h.headNext -= dt;
-      if (h.headT > 0){
-        const u = 1 - h.headT / 1.8;                      // 0→1 一次事件
-        const env = Math.sin(Math.PI * Math.min(1, u));   // 起落包络（连续）
-        headPitch -= 0.26 * env;                          // 负 = 抬头
-        headYaw   += 0.11 * h.headSide * env * Math.sin(u * 5);
-        h.headT -= dt;
-      } else if (h.headNext <= 0){ h.headT = 1.8; h.headNext = 9 + _sr() * 11; h.headSide = _sr() < 0.5 ? -1 : 1; }
-    } else {
-      /* ④ 厩内 2 匹：慢慢转头看看 + 低头嗅一下脚下的草 / 抬头 —— 上一版只有 ±3.4° 转头，
-         出图判读"厩里两匹完全静止"。 */
-      headYaw   += 0.12 * Math.sin(t * 0.13 + ph * 2.3);
-      headPitch += 0.16 * Math.sin(t * 0.16 + ph * 1.7);
-    }
+    const { headPitch, headYaw, tailYaw } = horseAmbientPose(h, dt, t, leg, ph);   // 批五十六：原 L256–258 + L260–308 的姿态角度内联段原样抽去同文件 horseAmbientPose
     /* ⑤ 写姿态：Tinker 走骨骼；Rodin/程序化替身走旧伪蒙皮 uniform */
     if (h.anim){
       applyTinkerPose(h, headPitch, headYaw, tailYaw, leg, dt);
@@ -375,4 +324,62 @@ export function tickStableLife(dt){
       flushPuffs(im, puff);
     }
   }
+}
+
+/* 批五十六：tickStableLife 的姿态角度计算段（底噪 / 甩尾 / 鼻翼 / 抬蹄 / 各角色支）原样抽成同文件私有 helper。
+   吃形参 h（这匹马）、dt、仿真时钟 t、已复用的四元腿数组 leg、相位 ph（= h.phase）；只算角度、写进 leg，不写骨骼（⑤ 写姿态留在 tickStableLife）。 */
+function horseAmbientPose(h, dt, t, leg, ph){
+  let headPitch = 0.030 * Math.sin(t * 0.90 + ph);
+  let headYaw   = 0.050 * Math.sin(t * 0.37 + ph * 1.7);
+  let tailYaw   = 0.22 * Math.sin(t * 0.95 + ph) + 0.05 * Math.sin(t * 2.30 + ph * 2.1);
+  /* 甩尾 + 抬蹄：**所有角色共用** ——"休息的马匹也会不规则动"是明确要求，
+     上一版只有吃草那两匹有甩尾、只有辕里那两匹有抬蹄 ⇒ 厩内和马厩旁边那两匹
+     是完全静止的（正是老黄说"看不到"的那几匹）。 */
+  h.flick -= dt;
+  if (h.flick <= 0){ h.flick = 5.0 + _sr() * 9.0; h.flickT = 1.6; }
+  if (h.flickT > 0){ const u = 1 - h.flickT / 1.6; tailYaw += 0.34 * Math.sin(Math.PI * Math.min(1, u)); h.flickT -= dt; }
+  /* 2026-10-21：偶尔喷一下鼻翼（"噘嘴/打响鼻"里最轻的一档）。
+     flare 由 applyTinkerPose 逐帧衰减，所以这里只负责"点一下"。 */
+  if (h.flareNext == null) h.flareNext = 2.5 + _sr() * 4.0;
+  h.flareNext -= dt;
+  if (h.flareNext <= 0){
+    h.flare = Math.min(0.16, (h.flare || 0) + 0.14);
+    h.flareNext = 4.0 + _sr() * 7.0;
+  }
+  /* 走/跑的时候不叠加"原地点蹄"事件（步态已经给了四条腿），否则停下瞬间会跳一下。 */
+  if (!(h.gaitW > 0.20)){
+    h.hoofNext -= dt;
+    if (h.hoofT > 0){
+      const u = 1 - h.hoofT / 2.2;
+      leg[h.hoofLeg] = 0.30 * Math.sin(Math.PI * Math.min(1, u));   // 前腿绕 X 转 ⇒ 蹄往前抬起
+      h.hoofT -= dt;
+    } else if (h.hoofNext <= 0){ h.hoofT = 2.2; h.hoofNext = 7 + _sr() * 11; h.hoofLeg = h.hoofLeg ? 0 : 1; }
+  }
+  if (h.role === 'graze' || h.role === 'fed'){
+    /* ② 悠闲吃草：慢速点头（吃一口、抬一下）—— 幅度从 4.9°/3.3° 提到 12.6°/8.6°。
+       走动时按 grazeW 渐隐（否则"低着头走路"）。 */
+    const gw2 = h.grazeW == null ? 1 : h.grazeW;
+    headPitch += (h.role === 'graze' ? 0.22 : 0.15) * Math.sin(t * 0.30 + ph) * gw2;
+    headYaw   += 0.05 * Math.sin(t * 0.21 + ph * 1.3) * gw2;
+    /* 走动时头随躯干轻微上下，读起来不是"头钉在空中"。 */
+    headPitch += 0.030 * Math.sin((h.gait ? h.gait.phase : 0) * Math.PI * 4) * h.gaitW;
+  } else if (h.role === 'harnessed'){
+    /* ③ 辕里待发：平时安静；偶尔"仰天抖颈"。
+       ⚠️ 2026-10-21：`sin(u*20)`（11 rad/s ⇒ 24fps 下 26°/帧）是"抽搐"主犯 ⇒ 降到 sin(u*5)；
+          幅度也收一点（抬头 0.34→0.26rad、摇头 0.18→0.11rad）—— 马的抖颈是慢的。 */
+    h.headNext -= dt;
+    if (h.headT > 0){
+      const u = 1 - h.headT / 1.8;                      // 0→1 一次事件
+      const env = Math.sin(Math.PI * Math.min(1, u));   // 起落包络（连续）
+      headPitch -= 0.26 * env;                          // 负 = 抬头
+      headYaw   += 0.11 * h.headSide * env * Math.sin(u * 5);
+      h.headT -= dt;
+    } else if (h.headNext <= 0){ h.headT = 1.8; h.headNext = 9 + _sr() * 11; h.headSide = _sr() < 0.5 ? -1 : 1; }
+  } else {
+    /* ④ 厩内 2 匹：慢慢转头看看 + 低头嗅一下脚下的草 / 抬头 —— 上一版只有 ±3.4° 转头，
+       出图判读"厩里两匹完全静止"。 */
+    headYaw   += 0.12 * Math.sin(t * 0.13 + ph * 2.3);
+    headPitch += 0.16 * Math.sin(t * 0.16 + ph * 1.7);
+  }
+  return { headPitch, headYaw, tailYaw };
 }

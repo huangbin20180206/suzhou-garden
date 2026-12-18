@@ -17,6 +17,16 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十六：`15k-horse-behavior` `tickStableLife` 抽私有 `horseAmbientPose`（153 → 102 行，函数债 52 → 51）
+
+已经合入。目标：函数债第十二笔连续销账（63 → 51）。`tickStableLife` 153 行超函数软限三十三行，文件 378 行 ≤800 不在模块台账——原地把姿态角度内联段（原 L256–258 三个 `let` 加 L260–308 共 52 行：底噪三角度、甩尾/鼻翼/抬蹄脉冲、吃草/辕里/厩内四支角色）抽成同文件私有 `horseAmbientPose(h, dt, t, leg, ph)`，`tickStableLife` 降到 102 行入限销账。
+- **搬了什么**：`src/15k-horse-behavior.js` 原 L256–258（`let headPitch/headYaw/tailYaw` 的底噪三项）与 L260–308（甩尾脉冲 `h.flick/flickT`、`0.34rad/1.6s`；鼻翼 `h.flareNext/flare`；抬蹄 `h.hoofT/hoofNext/hoofLeg` 只在 `!(h.gaitW > 0.20)`；`role === 'graze' || 'fed'` 时慢点头按 `grazeW` 渐隐并叠步态俯仰；`role === 'harnessed'` 时仰天抖颈 `sin(u * 5)`；else 厩内转头/低头嗅草）逐行去 2 空格缩进，成为 `tickStableLife` 闭括号之后空一行的私有 `function horseAmbientPose(h, dt, t, leg, ph){ … }`（L331–385，acorn 实测 55 行；末尾新增一行 `return { headPitch, headYaw, tailYaw };`）。
+- **为什么这么切**：这 52 行只算三个角度并写 `leg[h.hoofLeg]`——吃形参 `h`、`dt`、仿真时钟 `t`、复用的四元腿数组 `leg`（模块级 `_leg4`）、相位 `ph`（`= h.phase`），外加模块常量 `_sr`（确定性随机流，消费次序不变）与 `Math`；不读 `winter/puff/PP/HORSE_LIFE/BREATH/HOOKS` 等循环外层局部（抽前正则核过标识符集合）。`const leg = _leg4; leg[0..3] = 0;` 留在原位 L256（清零是每匹马的起点）；写姿态（`applyTinkerPose`/`applyRodinPose` ⑤）与白雾（`BREATH.vis > BREATH.minVis`、`breathFade(u)` ⑥）原样留在 `tickStableLife`。每行逐字节未改（只去缩进），`_sr` 调用次序与参数不变 ⇒ 逐帧角度轨迹逐位不变。未动 `sw.js`、未动任何 import/export，`tickStableLife(dt)` 导出签名不变（`horse-motion-guard`/`stable-regression-guard` 按模块调用）。
+- **回写**：调用点改为一行 `const { headPitch, headYaw, tailYaw } = horseAmbientPose(h, dt, t, leg, ph);   // 批五十六：…`（L257）；`tickStableLife` 153 → **102 行**（L226–327）；`src/15k-horse-behavior.js` 378 → **385 行**（+7，仍 ≤800）；`horseAmbientPose` 55 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-horseambient-20261218.mjs` 做正变换后逆向还原（删 helper 与两侧空行、调用行还原回原三个 `let` 与 49 行角色支）与备份 `outputs/_diag/15k-horse-behavior.js.before-cor56-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 59 insertions(+), 52 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'15k-horse-behavior.js :: tickStableLife': 153`（连同批二十二归属注释整行；降到限内 ⇒ 销账）；G3 超软限函数 52 → **51** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51639 → **51646**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `tickStableLife` 行、表头 51、新增批五十六证据行）、`CHANGELOG.md` 已同步（先整批内存改、全锚点命中才写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 51 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390（含 `audit-fix-unit` 对 15k 源的三条断言）/ `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`（draw calls=363 triangles=2,843,996）。
 ### 2026-12-18 · 硬化批次五十五：`12a-presets` `applyWeatherTo` 抽私有 `weatherPhase`（135 → 115 行，函数债 53 → 52）
 
 已经合入。目标：函数债第十一笔连续销账（63 → 52）。`applyWeatherTo` 135 行超函数软限十五行，文件 758 行 ≤800 不在模块台账——原地把降水相态覆写段（21 行：冬雨 `winterrain` 与满雪 `snow` 两支）抽成同文件私有 `weatherPhase(p, eff)`，`applyWeatherTo` 降到 115 行入限销账。
