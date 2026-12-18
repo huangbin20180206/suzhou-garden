@@ -132,7 +132,7 @@
 /* 2026-11-29 bump v50→v51（polish5 真机自测）：新增 src/00e-selftest.js（?selftest=1 时才动态加载），MODULES 多一件。 */
 /* 2026-12-01 bump v51→v52：更新 docs/cover.jpg 封面图（夏晨高清纯净渲染）。 */
 /* 2026-12-02 bump v52→v53：新增 src/15f-flower-garden.js（马厩后花圃）；锦鲤游姿。 */
-const CACHE = 'suzhou-garden-v92';   // 2026-12-18 工程治理硬化批十九：15f-flower-garden 拆出 15j-garden-flora（MODULES 成员变化 94 件）⇒ 升桶 v91→v92；上一桶 v91 注释：批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
+const CACHE = 'suzhou-garden-v93';   // 2026-12-18 工程治理硬化批二十：12b-sky 拆出 12m-meteors（MODULES 成员变化 95 件）⇒ 升桶 v92→v93；上一桶 v92 注释：批十九 15f→15j-garden-flora；v91 批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
 /* 资产桶：**故意不带应用版本号**（它要跨应用版本存活，否则每次升版用户都得重下模型）；
    但它**自己带一个版本后缀** —— 改了任何一个模型文件就必须把这个后缀 +1，否则用户会一直
    吃旧的那份（`npm run check` 会替你盯着：GLBS 里的文件比 sw.js 新就报红）。 */
@@ -219,6 +219,7 @@ const MODULES = [
   './src/12j-solarterm.js',
   './src/12k-gates.js',
   './src/12l-time-season.js',
+  './src/12m-meteors.js',
   './src/13-preload.js',
   './src/14-props.js',
   './src/14a-props-craft.js',
