@@ -8,7 +8,7 @@
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 91 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 92 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -155,7 +155,7 @@ suzhou-garden/
 
 ## 代码地图
 
-`src/` 按**原节号**命名的 91 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+`src/` 按**原节号**命名的 92 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
 
 ⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
 在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
@@ -198,3 +198,4 @@ suzhou-garden/
 | 12l · 时段 / 季节预设表（`src/12l-time-season.js`） | 2026-12-18 硬化批十四：从 `12a-presets.js`（原 972 行）原样搬出原 L420–636（217 行：`export const ENV_TIME = {` 晨/午/暮/夜 四档 + `export const ENV_SEASON = {` 春/夏/秋/冬 四档，连同它们之间的季节预设说明注释）与只被 `ENV_TIME` 的 `dusk` 档引用一次的 `DUSK_WARM`（原 L211，一行 `?duskwarm=0` 开关，随表搬来、在新文件保持私有）。新文件 227 行 = 头注释 7 + 空行 + `DUSK_WARM` 1 + 空行 + 原文 217；**零 import、零函数、无顶层副作用**；`12a-presets.js` 972 → 758 行（落入软限 800 内 ⇒ 台账销账），原位只留门面 `import { ENV_TIME, ENV_SEASON } from './12l-time-season.js'; export { ENV_TIME, ENV_SEASON };`，调用方零改动。 |
 | 01a · 水面反射 / 辅助 pass / 高度雾 / 季节色调登记 / 远山材质（`src/01a-surface.js`） | 2026-12-18 硬化批十五：从 `01-materials.js`（原 1183 行）原样搬出原 L9–412（404 行原文逐字节未改）—— `WATER_REFLECT_SHADER`（水面反射 shader 的 uniform 表与 GLSL）/ `waterSurface`·`setWaterSurface`·`getWaterSurface`（水面反射单例）/ `auxPass`·`setAuxPass`·`getAuxPass`·`AUX_PASS_HIDDEN`（GTAO 法线-深度辅助 pass 的状态与隐藏名单）/ `HFOG`·`setHFogQuality`（高度雾 uniform 登记表与档位降级）/ `SEASON_TINT_REGISTRY`·`registerSeasonTint`（季节色调登记）/ `makeDistantMat`（85 行，远山专用 ShaderMaterial，谷底沉雾·脊线留实·绕园连续噪声）。新文件 416 行 = 头注释 8 + import 3（THREE；CFG,BOOT,bootMark；waterNormalTex）+ 空行 1 + 原文 404；不反向 import 01-materials。`01-materials.js` 1183 → 784 行（落入软限 800 内 ⇒ 台账销账），原位只留门面 `import {…13 名…} from './01a-surface.js'; export { 同一批 13 名 };` + `export { BOOT, bootMark };`（启动计时转出仍从 00-config 直接转出），调用方零改动。 |
 | 14a · 陈设几何工厂（后半）：香炉 / 竹帘 / 文房 / 卷轴挂画 / 古井 / 木桶 / 辘轳 / 花街铺地（`src/14a-props-craft.js`） | 2026-12-18 硬化批十六：从 `14-props.js`（原 1299 行）原样搬出原 L582–1130（549 行原文逐字节未改：`makeCenser` / 竹帘卷放状态机 `setBlindsRoll`·`toggleBlinds`·`blindsRolled`·`blindsRoll`·`updateBlinds` 与 `makeBambooBlind` / `makeStationery` / `makeHangingScroll` / `WELL_TOP_H` + `makeWell` / `BUCKET_R`·`BUCKET_H`·`BUCKET_HANDLE_H` + `makeWoodBucket` / `makeWellWindlass` / `makeFlowerLane`），并随簇带走私有抖动流 `PR = mulberry32(20261005)` / `jr` / `TAU3`（原 L21–25：`jr` 补 `export`，留在 14-props 的 `makeStoneTableSet`·`makeFlowerStand`·`makeWaterVat` 经门面 import 回同一函数对象，抽取序列一位不变）。新模块零反向依赖；14-props 原位留 17 名门面转出，调用方零改动；`14-props.js` 1299 → 752 行（销账），模块债 11 → 10。 |
+| 08h · 停栖蜻蜓群与荷花费/泳龟/水禽预抽表（`src/08h-aquatic-fauna.js`） | 2026-12-18 硬化批十七：从 `08c-aquatic.js`（原 1084 行）原样搬出原 L40–367（328 行原文逐字节未改，仅给 6 个声明补 `export ` 前缀 + 文件尾一行别名导出 `export { LR as LOTUS_RNG, lrr as AQUATIC_LRR };`）：停栖蜻蜓群（`PERCH_WIND` / `PERCH_RIDE` / `PERCH_LIFT` / `perchShowOK` / `setPerchShowOK` / `perchWindOffset` / `makePerchingDragonfly` / `anchorVisible` / `pickPerchAnchor` / `anchorWorldPoint` / `updatePerchingDragonflies` + 私有种子流 `perchRnd`）与纯声明数据表（`lotusSpots` / `LR` / `lrr` / `GLB_LOTUS_STEM_H` / `swimTurtles` / `SWIM_TURTLE_DRAW` / `swimDucks` / `DUCK_ON` / `DUCK_KIND` / `duckRnd` / `DUCK_DRAW` / `DUCK_ORBITS`）。`LR`/`lrr` 是有状态闭包（`mulberry32(20260922)`），仍以原名留在新模块内、只以带前缀的别名 `LOTUS_RNG`/`AQUATIC_LRR` 转出（通用短名原名导出会被 import-audit 误判成 01c-textures-flora 缺 import），`08c-aquatic` 门面 `as` 回原名 ⇒ 同一函数对象、预抽顺序一位不动。`08c-aquatic.js` 1084 → 764 行，落入软限内 ⇒ 台账销账；`buildAquatic`（683 行）/ `separateLilyPads`（210）/ `(anon#12)`（156）三个函数债留在余部不动。 |
