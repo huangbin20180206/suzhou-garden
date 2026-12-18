@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批十：`15h-horse-skin`（马的补件 / 上花纹 / 伪蒙皮整簇搬家，第七笔还清的模块债）
+
+- **`src/15b-horse-rig.js` 1006 → 537 行**：把尾部「给真马补零件 + 上花纹 + 伪蒙皮」整簇（原 L493–964，472 行原文逐字节未改：`taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry` / `horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`——10 个导出名原已带 `export`）搬去 `src/15h-horse-skin.js`（482 行 = 8 行头注释 + `import { THREE, mergeGeometries } from '../vendor.js'` + `import { mulberry32 } from './00-config.js'` + 空行 + 原文）。搬出段只吃这三个外部名，留在原文件的峰群/姿态段不再用 `mergeGeometries` / `mulberry32`，这两条 import 也从源文件去掉。
+- **调用方零改动**：`15-stable.js`、`15c-horse-life.js` 仍从 `./15b-horse-rig.js` 取全部名字；`15b-horse-rig.js` 原位留 3 行门面（`import { …十名… } from './15h-horse-skin.js'` + `export { …十名… }` 同一批绑定，不写 `export … from`）。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'15b-horse-rig.js': 1006`（实测 537 ≤ 800，销账）；函数债 `'15b-horse-rig.js :: applyTinkerPose': 126` 仍在原处照旧入账，新文件无 >120 行函数（decorateHorseGeometry 95 / bakeHorseShading 84 / installHorseRig 84）⇒ 模块债 **16 → 15**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批十证据行。
+- **探针照旧**：15h 是渲染/装配代码，无探针静态读它的源文本；`art-license-unit` / `sound-module-unit` / `runtime-edge-unit` 复跑通过（50 pass 0 fail）。
+- **数字同步**：模块 84 → 85（`src/15h-horse-skin.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v82` → `v83`；`srcLines` 50941 → 50954；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（85 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 15 个、G3 63 个全部入账）；`sw-module-unit` 5 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批十后的树尚未重跑。
 ### 2026-12-18 · 硬化批九：`11c-feedback`（轻提示 / 反馈出口整簇搬家，第六笔还清的模块债）
 
 - **`src/11c-ux.js` 807 → 664 行**：把 ⑤ 轻提示 / ⑤′ 反馈出口整簇（原 L114–240，127 行：`FEEDBACK_CSS` / `ensureFeedbackCss` / `toast` / `feedback` / `enqueue` / `drain` / `armHide` / `showToast` 与 5 个模块私有状态）连同随 `ensureFeedbackCss` 注入表共用的 `SHORTCUT_CSS`（原 L468–486，19 行 + 1 行说明注释）搬去新文件 **`src/11c-feedback.js`**（157 行 = 7 行头注释 + `import { MOTION } from './00c-ux.js'` + 空行 + 127 行原文 + 空行 + 1 行说明 + 19 行原文）。为什么这样拆：toast 簇只依赖 `MOTION` 一个符号，而 `SHORTCUT_CSS` 与 `FEEDBACK_CSS` 拼在同一张 `<style id="ux-feedback-css">` 里，必须同搬。原文逐字节未改，唯一改动是给原私有的 `ensureFeedbackCss` 补 `export`。

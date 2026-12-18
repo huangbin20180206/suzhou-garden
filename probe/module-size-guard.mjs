@@ -52,7 +52,6 @@ export const FROZEN_MODULES = Object.freeze({
   '08c-aquatic.js': 1084,
   '06l-orchard.js': 1026,
   '08-assemble.js': 1019,
-  '15b-horse-rig.js': 1006,
 });
 
 /* 硬限（>1500 行）条目的到期日：到期后仍超硬限即判红。 */

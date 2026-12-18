@@ -21,7 +21,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 16 个）
+## 模块债（> 800 行，共 15 个）
 
 | 模块 | 行数 | 档位 | 处置 |
 |---|---:|---|---|
@@ -40,7 +40,6 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `08c-aquatic.js` | 1084 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `06l-orchard.js` | 1026 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `08-assemble.js` | 1019 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
-| `15b-horse-rig.js` | 1006 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 
 ## 函数债（> 120 行，共 63 个）
 
@@ -123,6 +122,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批七 | `src/04a-hall-furnishing.js`（原 04-buildings.js L15–128，114 行原文逐字节未改：`HALL_FURNISH_ON` 补 `export` 后 + `makeHallFurnishing`；头注释 7 行 + 3 行 import；123 行） | 拆前 `04-buildings.js` 858 行 → 拆后 747 行（原位留 3 行门面：注释 + import + export 同一批绑定；`08-assemble.js` / `main.js` 调用方零改动；去掉只被陈设段用到的 `HALL_GLOW` import）⇒ ≤800 销账；`import-audit` PASS（82 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 18）、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批八 | `src/06h-hero-stone.js`（原 06h-rock.js L12–576，565 行原文逐字节未改：横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`；仅给原私有的 `hash3i` / `vnoise3` / `segDist` 补 `export`；头注释 6 行 + 2 行 import；574 行） | 拆前 `06h-rock.js` 923 行 → 拆后 361 行（原位留 3 行门面：注释 + import + export 同一批绑定；`05-water` / `06-vegetation` / `06j-mist` / `08-assemble` / `15f-flower-garden` 调用方零改动；去掉只被立峰簇用到的 `mulberry32` import）⇒ ≤800 销账；函数键 `06h-rock.js :: makeTaihuHeroGeo` 改归属为 `06h-hero-stone.js :: makeTaihuHeroGeo`（438 行不变）；`probe/audit-fix-unit.mjs` 两处桩链同步（00-config 桩正则容忍可选 `mulberry32`、追加 `06h-hero-stone` 门面桩，不断言弱化）；`import-audit` PASS（83 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 17）、`audit-fix-unit` 33 pass、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批九 | `src/11c-feedback.js`（原 11c-ux.js L114–240 + L468–486，146 行原文逐字节未改：`⑤ 轻提示` `toast` / `feedback` / 队列 `enqueue` / `drain` / `armHide` / `showToast` / `FEEDBACK_CSS` / `ensureFeedbackCss` + 随注入表共用的 `SHORTCUT_CSS`；仅给原私有的 `ensureFeedbackCss` 补 `export`；头注释 7 行 + 1 行 import `MOTION` + 两段之间空行 + 1 行说明注释；157 行） | 拆前 `11c-ux.js` 807 行 → 拆后 664 行（原位留 3 行门面：注释 + import + export 同一批绑定 `toast` / `feedback`；`11-loop.js` 调用方零改动；去掉只被 toast 簇用到的 `MOTION` import）⇒ ≤800 销账；函数键 `11c-ux.js :: initSceneBar` 158 行保留；`probe/feedback-guard.mjs` 动态 `import('./src/11c-ux.js')` 取 `m.feedback` 经门面照旧可用、`hint-guard` / `runtime-edge-unit` 静态读源文本的断言不动；`import-audit` PASS（84 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 16）、`feedback-guard` / `hint-guard` / `runtime-edge-unit` / `narrow-occlusion-guard` 复跑、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
+| 批十 | `src/15h-horse-skin.js`（原 15b-horse-rig.js L493–964，472 行原文逐字节未改：「补零件 + 上花纹 + 伪蒙皮」—— `taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry` / `horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`；只吃 THREE / mergeGeometries / mulberry32；头注释 8 行 + 2 行 import + 空行 + 472 行原文，482 行） | 拆前 `15b-horse-rig.js` 1006 行 → 拆后 537 行（原位留 3 行门面：注释 + import + export 同一批绑定十名；`15-stable.js` / `15c-horse-life.js` 调用方零改动；去掉只被搬出段用到的 `mergeGeometries` 与 `mulberry32` import）⇒ ≤800 销账；函数键 `'15b-horse-rig.js :: applyTinkerPose': 126` 保留，新文件无 >120 行函数（decorateHorseGeometry 95 / bakeHorseShading 84 / installHorseRig 84）；`import-audit` PASS（85 模块）、`eslint` 0 错、`npm run check` PASS（85 模块）、`module-size-guard` ALL PASS（模块债 15 · 函数债 63）、`sw-module-unit` 5 pass、`art-license-unit` + `sound-module-unit` + `runtime-edge-unit` 50 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 
