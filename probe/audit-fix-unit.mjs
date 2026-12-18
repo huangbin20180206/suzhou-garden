@@ -194,6 +194,8 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   const { airTempC, breathVisibility, SEASON_DOY } = await import('../src/12g-phenology.js');
   const src06n = readFileSync(new URL('../src/06n-breath.js', import.meta.url), 'utf8');
   const src08b = readFileSync(new URL('../src/08b-figures.js', import.meta.url), 'utf8');
+  /* 硬化批二十六（2026-12-18）：makeScholar 原样搬去 08m-figure-makers.js（袍摆/丝绸调用点随之而去），断言对象不变、只改读源。 */
+  const src08m = readFileSync(new URL('../src/08m-figure-makers.js', import.meta.url), 'utf8');
   /* 硬化批二十四（2026-12-18）：材质/贴图/躯干小工簇原样搬去 08k-figure-dress.js（hemWeight / addHemFlutter / silk 段随之而去），断言对象不变、只改读源。 */
   const src08k = readFileSync(new URL('../src/08k-figure-dress.js', import.meta.url), 'utf8');
   /* 硬化批二十二（2026-12-18）：tickStableLife 整函数原样搬去 15k-horse-behavior.js（白雾/可见度两句随之而去），断言对象不变、只改读源。 */
@@ -230,7 +232,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   test('polish7 袍摆权重：下摆 1、膝上 0、单调', () => {
     assert.equal(hemWeight(0, 0.55), 1); assert.equal(hemWeight(0.55, 0.55), 0); assert.equal(hemWeight(1.2, 0.55), 0);
     assert.ok(hemWeight(0.1, 0.55) > hemWeight(0.3, 0.55));
-    assert.match(src08b, /addHemFlutter\(robe, 0\.55\)/); assert.match(src08b, /addHemFlutter\(robe, 0\.42\)/);
+    assert.match(src08m, /addHemFlutter\(robe, 0\.55\)/); assert.match(src08b, /addHemFlutter\(robe, 0\.42\)/);   // 批二十六：0.55 在 08m 的 makeScholar，0.42 仍在 08b 的 makeChildScholar
     assert.ok(!/addHemFlutter[\s\S]{0,400}jr\(\)/.test(src08k.slice(src08k.indexOf('function addHemFlutter'))), '袍摆不得消耗 jr()');
   });
   test('polish7 马白气改看可见度，不再只认面板冬季；共享淡出', () => {
@@ -249,7 +251,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
 {
   const { readFileSync } = await import('node:fs');
   const rd = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8');
-  const s01 = rd('01-materials.js'), s01b = rd('01b-textures.js'), s03 = rd('03-factory.js'), s04 = rd('04-buildings.js'), s08b = rd('08b-figures.js'), s08k = rd('08k-figure-dress.js');   // 2026-12-18 批二十四：丝绸/织物小工随搬家去 08k，只换读源
+  const s01 = rd('01-materials.js'), s01b = rd('01b-textures.js'), s03 = rd('03-factory.js'), s04 = rd('04-buildings.js'), s08b = rd('08b-figures.js'), s08k = rd('08k-figure-dress.js'), s08m = rd('08m-figure-makers.js');   // 2026-12-18 批二十四：丝绸/织物小工随搬家去 08k，只换读源；批二十六：makeScholar 搬到 08m
   test('polish8 表面细节：链式挂钩、带逃生口、只挂墙/漆木/石作', () => {
     const fn = s01.slice(s01.indexOf('export function installSurfaceDetail'));
     assert.match(fn, /prevCB\.call\(this, sh, r\)/, '必须链式调用已有 onBeforeCompile');
@@ -285,7 +287,7 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   });
   test('polish8 丝绸：color 仍取 FIG_PALETTE（figure-audit 判色不变），带 ?silk=0', () => {
     assert.match(s08k, /\[\?&\]silk=0/);
-    assert.match(s08b, /figSilk\(P\.robe, 0\.92\)/);
+    assert.match(s08m, /figSilk\(P\.robe, 0\.92\)/);   // 批二十六：makeScholar 的袍色调用点在 08m（08b 余部 makeChildScholar / makeSeatedScholar 也各有一处同文，断言语义不变）
     assert.match(s08k, /new THREE\.MeshPhysicalMaterial\(\{ color, roughness/);
   });
 }

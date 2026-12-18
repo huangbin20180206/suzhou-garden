@@ -39,7 +39,6 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
 export const FROZEN_MODULES = Object.freeze({
   '16-actors.js': 4649,
   '11-loop.js': 3255,
-  '08b-figures.js': 1297,   // 2026-12-18 批二十五：看烟花一家 watcher 簇 186 行搬去 08l-figure-watchers.js（1483→1297，只降；仍 >800 属软限台账、未销账）
   '12-env.js': 1879,
 });
 
@@ -67,7 +66,7 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '07-ground.js :: makeDistantHills': 155,
   '08i-hero-stale.js :: heroStones': 353,   // 2026-12-18 批十八：随搬家改归属键（函数体未改，冻结值不变）
   '08k-figure-dress.js :: figFaceTexture': 137,   // 2026-12-18 批二十四：随搬家改归属键（函数体未改，冻结值不变）
-  '08b-figures.js :: makeScholar': 422,
+  '08m-figure-makers.js :: makeScholar': 422,   // 2026-12-18 批二十六：随搬家改归属键（函数体未改，冻结值不变）；08b-figures.js 已降到 795 行 ≤800 于模块台账销账
   '08b-figures.js :: makeSeatedScholar': 270,
   '08j-figure-acts.js :: tickFigureAction': 153,   // 2026-12-18 批二十三：随搬家改归属键（函数体未改，冻结值不变）
   '08c-aquatic.js :: buildAquatic': 683,
