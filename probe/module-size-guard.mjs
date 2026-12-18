@@ -77,7 +77,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '11j-quality.js :: (anon#7)': 158,   // 2026-12-18 批四十四：随搬家改归属键（QOS 的 IIFE 箭头，原 11-loop.js :: (anon#30)；函数体逐字节未改，冻结值不变）
   '11-loop.js :: frameWork': 781,
   '11a-walk.js :: createWalk': 269,
-  '11b-vista.js :: createVista': 127,
   '11c-ux.js :: initSceneBar': 158,
   '11d-sound.js :: createSoundscape': 518,
   '11e-postcard.js :: createPostcards': 456,

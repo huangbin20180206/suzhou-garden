@@ -106,6 +106,30 @@ function ensureEl(){
   return _el;
 }
 
+/* 批五十三：createVista 的手机关闭手势（touch pointerdown/up/cancel 三只被动捕获监听 + 每指起点表 _downs）
+   原样抽成同文件私有 helper；只依赖 dismiss 回调与模块级 _el，监听注册次序与 options 不变。 */
+function vistaDismissGestures(dismiss){
+  /* 手机关闭手势：只认 touch；pointerdown 记起点与"是否落在卡上"，pointerup 分类。
+     ⚠️ 全程 passive、不 preventDefault、不 stopPropagation —— 同一根手指照常驱动摇杆 / 转头。
+     ⚠️ 落在 #env 面板 / ✕ 按钮上的不算"卡外"（它们各有自己的点击语义）。 */
+  const _downs = new Map();
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !_el || _el.hidden) return;
+    if (e.target && e.target.closest && e.target.closest('#env, #vista-card button')) return;
+    const r = _el.getBoundingClientRect();
+    const onCard = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    _downs.set(e.pointerId, { x:e.clientX, y:e.clientY, t:performance.now(), onCard });
+  }, { capture:true, passive:true });
+  addEventListener('pointerup', (e) => {
+    const d = _downs.get(e.pointerId);
+    if (!d) return;
+    _downs.delete(e.pointerId);
+    if (!_el || _el.hidden) return;
+    if (classifyCardGesture(d, { x:e.clientX, y:e.clientY, t:performance.now() })) dismiss();
+  }, { capture:true, passive:true });
+  addEventListener('pointercancel', (e) => { _downs.delete(e.pointerId); }, { capture:true, passive:true });
+}
+
 export function createVista({ walkState }){  let spots = null;         // [{x,z,r,title,text,name}]
   let building = false;     // buildSpots 动态 import 在飞 ⇒ 防重入
   let current = -1;         // 当前展示的驻足点下标
@@ -163,25 +187,7 @@ export function createVista({ walkState }){  let spots = null;         // [{x,z,
     dismiss();
     return true;
   }
-  /* 手机关闭手势：只认 touch；pointerdown 记起点与"是否落在卡上"，pointerup 分类。
-     ⚠️ 全程 passive、不 preventDefault、不 stopPropagation —— 同一根手指照常驱动摇杆 / 转头。
-     ⚠️ 落在 #env 面板 / ✕ 按钮上的不算"卡外"（它们各有自己的点击语义）。 */
-  const _downs = new Map();
-  addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || !_el || _el.hidden) return;
-    if (e.target && e.target.closest && e.target.closest('#env, #vista-card button')) return;
-    const r = _el.getBoundingClientRect();
-    const onCard = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    _downs.set(e.pointerId, { x:e.clientX, y:e.clientY, t:performance.now(), onCard });
-  }, { capture:true, passive:true });
-  addEventListener('pointerup', (e) => {
-    const d = _downs.get(e.pointerId);
-    if (!d) return;
-    _downs.delete(e.pointerId);
-    if (!_el || _el.hidden) return;
-    if (classifyCardGesture(d, { x:e.clientX, y:e.clientY, t:performance.now() })) dismiss();
-  }, { capture:true, passive:true });
-  addEventListener('pointercancel', (e) => { _downs.delete(e.pointerId); }, { capture:true, passive:true });
+  vistaDismissGestures(dismiss);   // 批五十三：原内联 19 行手机关闭手势（L166–184）原样抽去同文件 vistaDismissGestures(…)
 
   let _probeWait = 0;
   /* 每帧由走模式 tick 调（walk.update 之后）—— 未激活或表没建好直接回。 */

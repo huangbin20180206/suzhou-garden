@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十三：`11b-vista` `createVista` 抽私有 `vistaDismissGestures`（127 → 109 行，函数债 55 → 54）
+
+已经合入。目标：函数债第九笔连续销账（63 → 54）。`createVista` 127 行只超函数软限七行，文件 237 行 ≤800 不在模块台账——原地把手机三只手势监听（19 行）抽成同文件私有 `vistaDismissGestures(dismiss)`，`createVista` 降到 109 行入限销账。
+
+- **搬了什么**：`src/11b-vista.js` 原 L166–184（手机关闭手势：只认 touch；`pointerdown` 记每指起点与 `onCard`、`pointerup` 用 `classifyCardGesture(d, { x, y, t })` 为真则 `dismiss()`、`pointercancel` 只删表；三只监听都在 `window` 捕获阶段且 `{ capture: true, passive: true }`，全程不 `preventDefault`/不 `stopPropagation`）逐行抽成同文件、`ensureEl` 闭括号之后 `createVista` 之前的私有 `function vistaDismissGestures(dismiss){ … }`（23 行 = 头注释 2 + 签名 1 + 原 19 行体保持原缩进 + 闭括号；L109–131，acorn 实测函数行 111–131）。
+- **为什么这么切**：这 19 行只读写闭包里的 `dismiss`（`pointerup` 命中时调用）；起点表 `_downs` 只在本簇内使用（搬后 `createVista` 体里零引用，脚本已断言）；`_el`/`classifyCardGesture`/`addEventListener` 都是模块级或全局。显式传入 `dismiss` 即可零闭包；保持原缩进不重排、注释与令牌逐字节未改 ⇒ 三只监听的注册次序、options、回调体全同，手势判定逐位不变。未动 `sw.js`、未动任何 import/export。
+- **回写**：原位置（`_dismiss = dismiss;` 与 `let _probeWait = 0;` 之间）改为一行 `vistaDismissGestures(dismiss);   // 批五十三：原内联 19 行手机关闭手势（L166–184）原样抽去同文件 vistaDismissGestures(…)`；`createVista` 127 → **109 行**（L133–241）；`src/11b-vista.js` 237 → **243 行**（+6，仍 ≤800）；`vistaDismissGestures` 23 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-vistagestures-20261218.mjs` 做正变换后逆向还原（删 helper 与其后空行、调用行还原回原 19 行手势、保留前后空行）与备份 `outputs/_diag/11b-vista.js.before-cor53-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 2 files changed, 25 insertions(+), 20 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'11b-vista.js :: createVista': 127`（降到限内 ⇒ 销账）；G3 超软限函数 55 → **54** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51620 → **51626**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `createVista` 行、表头 55→54、新增批五十三证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 54 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次五十二：`05-water` `makeArchBridge` 抽私有 `bridgeOrnament`（132 → 69 行，函数债 56 → 55）
 
 已经合入。目标：函数债第八笔连续销账（63 → 55）。`makeArchBridge` 132 行只超函数软限十二行，文件 778 行 ≤800 不在模块台账——原地把桥上五组石作（64 行）抽成同文件私有 `bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy)`，`makeArchBridge` 降到 69 行入限销账。
