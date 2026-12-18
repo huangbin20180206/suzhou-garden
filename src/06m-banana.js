@@ -578,6 +578,36 @@ export function makeLotusPod(x, z, h = 0.85){
   face.position.y = R * 0.34;                       // 顶面近乎平
   head.add(face);
 
+  lotusPodSeeds(head, R);   // 批六十七：原 L581–603（23 行籽孔/莲子实例化）原样抽去同文件私有 lotusPodSeeds
+
+  // ── 生态组合：邻位浮叶 + 伴生荷花/花蕾 ──
+  /* ⚠️ 近景水道（2026-09-26）：浮叶**逐片判廊道归属**，廊内的不生成。
+     但 **rr()/rnd() 的调用次数与顺序一个字不能动** —— 这是"全局随机流守恒"铁律，
+     也是 layout-fingerprint 那道门的前提。所以先把值**全抽完**（照原样），
+     再决定要不要 g.add；被跳过的那几次 rr() 照样烧掉，后续抽样一位不差。
+     莲蓬头/花/花蕾都高在水面之上、是这片的视觉主体，不在廊道管辖内。 */
+  const padGeo = makeLilyPadGeo();
+  const nPads = 2 + ((rnd()*2)|0);
+  for (let i = 0; i < nPads; i++){
+    const a = rr(0, TAU), rad = rr(0.24, 0.52);
+    const py = 0.014 + rr(0, 0.004);
+    const ry = rr(0, TAU);
+    const sc = rr(0.42, 0.68);                      // 0.52~0.84m 叶盘：与 12cm 莲房保持真实比例
+    if (corridorRaw(x + Math.cos(a)*rad, z + Math.sin(a)*rad) < 0.35) continue;   // 廊心：让开
+    const pad = mesh(padGeo, MAT.lily, { name:'podPad', cast:false, receive:false });
+    pad.position.set(Math.cos(a) * rad, py, Math.sin(a) * rad);
+    pad.rotation.y = ry;
+    pad.scale.set(sc, 1, sc);
+    g.add(pad);
+  }
+  lotusPodCompanions(g, x, z, padGeo);   // 批六十七：原 L625–696（72 行伴生荷花/花蕾两分支）原样抽去同文件私有 lotusPodCompanions
+  return g;
+}
+
+/* 批六十七：莲蓬籽孔（原 makeLotusPod 内联 L581–603，23 行，原缩进逐行搬出、逐令牌未改）。
+   9 籽 × 大杯大籽：1 中心 + 8 环位；凹窝圆柱 cupInst(MAT.lotusPodDark) + 微凸圆顶莲子 seedInst(MAT.lotusSeed)
+   两个 InstancedMesh 挂到已旋转的 head 上；只读形参 head/R 与顶层 THREE/MAT/TAU/rr（rr 仍按 i=0..8 每粒一次，次序原样）。 */
+function lotusPodSeeds(head, R){
   /* 籽孔（第二验收轮：17 籽×小杯在 2m 外只有 4~5px，"靠数量堆不出结构感"）——
      改为 9 籽 × 大杯大籽：1 中心 + 8 环位，凹窝 2.5cm、莲子 2.1cm，
      明暗对比（亮蓬面/深窝/浅籽三层）才是 2m 外的读感来源。 */
@@ -601,27 +631,12 @@ export function makeLotusPod(x, z, h = 0.85){
   }
   cupInst.instanceMatrix.needsUpdate = seedInst.instanceMatrix.needsUpdate = true;
   head.add(cupInst, seedInst);
+}
 
-  // ── 生态组合：邻位浮叶 + 伴生荷花/花蕾 ──
-  /* ⚠️ 近景水道（2026-09-26）：浮叶**逐片判廊道归属**，廊内的不生成。
-     但 **rr()/rnd() 的调用次数与顺序一个字不能动** —— 这是"全局随机流守恒"铁律，
-     也是 layout-fingerprint 那道门的前提。所以先把值**全抽完**（照原样），
-     再决定要不要 g.add；被跳过的那几次 rr() 照样烧掉，后续抽样一位不差。
-     莲蓬头/花/花蕾都高在水面之上、是这片的视觉主体，不在廊道管辖内。 */
-  const padGeo = makeLilyPadGeo();
-  const nPads = 2 + ((rnd()*2)|0);
-  for (let i = 0; i < nPads; i++){
-    const a = rr(0, TAU), rad = rr(0.24, 0.52);
-    const py = 0.014 + rr(0, 0.004);
-    const ry = rr(0, TAU);
-    const sc = rr(0.42, 0.68);                      // 0.52~0.84m 叶盘：与 12cm 莲房保持真实比例
-    if (corridorRaw(x + Math.cos(a)*rad, z + Math.sin(a)*rad) < 0.35) continue;   // 廊心：让开
-    const pad = mesh(padGeo, MAT.lily, { name:'podPad', cast:false, receive:false });
-    pad.position.set(Math.cos(a) * rad, py, Math.sin(a) * rad);
-    pad.rotation.y = ry;
-    pad.scale.set(sc, 1, sc);
-    g.add(pad);
-  }
+/* 批六十七：莲蓬的生态组合——伴生荷花 / 花蕾（原 makeLotusPod 内联 L625–696，72 行，原缩进逐行搬出、逐令牌未改）。
+   先 const fr = jr() 抽命运：fr<0.55 三圈杯瓣荷花 + 短梗（或 podStemQueue 登记）+ 基座补叶；否则 fr<0.85 伴生花蕾；
+   rr()/rnd() 的消耗次数与顺序一位未动（廊内浮叶照抽后不生成）；只写形参 g，只读形参 x/z/padGeo 与顶层量（POD_INST/podStemQueue 等）。 */
+function lotusPodCompanions(g, x, z, padGeo){
   const fr = jr();
   if (fr < 0.55){
     // 伴生荷花：三圈杯瓣（同 makeAquatic 的 ring 手法）+ 短梗
@@ -694,7 +709,6 @@ export function makeLotusPod(x, z, h = 0.85){
     bud.rotation.z = fx * 0.10;
     g.add(bud);
   }
-  return g;
 }
 
 export function makeWaterGrass(x, z, n = 60, spread = 3.2){
