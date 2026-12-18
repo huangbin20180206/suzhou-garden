@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次四十八：`08e-birds` `birdStep` 抽私有 `birdRockStep`（123 → 39 行，函数债 60 → 59）
+
+已经合入。目标：函数债第四笔销账。`birdStep` 123 行只超函数软限（120）三行，文件 582 行 ≤800 不在模块台账——同前几批，原地把石上休息支 `if (b.kind === 'rock'){ … }`（85 行）抽成同文件私有 `birdRockStep(b, dt)`，`birdStep` 降到 39 行入限销账。
+
+- **搬了什么**：`src/08e-birds.js` 原 L420–504（`birdStep` 的 `if (b.kind === 'rock'){ … }` 整支 85 行：① 踱步轻跳 —— `stepPh/stepNext`、`bRnd()*TAU`/`0.08+bRnd()*0.12`、相对 `bx0/bz0` 硬顶 0.2m、`turnBodyTo` 45% 转身缓动 0.7s；② `hopU` 抛物线 + `yaw` 转向缓动；③ 转头啄毛 —— `peckPh/peckNext/preen/preenSide/yawOff` 与 `beat = Math.abs(Math.sin(b.preen * 13))`；④ 抖翅 —— `flapPh/flapNext/fq/flap` 与呼吸 `Math.sin(b.bobPh) * 0.018`；末 `return { x: b.x, y: b.y0 + hopY + …, z: b.z, yaw: b.yaw + (b.yawOff || 0), flap, preen: b.preen > 0 }`）逐行抽成同文件、`birdStep` 之前的私有 `function birdRockStep(b, dt){ … }`（85 行 = 头注释 2 + 签名 1 + 原 83 行体去 2 空格缩进 + 闭括号 + 空行）。
+- **为什么这么切**：石上休息支是 `birdStep` 的第一个分支且自身带 `return`（返回 `{ x, y, z, yaw, flap, preen }`），调用点直接 `if (b.kind === 'rock') return birdRockStep(b, dt);` 即可与原语义逐个等价；支内闭包只用到形参 `b`/`dt` 与模块级 `bRnd`/`TAU`/`Math`（`bRnd` 是模块级 `mulberry32(20260931)` 流，调用次序与次数逐字节未变 ⇒ 鸟行为随机序列与相位指纹不漂），不碰 `t`/`i`，零闭包。
+- **回写**：调用点改为一行 `if (b.kind === 'rock') return birdRockStep(b, dt);   // 批四十八：原内联 85 行石上休息支原样抽去同文件 birdRockStep(b, dt)`；抽出体每行去 2 空格缩进、空行保持空，注释与令牌逐字节未改；`birdStep` 123 → **39 行**（acorn 实测 L507–545）；`src/08e-birds.js` 582 → **586 行**（+4，仍 ≤800）；`birdRockStep` 85 行（L421–505）< 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-birdrockstep-20261218.mjs` 写出候选 `outputs/_diag/08e-birds.candidate-cor48-20261218.js` 前做逆变换（helper 体每行 +2 空格、调用行还原回原 `if (b.kind === 'rock'){ … }` 85 行、撤头注/签名/闭括号）与备份 `outputs/_diag/08e-birds.js.before-cor48-20261218` 逐字节比对一致；`git diff --stat` 1 file changed, 89 insertions(+), 86 deletions(-)，全部落在该 helper、调用点与 `birdStep` 之间。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'08e-birds.js :: birdStep': 123`（降到限内 ⇒ 销账）；G3 超软限函数 60 → **59** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51595 → **51599**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `birdStep` 行、表头 60→59、新增批四十八证据行）已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 59 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint src/08e-birds.js` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十七：`12b-sky` `tickFireworks` 抽私有 `fireworksLaunch`（122 → 78 行，函数债 61 → 60）
 
 已经合入。目标：函数债第三笔销账。`tickFireworks` 122 行只超函数软限（120）两行，文件 793 行 ≤800 不在模块台账——同批四十五/四十六，原地抽同文件私有小工：把「到点发射」整支 `if (F.t >= F.next){ … }`（45 行）搬出成 `fireworksLaunch(F)`，`tickFireworks` 降到 78 行入限销账。

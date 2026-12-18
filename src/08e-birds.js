@@ -416,92 +416,96 @@ export const _bp = new THREE.Vector3();
 export const _bq = new THREE.Quaternion();
 export const _bs = new THREE.Vector3();
 /* 每只鸟的行为推进；返回它当前的 (x,y,z,yaw) */
-export function birdStep(b, dt, t, i){
-  if (b.kind === 'rock'){
-    /* 石上休息：**四个持续的小动作**（2026-10-01 两轮重做）。
-       老黄先说"这些鸟都是不动的"，随后点名要"轻微跳跃、转身、转头啄毛"。
-       逐条对应：
-         ① **轻微跳跃**  —— 踱步时把落脚点做成小抛物线（不是贴地平移）；
-         ② **转身**      —— 换向时整只转 180° 左右（不是只摆头）；
-         ③ **转头啄毛**  —— 低头朝身体侧面啄（真实的整理羽毛动作）；
-         ④ 常态的呼吸起伏 + 偶尔抖翅（保留上一轮加的，仍然需要）。
-       ⚠️ 幅度都刻意小（几厘米 / 十几度）—— 真实小鸟站着时就是小幅动作，
-       幅度大了才读成"发了疯"。 */
-    b.bobPh += dt * 1.9;
-    b.stepPh = (b.stepPh || 0) + dt;
-    /* ① 踱步 + 轻微跳跃：每 2.2~4.5 秒换一个目标点（步幅 ≤0.2m），
-       走的过程做成小抛物线（峰高 ~5cm）⇒ 读作"轻轻跳了一下"，不是滑行。
-       ⚠️ **目标点必须相对"原始落点"bx0/bz0，不能相对当前位置**（2026-10-01 修）：
-       第一版 stepTo = b.x + 随机偏移，而 b.x 每帧都朝 stepTo 移动 ⇒ 偏移会**累加**，
-       20 秒走出 2m 以上 ⇒ 鸟直接**走出石台、掉进草丛或悬空**
-       （实测 gap −2.19 / +1.8 / +2.09，门禁报"越界"）。现在每次都从原始落点重取，
-       并硬夹在 ±0.2m 内 ⇒ 鸟在石面上小范围踱步，不会走丢。 */
-    if (b.stepPh > (b.stepNext || 1.5) + 2.4){
-      b.stepNext = 2.2 + bRnd() * 2.3;
-      const a = bRnd() * TAU, r = 0.08 + bRnd() * 0.12;
-      const bx = b.bx0 ?? b.x, bz = b.bz0 ?? b.z;
-      const tx = bx + Math.cos(a) * r, tz = bz + Math.sin(a) * r;
-      const dx = tx - bx, dz = tz - bz;
-      const dl = Math.hypot(dx, dz);
-      const cap = dl > 0.2 ? 0.2 / dl : 1;            // 硬顶：离原始落点不超过 0.2m
-      b.stepTo = { x: bx + dx * cap, z: bz + dz * cap };
-      /* ② 转身：换目标点时有 ~45% 概率整只转 180°（不是只摆头）。
-         转身与走路**同时**发生才自然，所以记一个转身起点，缓动 0.7 秒。 */
-      if (bRnd() < 0.45) b.turnBodyTo = b.yaw + (bRnd() < 0.5 ? Math.PI : -Math.PI);
-    }
-    /* 跳跃：用一个 0~1 的进度驱动抛物线；走到位后归零 */
-    if (b.stepTo){
-      const k = 1 - Math.exp(-dt / 0.55);
-      b.x += (b.stepTo.x - b.x) * k;
-      b.z += (b.stepTo.z - b.z) * k;
-      b.hopU = Math.min(1, (b.hopU || 0) + dt / 0.55);
-      if (b.x === b.stepTo.x && b.z === b.stepTo.z){ b.stepTo = null; b.hopU = 0; }
-    }
-    const hopY = (b.hopU || 0) > 0 && (b.hopU || 0) < 1 ? Math.sin(b.hopU * Math.PI) * 0.05 : 0;
-    /* ② 身体朝向：转向缓动（0.7s）；没触发转身时朝向不动，只有头部在动（见下） */
-    if (b.turnBodyTo !== undefined){
-      let d = b.turnBodyTo - b.yaw;
-      while (d > Math.PI) d -= TAU;
-      while (d < -Math.PI) d += TAU;
-      b.yaw += d * (1 - Math.exp(-dt / 0.7));
-      if (Math.abs(d) < 0.05) b.turnBodyTo = undefined;
-    }
-    /* ③ 转头啄毛：每 1.5~4 秒低头朝身侧啄一下（低头 0.7 秒、啄 2~3 下）。
-       低头 = 身体前倾 + 头点动；用 peckAng 传给 updateSmallBirds 去做前倾。 */
-    b.peckPh = (b.peckPh || 0) + dt;
-    if (b.peckPh > (b.peckNext || 2)){
-      b.peckNext = 1.5 + bRnd() * 2.5;
-      b.peckPh = 0;
-      b.preen = 0.7;                      // 低头持续 0.7 秒
-      b.preenSide = bRnd() < 0.5 ? -1 : 1;
-    }
-    if (b.preen > 0){
-      b.preen -= dt;
-      /* 啄：0.7 秒里点 3 下头。
-         ⚠️ 变量名必须是 b.preen —— 第一版我误写成 b.peen（undefined）：
-            `undefined * 13` ⇒ NaN ⇒ yawOff=NaN ⇒ p.yaw=NaN ⇒ 实例矩阵 NaN，
-            理羽那一瞬间整只鸟的矩阵坏掉。而门禁只查位移/高度/朝向差值，
-            **抓不到 NaN 姿态**（NaN 参与比较恒为 false，判据会静默跳过）。 */
-      const beat = Math.abs(Math.sin(b.preen * 13));
-      b.yawOff = b.preenSide * (0.55 + beat * 0.35);
-    } else {
-      /* 常态：偶尔左右看看（小幅转头，不是啄） */
-      b.lookPh = (b.lookPh || 0) + dt;
-      if (b.lookPh > (b.lookNext || 1.5)){ b.lookNext = 1.5 + bRnd() * 2.5; b.lookPh = 0; }
-      b.yawOff = Math.sin(b.lookPh * 1.1) * 0.35;
-    }
-    /* ④ 抖翅：每 4~9 秒一次，0.5 秒的小张合（幅度 ~0.35rad = 20°） */
-    b.flapPh = (b.flapPh || 0) + dt;
-    if (b.flapPh > (b.flapNext || 3)){
-      b.flapNext = 4 + bRnd() * 5;
-      if (b.flapPh > b.flapNext + 0.6){ b.flapNext = 4 + bRnd() * 5; b.flapPh = 0; }
-    }
-    const fq = Math.min(1, (b.flapPh - (b.flapNext || 3)) / 0.5);
-    const flap = fq > 0 ? Math.sin(fq * Math.PI) * 0.35 : 0;
-    /* 站姿起伏：±0.018m，相对基准高度 y0 算、不就地累加（防积分漂移） */
-    return { x: b.x, y: b.y0 + hopY + Math.sin(b.bobPh) * 0.018, z: b.z,
-             yaw: b.yaw + (b.yawOff || 0), flap, preen: b.preen > 0 };
+/* 石上休息「四个持续的小动作」（踱步轻跳 / 转身 / 转头啄毛 / 抖翅）—— 批四十八（2026-12-18）从 birdStep 的 if (b.kind === 'rock'){ … } 支原样抽出成私有函数：
+   只用形参 b、dt 与模块级 bRnd/TAU/Math，零闭包；抽它是因为 birdStep 123 行只超函数软限（120）三行，抽出后 39 行入限销账。 */
+function birdRockStep(b, dt){
+  /* 石上休息：**四个持续的小动作**（2026-10-01 两轮重做）。
+     老黄先说"这些鸟都是不动的"，随后点名要"轻微跳跃、转身、转头啄毛"。
+     逐条对应：
+       ① **轻微跳跃**  —— 踱步时把落脚点做成小抛物线（不是贴地平移）；
+       ② **转身**      —— 换向时整只转 180° 左右（不是只摆头）；
+       ③ **转头啄毛**  —— 低头朝身体侧面啄（真实的整理羽毛动作）；
+       ④ 常态的呼吸起伏 + 偶尔抖翅（保留上一轮加的，仍然需要）。
+     ⚠️ 幅度都刻意小（几厘米 / 十几度）—— 真实小鸟站着时就是小幅动作，
+     幅度大了才读成"发了疯"。 */
+  b.bobPh += dt * 1.9;
+  b.stepPh = (b.stepPh || 0) + dt;
+  /* ① 踱步 + 轻微跳跃：每 2.2~4.5 秒换一个目标点（步幅 ≤0.2m），
+     走的过程做成小抛物线（峰高 ~5cm）⇒ 读作"轻轻跳了一下"，不是滑行。
+     ⚠️ **目标点必须相对"原始落点"bx0/bz0，不能相对当前位置**（2026-10-01 修）：
+     第一版 stepTo = b.x + 随机偏移，而 b.x 每帧都朝 stepTo 移动 ⇒ 偏移会**累加**，
+     20 秒走出 2m 以上 ⇒ 鸟直接**走出石台、掉进草丛或悬空**
+     （实测 gap −2.19 / +1.8 / +2.09，门禁报"越界"）。现在每次都从原始落点重取，
+     并硬夹在 ±0.2m 内 ⇒ 鸟在石面上小范围踱步，不会走丢。 */
+  if (b.stepPh > (b.stepNext || 1.5) + 2.4){
+    b.stepNext = 2.2 + bRnd() * 2.3;
+    const a = bRnd() * TAU, r = 0.08 + bRnd() * 0.12;
+    const bx = b.bx0 ?? b.x, bz = b.bz0 ?? b.z;
+    const tx = bx + Math.cos(a) * r, tz = bz + Math.sin(a) * r;
+    const dx = tx - bx, dz = tz - bz;
+    const dl = Math.hypot(dx, dz);
+    const cap = dl > 0.2 ? 0.2 / dl : 1;            // 硬顶：离原始落点不超过 0.2m
+    b.stepTo = { x: bx + dx * cap, z: bz + dz * cap };
+    /* ② 转身：换目标点时有 ~45% 概率整只转 180°（不是只摆头）。
+       转身与走路**同时**发生才自然，所以记一个转身起点，缓动 0.7 秒。 */
+    if (bRnd() < 0.45) b.turnBodyTo = b.yaw + (bRnd() < 0.5 ? Math.PI : -Math.PI);
   }
+  /* 跳跃：用一个 0~1 的进度驱动抛物线；走到位后归零 */
+  if (b.stepTo){
+    const k = 1 - Math.exp(-dt / 0.55);
+    b.x += (b.stepTo.x - b.x) * k;
+    b.z += (b.stepTo.z - b.z) * k;
+    b.hopU = Math.min(1, (b.hopU || 0) + dt / 0.55);
+    if (b.x === b.stepTo.x && b.z === b.stepTo.z){ b.stepTo = null; b.hopU = 0; }
+  }
+  const hopY = (b.hopU || 0) > 0 && (b.hopU || 0) < 1 ? Math.sin(b.hopU * Math.PI) * 0.05 : 0;
+  /* ② 身体朝向：转向缓动（0.7s）；没触发转身时朝向不动，只有头部在动（见下） */
+  if (b.turnBodyTo !== undefined){
+    let d = b.turnBodyTo - b.yaw;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    b.yaw += d * (1 - Math.exp(-dt / 0.7));
+    if (Math.abs(d) < 0.05) b.turnBodyTo = undefined;
+  }
+  /* ③ 转头啄毛：每 1.5~4 秒低头朝身侧啄一下（低头 0.7 秒、啄 2~3 下）。
+     低头 = 身体前倾 + 头点动；用 peckAng 传给 updateSmallBirds 去做前倾。 */
+  b.peckPh = (b.peckPh || 0) + dt;
+  if (b.peckPh > (b.peckNext || 2)){
+    b.peckNext = 1.5 + bRnd() * 2.5;
+    b.peckPh = 0;
+    b.preen = 0.7;                      // 低头持续 0.7 秒
+    b.preenSide = bRnd() < 0.5 ? -1 : 1;
+  }
+  if (b.preen > 0){
+    b.preen -= dt;
+    /* 啄：0.7 秒里点 3 下头。
+       ⚠️ 变量名必须是 b.preen —— 第一版我误写成 b.peen（undefined）：
+          `undefined * 13` ⇒ NaN ⇒ yawOff=NaN ⇒ p.yaw=NaN ⇒ 实例矩阵 NaN，
+          理羽那一瞬间整只鸟的矩阵坏掉。而门禁只查位移/高度/朝向差值，
+          **抓不到 NaN 姿态**（NaN 参与比较恒为 false，判据会静默跳过）。 */
+    const beat = Math.abs(Math.sin(b.preen * 13));
+    b.yawOff = b.preenSide * (0.55 + beat * 0.35);
+  } else {
+    /* 常态：偶尔左右看看（小幅转头，不是啄） */
+    b.lookPh = (b.lookPh || 0) + dt;
+    if (b.lookPh > (b.lookNext || 1.5)){ b.lookNext = 1.5 + bRnd() * 2.5; b.lookPh = 0; }
+    b.yawOff = Math.sin(b.lookPh * 1.1) * 0.35;
+  }
+  /* ④ 抖翅：每 4~9 秒一次，0.5 秒的小张合（幅度 ~0.35rad = 20°） */
+  b.flapPh = (b.flapPh || 0) + dt;
+  if (b.flapPh > (b.flapNext || 3)){
+    b.flapNext = 4 + bRnd() * 5;
+    if (b.flapPh > b.flapNext + 0.6){ b.flapNext = 4 + bRnd() * 5; b.flapPh = 0; }
+  }
+  const fq = Math.min(1, (b.flapPh - (b.flapNext || 3)) / 0.5);
+  const flap = fq > 0 ? Math.sin(fq * Math.PI) * 0.35 : 0;
+  /* 站姿起伏：±0.018m，相对基准高度 y0 算、不就地累加（防积分漂移） */
+  return { x: b.x, y: b.y0 + hopY + Math.sin(b.bobPh) * 0.018, z: b.z,
+           yaw: b.yaw + (b.yawOff || 0), flap, preen: b.preen > 0 };
+}
+
+export function birdStep(b, dt, t, i){
+  if (b.kind === 'rock') return birdRockStep(b, dt);   // 批四十八：原内联 85 行石上休息支原样抽去同文件 birdRockStep(b, dt)
   /* 草上：跳跃捕食循环 —— 跳（小抛物线）→ 停 → 啄 → 换点
      ⚠️ 2026-10-01：旧版这个循环里 **大部分时间在"停+啄"**（实测 3 帧位移 0.3~8.6mm）
         ⇒ 读作静止。现在三处改动让它"一直在动"：
