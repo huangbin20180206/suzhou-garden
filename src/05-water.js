@@ -339,6 +339,15 @@ export function makePond(){
   setWaterSurface(water);
   setupRefraction(water);                    // 折射相机 + 池底贴图，创建一次、接好 uniform
   g.add(water);
+  pondBed(g);   // 批六十三：原 L342–378（37 行池底 + 水下焦散）原样抽去同文件私有 pondBed(g)
+  pondBankRing(g);   // 批六十三：原 L379–424（46 行岸草缓坡环）原样抽去同文件私有 pondBankRing(g)
+  return g;
+}
+
+/* 批六十三：池底碗形（原 makePond 内联 L342–378，37 行，原缩进逐行搬出、逐令牌未改）。
+   带纹理的池底碗 + 水下焦散 onBeforeCompile（世界坐标 + WIND.uTime 驱动）/ 入折射层 markUnderwater。
+   只读模块级 makePondBedTex / THREE / WIND / mesh / makePondBed / CFG / markUnderwater 与形参 g。 */
+function pondBed(g){
   /* 池底：带纹理的碗形。原来是一块 color:0x1A2422 的平面 —— 低头看就是一片黑。 */
   const bedTex = makePondBedTex();
   const bedMat = new THREE.MeshStandardMaterial({
@@ -376,6 +385,11 @@ export function makePond(){
   bed.position.set(0, CFG.water, 3.0);
   markUnderwater(bed);                        // 池底入折射层（材质唯一，不会被 mergeStatics 并走）
   g.add(bed);
+}
+/* 批六十三：池岸缓坡草环（原 makePond 内联 L379–424，46 行，原缩进逐行搬出、逐令牌未改）。
+   POND_PTS×1.14 外圈挖掉池面、逐顶点判内外缘把外缘贴回 groundHeight、noMerge 保留可独立操作。
+   只读模块级 THREE / POND_PTS / groundHeight / CFG / MAT / mesh 与形参 g。 */
+function pondBankRing(g){
   // 池岸缓坡：只保留岸边草环（挖掉池面），否则水下会透出草纹像草地
   const bankOuter = new THREE.Shape();
   POND_PTS.forEach((p, i)=>{
@@ -422,7 +436,6 @@ export function makePond(){
      noMerge 保留：防止几何合并导致后续如果需要独立操作 bank 时找不到它。 */
   bank.userData.noMerge = true;
   g.add(bank);
-  return g;
 }
 
 /* 太湖石驳岸：沿池边实例化圆润河石（水流冲刷感，非棱角）

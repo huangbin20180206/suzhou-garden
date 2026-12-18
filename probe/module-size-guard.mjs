@@ -51,7 +51,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '02-scene.js :: makeSkyMat': 259,
   '03-factory.js :: makeChineseRoof': 317,
   '04-buildings.js :: makeYuanxiangHall': 488,
-  '05-water.js :: makePond': 176,
   '06b-atmos.js :: makeLensWeather': 166,
   '06h-hero-stone.js :: makeTaihuHeroGeo': 438,   // 2026-12-18 批八：随搬家改归属键（函数体未改，冻结值不变）
   '06j-herbs.js :: makeBamboo': 174,
