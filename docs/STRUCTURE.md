@@ -8,7 +8,7 @@
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 101 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 102 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -155,7 +155,7 @@ suzhou-garden/
 
 ## 代码地图
 
-`src/` 按**原节号**命名的 101 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+`src/` 按**原节号**命名的 102 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
 
 ⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
 在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
@@ -185,6 +185,7 @@ suzhou-garden/
 | 16c · 姿态 IK（`src/16c-actor-ik.js`） | 2026-12-17 硬化批一：31 个顶层节点的正堂端坐手臂 IK 簇 —— `setS` 骨骼姿态写入、`handOrient` / `hallArmIK` / `fingerReset` / `armBase*Of`；跨模块写入只走 `setArmCtx` / `setSetA`，`_poseQ` / `_SB` 共享同一批对象 |
 | 16d · 材质与落位收尾（`src/16d-actor-finish.js`） | 2026-12-17 硬化批二：37 个顶层节点 —— `dyeMaterial` / `liveryMaterial` / `markLiverySkin` / `silkifyGlbMaterial` / `addMadamFinery` / `settleActor` / `repairLaborerSkin` / `sampleFloor*` / `hideProcedural` 与四张手臂姿势常量 |
 | 16e · 人物定义表（`src/16e-actor-defs.js`） | 2026-12-17 硬化批三：`DEFS_RAW`（367 行纯数据）与它独占的 `WALK_K` / `LADY_SPOT` / `GARDEN_WALK` / `GARDEN_HOURS` / `LADY_YAW` / `HOST_GREET_PTS`；只 import `14-props` 与 `16a-actor-props`，不引入新环 |
+| 16f · 马夫作业对象与寻路（`HORSE_CAP`、`GROOM_H`、`horsePose`、`horseOffset`、`segClosest`、`inStableBlock`、`allHorseCapsules`、`pushOutOfHorses`、`groomCars`、`groomOccupied`、`groomPath`）（`src/16f-actor-groom.js`） | 2026-12-18 硬化批二十七：从 `16-actors.js`（原 4649 行）原样搬出原 L1541–L1776（236 行，马夫作业对象白马的现算位姿 / 马体胶囊避让 / 44×43 网格寻路整簇）；8 个声明行只补 `export ` 前缀、函数体逐字节未改，244 行 = 头注释 4 + import 2 + 空行 1 + 原文 236；只吃 `THREE` 与 `15-stable` 的 `horseLifeDebug`/`stableTravel`，不 import `16-actors`；`16-actors.js` 4649→4415 行（−234，仍 >1500 属硬限、冻结值只降），余部 `import { GROOM_H, _gA, HORSE_AVOID, groomHorse, horsePose, horseOffset, pushOutOfHorses, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';` 后 `export { allHorseCapsules, groomCars, groomOccupied, groomPath };` 原样转出同一绑定（`probe/stable-regression-guard.mjs` 的 `nav.*` 零改动）；`routeToHorse`/`groomGoals` 留 `16-actors`；`sw.js` 102 模块 / `CACHE v100`。 |
 | 06j · 雾絮场（`src/06j-mist.js`） | 2026-12-18 硬化批四：从 `06j-herbs.js`（原 844 行）原样搬出雾絮场簇 —— `makeMistSpriteTex` / `MIST_WHITE` / `MIST` / `makeMistField`（187 行，原 L658–844 逐字节未改）。依赖 THREE / TAU / mulberry32 / WIND / POND_RADII / fbm3；`06j-herbs.js` 保留转出（import + export 同一批绑定，调用方零改动），`MIST` / `MIST_WHITE` 仍是原可写对象。搬后 `06j-herbs.js` 656 行 ⇒ 退出模块债台账（还债第一笔） |
 | 03a · 窗棂与小木作（`src/03a-windows.js`） | 2026-12-18 硬化批五：从 `03-factory.js`（原 856 行）原样搬出 L467–797（331 行原文；6 个对外符号仅补 `export`）—— 窗棂纹样（步步锦/之字/冰裂/宫式/灯笼锦）+ `buildLatticeMesh` + `makeQueTu` / `makeGuaLuo` / `makeJiangnanWindow` / `makeChangChuang` / `makeLatticePanel`；`03-factory.js` 只留 2 行门面转出、856→528 行（退出模块债台账）；`audit-fix-unit` 的芯仔断言改读新文件。 |
 | 01c · 花木/器物贴图（`src/01c-textures-flora.js`） | 2026-12-18 硬化批六：从 `01b-textures.js`（原 881 行）原样搬出尾部 357 行（原 L525–881）—— `makeWillowCurtainTex` / `makePeachPetalTex` / `makeLotusPetalTex` / `makePlumPetalTex` / `makePlumBarkTex` / `makeBlueWhiteTex` / `makePalaceSilkTex` / `makeLampGlowTex` 与 4 个懒缓存；只吃 `THREE` + `mulberry32`/`TAU`（局部固定种子，不碰全局随机流）；`01b-textures.js` 881→529 行（末尾 3 行门面转出）。 |

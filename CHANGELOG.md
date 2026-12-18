@@ -17,6 +17,15 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次二十七：`16f-actor-groom`（马夫作业对象/避让/寻路 236 行搬家，`16-actors` 4649 → 4415 行，仍属硬限台账只降冻结值）
+
+- **`src/16-actors.js` 4649 → 4415 行（−234）**：把原 L1541–L1776（236 行，注释「马夫的作业对象：院场里那匹会走的白马」起至 `groomPath` 的闭合 `}` 止）逐行原文搬去新模块 `src/16f-actor-groom.js`（244 行 = 头注释 4 + import 2 + 空行 1 + 原文 236）；其中 8 个声明行只补 `export ` 前缀（`HORSE_CAP`、`GROOM_H`、`groomHorse`、`horsePose`、`horseOffset`、`HORSE_AVOID`、`pushOutOfHorses`、`_gA`；`groomPath` 原文自带 `export`），函数体逐字节未改。
+- **为什么切这一段、依赖方向**：这 236 行只吃 `THREE`（vendor）与 `15-stable` 的 `horseLifeDebug`/`stableTravel`，对 `16-actors` 模块私有状态零引用（`groomPath` 只用本簇内 `allHorseCapsules`/`groomCars`/`groomOccupied`/`HORSE_CAP`/`segClosest`）；新模块**不 import `16-actors`**，单向依赖不成环。`routeToHorse`（吃 `giveRoute`）与 `groomGoals`（写模块私有的 `_gGoal` 且每帧被 `advance` 调用）暂留 `16-actors`，后续批次再搬。
+- **`16-actors.js` 回写**：原 L42 之后插入 `import { GROOM_H, _gA, HORSE_AVOID, groomHorse, horsePose, horseOffset, pushOutOfHorses, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';` 与 `export { allHorseCapsules, groomCars, groomOccupied, groomPath };`（先 import 再 export 列表，同一绑定；不用 `export … from`，import-audit 不认后者）；`15-stable` import 去掉随簇搬走、余部不再使用的 `horseLifeDebug`；余部原 L1–L1540（前 42 行 import + 新两行 + 原 L43–L1540）与 L1777–L4649 逐字节一致，`advance`/`tickRoute`/`tickCarriage`/`tickVisit`/`riteGroomStart` 等全部调用点原文不动。
+- **调用方零改动**：`probe/stable-regression-guard.mjs:27` 的动态 `import('/src/16-actors.js')` 仍从门面取到 `nav.allHorseCapsules`/`groomCars`/`groomOccupied`/`groomPath`（同一函数引用与同一复用池）；`08-assemble.js`/`11-loop.js` 的 import 不变。
+- **台账只降**：`probe/module-size-guard.mjs` 模块键 `'16-actors.js': 4649 → 4415`（仍 >1500 属硬限、到期 2027-03-31，未销账）；函数键冻结值不变（`loadActor` 256 / `(anon#2)` 246 在搬家段之前、序号不变；`tickCarriage`/`tickVisit`/`advance` 行号上移、值 278/611/965 不变）；函数债仍 63 个；模块债 3 个（全是硬限）。
+- **数字同步**：模块 101 → 102（`src/16f-actor-groom.js` 入 `sw.js` `MODULES`，`tools/gen-module-manifest.mjs --write` → 102 件）；`CACHE` 桶 `suzhou-garden-v99` → `v100`；`srcLines` 51237 → 51246（实测 102 个 src 文件 `\n` 总数）；README / VERIFICATION / STRUCTURE（+16f 行）/ STATUS / CHANGELOG / DEBT 证据行（批二十七）与 00c-ux `DEMO_STATS.srcLines` 同步。
+- **怎么验的**：`module-size-guard` ALL PASS（G1 硬限 3 个不增、最大 4415 / G2 超软限 3 个在台账内未增 / G3 63 个函数 / 8 自检）；`import-audit` PASS（src 102 模块）；`npm run -s check` PASS（102 模块，no-undef 0 错，sw 应用壳 v100）；`npx eslint .` exit 0；`sw-module-unit` / `gate-tags-unit` / `ux-pure-unit` pass；`unit:core` 390 pass、`unit:light` 245 pass、`unit:actor` 17 pass；`gate-count-sync` / `docs-sentinel` ALL PASS；`npm test`（smoke）ALL PASS（57 项）。逐帧重播基线（`unit:actor` 的 actor-replay）与真 GPU 全量未在本批重跑。
 ### 2026-12-18 · 硬化批次二十六：`08m-figure-makers`（共享状态 + 站姿人物工厂 506 行搬家，`08b-figures` 1297 → 795 行，**≤800 已还清并销账**）
 
 - **`src/08b-figures.js` 1297 → 795 行（−502）**：把原 L22–L104（83 行：`jr`/`WR` 两条布局流注释与声明、人物造型与服色注释、`FIG_HAIR`、`FIG_PALETTE`）与原 L117–L539（423 行：`export const figures = []` + `makeScholar` 422 行）逐行原文搬去新模块 `src/08m-figure-makers.js`（516 行 = 头注释 4 + import 5 + 空行 1 + 原文 506），原文 6 处 `export` 原样保留，一行未改。**模块债 4 → 3**，`08b-figures.js` 首次降到 ≤800 行，从软限台账销账（还清第 19 笔）。

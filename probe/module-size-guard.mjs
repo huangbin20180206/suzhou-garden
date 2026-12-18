@@ -37,7 +37,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
    软限模块：超出 800 行的全部现存模块。值 = 冻结上限；只许减不许增。
    硬限模块：超出 1500 行的现存模块 = 台账里值 > 1500 的那些，到期日见 HARD_EXPIRES。 */
 export const FROZEN_MODULES = Object.freeze({
-  '16-actors.js': 4649,
+  '16-actors.js': 4415,   // 2026-12-18 批二十七：马夫作业对象/避让/寻路 236 行搬去 16f-actor-groom.js（4649→4415，只降；仍 >1500 属硬限、到期 2027-03-31）
   '11-loop.js': 3255,
   '12-env.js': 1879,
 });
@@ -104,9 +104,9 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '15f-flower-garden.js :: makeFlowerGarden': 438,
   '16-actors.js :: loadActor': 256,
   '16-actors.js :: (anon#2)': 246,
-  '16-actors.js :: tickCarriage': 278,
-  '16-actors.js :: tickVisit': 611,
-  '16-actors.js :: advance': 965,
+  '16-actors.js :: tickCarriage': 278,   // 2026-12-18 批二十七：上移 236 行后行号变，函数体未改、冻结值不变
+  '16-actors.js :: tickVisit': 611,   // 2026-12-18 批二十七：同上
+  '16-actors.js :: advance': 965,   // 2026-12-18 批二十七：同上
   '16d-actor-finish.js :: markLiverySkin': 132,
   '16d-actor-finish.js :: (anon#7)': 129,
   'main.js :: initDrawerUI': 148,
