@@ -40,10 +40,11 @@ import { updateGroomBelt, sampleFloor, sampleFloorNear, ARM_DOWN, RELAXED_ARM, S
 import { WALK_K, HOST_GREET_PTS } from './16e-actor-defs.js';
 import { GROOM_H, _gA, HORSE_AVOID, groomHorse, horsePose, horseOffset, pushOutOfHorses, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';
 export { allHorseCapsules, groomCars, groomOccupied, groomPath };   // 批二十七：绑定来自 16f-actor-groom.js，原样转出（probe/stable-regression-guard.mjs 的 nav.* 调用零改动）
-import { ACTORS, _t, STEP_LEN, GAIT, TURN_GATE, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, SWING_STOP, SWING_DIR_ON, swingOwns, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
+import { ACTORS, _t, STEP_LEN, GAIT, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, SWING_STOP, SWING_DIR_ON, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
 import { SIDES } from './16h-actor-load.js';   // 批二十九：GLB 人物装载 loadActor（256 行）+ SIDES 搬去 16h-actor-load.js
 import { buildActors, buildSeatedActors, DEFS, seatedDefs } from './16i-actor-roster.js';   // 批三十：人物名册装配（DEF_SHAPE/DEFS/seatedDefs/buildActors/buildSeatedActors + _built/_seatedBuilt）搬去 16i-actor-roster.js
 export { buildActors, buildSeatedActors, DEFS, seatedDefs };   // 批三十：绑定来自 16i-actor-roster.js，原样转出（08-assemble.js 导入与 probe/_actor-sim/hooks.mjs 的 EXTRA 零改动）
+import { tickRoute, walkerPos, stepBlocked, yieldNow } from './16j-actor-route.js';   // 批三十一：让行（YIELD/walkerPos/stepBlocked/yieldNow）+ 跟随 tickFollow + 航点巡游 tickRoute 搬去 16j-actor-route.js
 
 let _envRefWarned = false;      // ENV_REF.env 缺失只喊一次（否则每帧刷屏）
 /* 右手自然垂放时补半圈：绑定姿势的右手掌朝外（2026-10-29 老黄侧面截图），
@@ -582,165 +583,6 @@ const RITE = { g: 'off', gt: 0, home: null, tiePt: null, replanAt: 0, bucketPt: 
 
 /* 每帧：呼吸 + 缓慢转头/重心。只写骨骼，不碰 root 的 position/rotation。 */
 
-/* ── 给第一人称玩家让行（2026-11-24 · 批次 3）──────────────────────────────────
-   步行模式（11a-walk）下相机就是玩家的眼睛，但人物不知道玩家在哪：玩家只要站在到访路线上，
-   主人 / 客人就**从相机里穿过去**（人物挂在 scene 而不在 world，走模式的碰撞射线也打不到人）。
-   仿真 outputs/_diag/walk-block-20261124.mjs：玩家站 (0,21.2) ⇒ 主人出迎时离相机 0.006m；
-   站 (5,19.8) ⇒ 游园时主人 0.07m、客人 0.09m；步行版站开机点旁 (0.6,25.6) ⇒ 客人 0.04m。
-   规则：走模式开着、玩家脚下与人物同一层（高差 < YIELD.dy）、人物**下一步**会走进玩家
-   YIELD.r 之内且比这一步更近 ⇒ 这一步不走（站住等，moveW 回落）；远离玩家的步子照走
-   （玩家从背后追上不挡他）。
-   上限 YIELD.max 秒：玩家一直站着不让，人物仍会继续走（演出不能因玩家不动而永远停住；
-   8s 足够玩家看清"他在等我"并让开）。走出 YIELD.r 后计时清零，下次再遇到重新让。
-   只看 HOOKS.walkState —— 仿真 / 门禁没登记它 ⇒ 恒不让行，基线逐帧不变。 */
-const YIELD = { r: 0.75, dy: 1.0, max: 8 };
-function walkerPos(){
-  const ws = HOOKS.walkState && HOOKS.walkState();
-  return ws && ws.active ? camera.position : null;     // 走模式下 camera 就是玩家的眼睛（11a-walk 独占它）
-}
-/* (x,z)→(nx,nz) 这一步是否撞进玩家；P = walkerPos()，y = 人物脚下高度 */
-function stepBlocked(P, y, x, z, nx, nz){
-  if (!P || Math.abs(P.y - 1.65 - y) > YIELD.dy) return false;
-  const dn = Math.hypot(nx - P.x, nz - P.z);
-  return dn < YIELD.r && dn < Math.hypot(x - P.x, z - P.z);
-}
-/* 本步要不要让：blocked 时累计 holder.yieldT，满 max 后放行；不 blocked 时清零 */
-function yieldNow(o, blocked, dt){
-  if (!blocked){ o.yieldT = 0; return false; }
-  o.yieldT = (o.yieldT || 0) + dt;
-  return o.yieldT <= YIELD.max;
-}
-
-/* 走路：多航点 + 两种收尾（2026-10-23 为"客人到访"扩的）。
-   - mode 缺省 = 'pingpong'：到端点停 dwell 后掉头（十几位原有角色都是这个行为，逐字不变）
-   - mode = 'once'：沿航点一路走到底，到终点置 `a.arrived = true` 并停下（给导演层判断用）
-   ⚠️ 两点时仍走老的 `1 - target` 分支，保证"仕女/书童"这类既有路线一位不差。
-   ⚠️ 转身是"站住转"（|Δyaw| > TURN_GATE 时不平移），不是边走边拧 ——
-      真实的人转身时脚是原地倒步，边走边转在长袍上会看出膝盖朝侧面。 */
-/* 跟随（丫鬟随夫人，2026-12-02）：目标点 = 主人身后 back、右侧 side（按主人朝向）。
-   离目标 >0.18m 就走过去（速度随距离加，最多主人步速的 1.3 倍）；到位后站住、慢慢转向主人的朝向
-   ——主人停下赏花时，丫鬟也停在她右后方，一起看同一处。主人隐藏时丫鬟同隐（可见性同一套门控）。
-   走法与 tickRoute 同口径：大角度先原地转身，再边走边修正，步态相位按走过的距离推进。 */
-function tickFollow(a, dt){
-  const L = actorRef(a.def.follow.id);
-  a.moved = 0;
-  if (!L){ a.moveW = approach(a.moveW, 0, dt / 0.45); return; }
-  const fx = Math.sin(L.yaw), fz = Math.cos(L.yaw);          // 主人朝向（yaw = atan2(dx,dz)）
-  const rx = -fz, rz = fx;                                    // 主人右手方向
-  const { back, side } = a.def.follow;
-  const tx = L.pos.x - fx * back + rx * side, tz = L.pos.z - fz * back + rz * side;
-  const dx = tx - a.pos.x, dz = tz - a.pos.z, dist = Math.hypot(dx, dz);
-  /* 隐藏中（时段外）直接贴到目标点：再出现时不会从远处"滑"过来 */
-  if (!a.holder.visible){ a.pos.x = tx; a.pos.z = tz; a.yaw = L.yaw; a.moveW = 0; return; }
-  if (dist < 0.18){
-    a.moveW = approach(a.moveW, 0, dt / 0.45);
-    turnToward(a, L.yaw, dt);
-    return;
-  }
-  let dy = Math.atan2(dx, dz) - a.yaw;
-  while (dy > Math.PI) dy -= Math.PI * 2;
-  while (dy < -Math.PI) dy += Math.PI * 2;
-  const dTurn = GAIT.turn * dt;
-  if (Math.abs(dy) > TURN_GATE){
-    a.yaw += dy > 0 ? dTurn : -dTurn;
-    a.step += dt * 0.17;
-    a.moveW = approach(a.moveW, 0.32, dt / 0.3);
-    return;
-  }
-  a.yaw += Math.max(-dTurn, Math.min(dTurn, dy));
-  const base = (L.def.route ? L.def.route.speed : 0.9);
-  const v = Math.min(base * 1.3, Math.max(base * 0.6, dist * 1.2)) * (1 - 0.5 * (Math.abs(dy) / TURN_GATE));
-  const k = Math.min(1, (v * dt) / dist);
-  a.pos.x += dx * k; a.pos.z += dz * k;
-  a.moved = v * dt;
-  a.step += a.moved;
-  a.moveW = approach(a.moveW, 1, dt / 0.40);
-}
-
-function tickRoute(a, dt){
-  /* 并排段由导演层按弧长直接摆位（见 tickVisit 的 pair 相）——
-     这里必须**整个让开**：tickRoute 是会写 moveW 的，两边都写就会一直打架。
-     被马车载着 / 上下车过渡中同理：位置由 tickCarriage / trip 通道写。 */
-  if (a.pairDrive) return;
-  if (a.ride || a.trip){
-    a.moved = 0;
-    a.moveW = approach(a.moveW, 0, dt / 0.45);
-    return;
-  }
-  if (swingOwns(a, dt)) return;
-  if (a.def.follow){ tickFollow(a, dt); return; }
-  const r = a.def.route;
-  a.moved = 0;
-  if (!r || a.walkOff || a.arrived){
-    a.moveW = approach(a.moveW, 0, dt / 0.45);
-    /* 到岗转身（2026-11-03 老黄"绿衣孩童在门口面朝东"）：giveRoute 的 faceAfter
-       给"到岗后该面朝哪"——差役站在岗上背对主客/面朝墙，读作失礼。转到位即停。 */
-    if (a.arrived && a.faceTo !== undefined) turnToward(a, a.faceTo, dt);
-    return;
-  }
-  if (a.waitT > 0){
-    a.waitT -= dt;
-    a.moveW = approach(a.moveW, 0, dt / 0.45);
-    return;
-  }
-  const last = r.pts.length - 1;
-  const t = r.pts[a.target];
-  const dx = t[0] - a.pos.x, dz = t[1] - a.pos.z;
-  const dist = Math.hypot(dx, dz);
-  if (dist < 0.05){
-    if (r.mode === 'once' && a.target >= last){
-      a.arrived = true;
-      a.sampleT = 0;                 // 到站补采一次脚下踏面，别带着"上一格"的高度站住
-      a.moveW = approach(a.moveW, 0, dt / 0.45);
-      return;
-    }
-    if (r.pts.length === 2){
-      a.target = 1 - a.target;
-    } else if (r.mode === 'once'){
-      a.target++;
-    } else {
-      /* 多航点往复：端点处翻向，中间点按当前方向继续 */
-      if (a.target >= last) a.dir = -1;
-      else if (a.target <= 0) a.dir = 1;
-      a.target += (a.dir || 1);
-    }
-    a.waitT = r.pause[0] + (r.pause[1] - r.pause[0]) * det(a.stopN++);
-    a.moveW = approach(a.moveW, 0, dt / 0.45);
-    return;
-  }
-  let dy = Math.atan2(dx, dz) - a.yaw;
-  while (dy > Math.PI) dy -= Math.PI * 2;
-  while (dy < -Math.PI) dy += Math.PI * 2;
-  const dTurn = GAIT.turn * dt;
-  if (Math.abs(dy) > TURN_GATE){
-    a.yaw += dy > 0 ? dTurn : -dTurn;
-    a.step += dt * 0.17;                       // 原地倒步：让脚小碎步跟上
-    a.moveW = approach(a.moveW, 0.32, dt / 0.3);
-    return;
-  }
-  a.yaw += Math.max(-dTurn, Math.min(dTurn, dy));
-  const v = r.speed * (1 - 0.5 * (Math.abs(dy) / TURN_GATE));
-  const k = Math.min(1, (v * dt) / dist);
-  const WP = walkerPos();
-  if (WP && yieldNow(a, stepBlocked(WP, a.y, a.pos.x, a.pos.z, a.pos.x + dx * k, a.pos.z + dz * k), dt)){
-    a.moveW = approach(a.moveW, 0, dt / 0.45);      // 给玩家让行：站住等（见 YIELD）
-    return;
-  }
-  if (a.def.id === 'groom' && a.def.chores){
-    /* 路线计算后车马还会动；每步再验当前位置，前方被占用就停下并重新规划。 */
-    const caps = allHorseCapsules(null), cars = groomCars(), target = groomHorse();
-    const nx = a.pos.x + dx * k, nz = a.pos.z + dz * k;
-    if (groomOccupied(nx, nz, caps, cars, target) && !groomOccupied(a.pos.x, a.pos.z, caps, cars, target)){
-      a.def.route = null; a.walkOff = true; a.arrived = false; a._goalKey = null; a._replanT = 1.3;
-      a.moveW = approach(a.moveW, 0, dt / 0.45);
-      return;
-    }
-  }
-  a.pos.x += dx * k; a.pos.z += dz * k;
-  a.moved = v * dt;
-  a.step += a.moved;
-  a.moveW = approach(a.moveW, 1, dt / 0.40);
-}
 
 /* ── 迎客导演层 ─────────────────────────────────────────────────────────────
    见 VISIT 的注释。这里只写 a.yaw（tickRoute 在 arrived/walkOff 时早退、不碰 yaw，
