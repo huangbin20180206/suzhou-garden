@@ -292,78 +292,7 @@ export function makeWisteria(count = 6, scale = 1, spanCap = Infinity){
   const paleC = new THREE.Color(0xC9B3EC), deepC = new THREE.Color(0x6A3E96);
   const bcCurves = [];                                  // 花茎曲线留存：叶卡挂点要与枝管严格同线
 
-  for (let i = 0; i < count; i++){
-    const t = (i + 0.5) / count;
-    const root = mainCurve.getPoint(t);
-    const len = rr(0.5, 1.0) * scale;
-    const sway = rr(-0.4, 0.4) * scale;
-    const bc = new THREE.CatmullRomCurve3([
-      root.clone(),
-      new THREE.Vector3(root.x + sway*0.45, root.y - len*0.45, root.z + rr(-0.2,0.2)*scale),
-      new THREE.Vector3(root.x + sway, root.y - len, root.z + rr(-0.25,0.25)*scale),
-    ]);
-    g.add(mesh(new THREE.TubeGeometry(bc, 10, 0.005*scale, 5, false), MAT.bark, { name:'wisteriaBranch' }));
-    bcCurves.push(bc);
-
-    // 茎上散几朵"走茎花"：茎不裸（半开的小苞感）—— 密度加密（旧 6~10 朵太秃）
-    const nStem = 10 + ((rnd()*5)|0);
-    for (let k = 0; k < nStem; k++){
-      const bp = bc.getPoint(rr(0.1, 0.95));
-      flowers.push({
-        x: bp.x + rr(-0.012, 0.012), y: bp.y - rr(0, 0.008), z: bp.z + rr(-0.012, 0.012),
-        rx: rr(-0.4, 0.4), ry: rr(0, TAU), rz: rr(-0.4, 0.4),
-        s: 0.55 * rr(0.85, 1.1) * scale,
-        c: deepC.clone().offsetHSL(rr(-0.02, 0.02), rr(-0.03, 0.03), rr(-0.04, 0.02)),
-      });
-    }
-
-    /* 花穗（总状花序 · 2026-09-17 重建）：**密穗** —— 每穗 22~34 朵、穗长 0.30~0.60 ×scale，
-       穗与穗间距 0.05~0.15m 沿花茎等距+抖动（旧版间距 0.15~0.5m，大于穗长 2~4 倍 →
-       读作"断线塑料花"，用户判语"仿真度不高"的根因）。每穗仍 2~4 簇聚生、
-       梢端鼠尾收尖，整体仍是一簇簇垂下的总状花序，不是均匀花帘。 */
-    const nClu = 1 + ((rnd()*3)|0);                     // 每茎 1~3 个穗簇
-    const rTotal = 4 + ((rnd()*5)|0);                    // 每茎总穗数 4~8
-    let placedR = 0;
-    for (let ci = 0; ci < nClu && placedR < rTotal; ci++){
-      const tAnchor = Math.min(1, 0.12 + 0.82 * ((ci + rr(0.05, 0.95)) / nClu));
-      const anchor = bc.getPoint(tAnchor);
-      const inClu = Math.min(rTotal - placedR, 2 + ((rnd()*3)|0));
-      placedR += inClu;
-      for (let ri = 0; ri < inClu; ri++){
-        const at = { x: anchor.x + rr(-0.05, 0.05), y: anchor.y - rr(0, 0.05), z: anchor.z + rr(-0.05, 0.05) };
-        // 细梗：穗与茎的可见连接（静态小管，进合并桶，冬季随藤保留）
-        const pedLen = rr(0.025, 0.045);
-        g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-          new THREE.Vector3(at.x, at.y, at.z),
-          new THREE.Vector3(at.x + rr(-0.008, 0.008), at.y - pedLen * 0.5, at.z + rr(-0.008, 0.008)),
-          new THREE.Vector3(at.x + rr(-0.012, 0.012), at.y - pedLen, at.z + rr(-0.012, 0.012)),
-        ]), 3, 0.0016*scale, 3, false), MAT.bark, { name:'wisteriaPedicel', cast:false }));
-        const rLen = rr(0.30, 0.60) * scale;             // 穗长放大（旧 0.20~0.46）
-        const rSway = rr(-0.09, 0.09);
-        const nF = 22 + ((rnd()*13)|0);                  // 每穗 22~34 朵（旧 13~20）
-        const rTop = at.y - pedLen;
-        for (let k = 0; k < nF; k++){
-          const tt = Math.pow(k / (nF - 1), 1.25);        // 底密梢疏：鼠尾的间距节奏
-          const fx = at.x + rSway * tt * tt * rLen;
-          const fy = rTop - rLen * (tt + 0.05 * Math.sin(tt * Math.PI));
-          const fz = at.z + rr(-0.004, 0.004);
-          const side = (k & 1) ? 1 : -1;                  // 互生
-          const yaw = Math.atan2(rSway * 2 * tt, 1) + side * (0.9 + rr(-0.2, 0.2));
-          const off = 0.011 * (1 - tt * 0.4);
-          const taper = 1 - 0.42 * tt - (tt > 0.78 ? 0.30 * (tt - 0.78) / 0.22 : 0);   // 鼠尾收尖
-          flowers.push({
-            x: fx + Math.cos(yaw) * off, y: fy - rr(0, 0.004), z: fz + Math.sin(yaw) * off,
-            rx: rr(-0.3, 0.3), ry: yaw, rz: rr(-0.3, 0.3),
-            s: taper * rr(0.88, 1.12) * scale,
-            /* ⚠️ offsetHSL 的 lightness 是**线性空间**的偏移：+0.03 在线性空间 = sRGB 亮度
-               抬升约 60 点，足以把深紫端（#6A3E96 L78）洗成中薰衣草（#A07FBF L133）。
-               抖动改成略偏暗的窄带，让两个端点真正落在参考图量级上。 */
-            c: paleC.clone().lerp(deepC, tt).offsetHSL(rr(-0.02, 0.02), rr(-0.10, 0.0), rr(-0.025, 0.01)),
-          });
-        }
-      }
-    }
-  }
+  wisteriaSprays(g, mainCurve, flowers, bcCurves, paleC, deepC, count, scale);   // 批六十一：原 L295–366（72 行 for 花茎 + 走茎花 + 花穗簇）原样抽去同文件私有 wisteriaSprays
   const inst = new THREE.InstancedMesh(fGeo, MAT.wisteria, flowers.length);
   inst.castShadow = false;
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
@@ -446,6 +375,85 @@ export function makeWisteria(count = 6, scale = 1, spanCap = Infinity){
   lcInst.instanceMatrix.needsUpdate = true;
   g.add(lcInst);
   return g;
+}
+
+/* 批六十一：makeWisteria 的花茎/花穗生成段（原 L295–366 共 72 行 `for (let i = 0; i < count; i++){ … }`）原样抽出的同文件私有件，保持原缩进逐令牌未改：
+   每根花茎：root=mainCurve.getPoint((i+0.5)/count) → len/sway 走 rr、三点 CatmullRom 下垂茎管（wisteriaBranch）并留 bcCurves 给叶卡挂点对齐；
+   走茎花 10~14 朵（deepC 抖色）；每茎 1~3 穗簇共 4~8 穗：细梗 wisteriaPedicel + 每穗 22~34 朵互生小花（paleC→deepC 沿 tt 渐变，鼠尾收尖）push 进 flowers。
+   形参 g/mainCurve/flowers/bcCurves/paleC/deepC/count/scale 即原外层局部量；rr/rnd/TAU/mesh/MAT/THREE 来自模块级 import。共用同一 rnd()/rr() 流，调用次序与原位一致。 */
+function wisteriaSprays(g, mainCurve, flowers, bcCurves, paleC, deepC, count, scale){
+  for (let i = 0; i < count; i++){
+    const t = (i + 0.5) / count;
+    const root = mainCurve.getPoint(t);
+    const len = rr(0.5, 1.0) * scale;
+    const sway = rr(-0.4, 0.4) * scale;
+    const bc = new THREE.CatmullRomCurve3([
+      root.clone(),
+      new THREE.Vector3(root.x + sway*0.45, root.y - len*0.45, root.z + rr(-0.2,0.2)*scale),
+      new THREE.Vector3(root.x + sway, root.y - len, root.z + rr(-0.25,0.25)*scale),
+    ]);
+    g.add(mesh(new THREE.TubeGeometry(bc, 10, 0.005*scale, 5, false), MAT.bark, { name:'wisteriaBranch' }));
+    bcCurves.push(bc);
+
+    // 茎上散几朵"走茎花"：茎不裸（半开的小苞感）—— 密度加密（旧 6~10 朵太秃）
+    const nStem = 10 + ((rnd()*5)|0);
+    for (let k = 0; k < nStem; k++){
+      const bp = bc.getPoint(rr(0.1, 0.95));
+      flowers.push({
+        x: bp.x + rr(-0.012, 0.012), y: bp.y - rr(0, 0.008), z: bp.z + rr(-0.012, 0.012),
+        rx: rr(-0.4, 0.4), ry: rr(0, TAU), rz: rr(-0.4, 0.4),
+        s: 0.55 * rr(0.85, 1.1) * scale,
+        c: deepC.clone().offsetHSL(rr(-0.02, 0.02), rr(-0.03, 0.03), rr(-0.04, 0.02)),
+      });
+    }
+
+    /* 花穗（总状花序 · 2026-09-17 重建）：**密穗** —— 每穗 22~34 朵、穗长 0.30~0.60 ×scale，
+       穗与穗间距 0.05~0.15m 沿花茎等距+抖动（旧版间距 0.15~0.5m，大于穗长 2~4 倍 →
+       读作"断线塑料花"，用户判语"仿真度不高"的根因）。每穗仍 2~4 簇聚生、
+       梢端鼠尾收尖，整体仍是一簇簇垂下的总状花序，不是均匀花帘。 */
+    const nClu = 1 + ((rnd()*3)|0);                     // 每茎 1~3 个穗簇
+    const rTotal = 4 + ((rnd()*5)|0);                    // 每茎总穗数 4~8
+    let placedR = 0;
+    for (let ci = 0; ci < nClu && placedR < rTotal; ci++){
+      const tAnchor = Math.min(1, 0.12 + 0.82 * ((ci + rr(0.05, 0.95)) / nClu));
+      const anchor = bc.getPoint(tAnchor);
+      const inClu = Math.min(rTotal - placedR, 2 + ((rnd()*3)|0));
+      placedR += inClu;
+      for (let ri = 0; ri < inClu; ri++){
+        const at = { x: anchor.x + rr(-0.05, 0.05), y: anchor.y - rr(0, 0.05), z: anchor.z + rr(-0.05, 0.05) };
+        // 细梗：穗与茎的可见连接（静态小管，进合并桶，冬季随藤保留）
+        const pedLen = rr(0.025, 0.045);
+        g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+          new THREE.Vector3(at.x, at.y, at.z),
+          new THREE.Vector3(at.x + rr(-0.008, 0.008), at.y - pedLen * 0.5, at.z + rr(-0.008, 0.008)),
+          new THREE.Vector3(at.x + rr(-0.012, 0.012), at.y - pedLen, at.z + rr(-0.012, 0.012)),
+        ]), 3, 0.0016*scale, 3, false), MAT.bark, { name:'wisteriaPedicel', cast:false }));
+        const rLen = rr(0.30, 0.60) * scale;             // 穗长放大（旧 0.20~0.46）
+        const rSway = rr(-0.09, 0.09);
+        const nF = 22 + ((rnd()*13)|0);                  // 每穗 22~34 朵（旧 13~20）
+        const rTop = at.y - pedLen;
+        for (let k = 0; k < nF; k++){
+          const tt = Math.pow(k / (nF - 1), 1.25);        // 底密梢疏：鼠尾的间距节奏
+          const fx = at.x + rSway * tt * tt * rLen;
+          const fy = rTop - rLen * (tt + 0.05 * Math.sin(tt * Math.PI));
+          const fz = at.z + rr(-0.004, 0.004);
+          const side = (k & 1) ? 1 : -1;                  // 互生
+          const yaw = Math.atan2(rSway * 2 * tt, 1) + side * (0.9 + rr(-0.2, 0.2));
+          const off = 0.011 * (1 - tt * 0.4);
+          const taper = 1 - 0.42 * tt - (tt > 0.78 ? 0.30 * (tt - 0.78) / 0.22 : 0);   // 鼠尾收尖
+          flowers.push({
+            x: fx + Math.cos(yaw) * off, y: fy - rr(0, 0.004), z: fz + Math.sin(yaw) * off,
+            rx: rr(-0.3, 0.3), ry: yaw, rz: rr(-0.3, 0.3),
+            s: taper * rr(0.88, 1.12) * scale,
+            /* ⚠️ offsetHSL 的 lightness 是**线性空间**的偏移：+0.03 在线性空间 = sRGB 亮度
+               抬升约 60 点，足以把深紫端（#6A3E96 L78）洗成中薰衣草（#A07FBF L133）。
+               抖动改成略偏暗的窄带，让两个端点真正落在参考图量级上。 */
+            c: paleC.clone().lerp(deepC, tt).offsetHSL(rr(-0.02, 0.02), rr(-0.10, 0.0), rr(-0.025, 0.01)),
+          });
+        }
+      }
+    }
+  }
 }
 
 
