@@ -600,9 +600,9 @@ world.add(buildProps());
      低模撤掉后没有任何东西需要"藏"——人物本体就不存在了，不必走 hideProcedural。 */
 }
 
-/* ── W2（2026-10-15）：看烟花一家已搬进 ./08b-figures.js ──
+/* ── W2（2026-10-15）：看烟花一家已搬进 ./08b-figures.js；批二十五起改由 ./08l-figure-watchers.js 导出 ──
    buildWatchers() 必须在这个位置调用（与搬家前同一求值点，WR 顺序一致）。 */
-import { buildWatchers, updateWatchers } from './08b-figures.js';
+import { buildWatchers, updateWatchers } from './08l-figure-watchers.js';
 export { updateWatchers };
 buildWatchers();
 

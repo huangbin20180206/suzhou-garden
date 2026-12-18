@@ -39,7 +39,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
 export const FROZEN_MODULES = Object.freeze({
   '16-actors.js': 4649,
   '11-loop.js': 3255,
-  '08b-figures.js': 1483,   // 2026-12-18 批二十四：材质/贴图/躯干小工 307 行搬去 08k-figure-dress.js（1788→1483，只降；已 ≤1500 退出硬限，仍 >800 属软限台账、未销账）
+  '08b-figures.js': 1297,   // 2026-12-18 批二十五：看烟花一家 watcher 簇 186 行搬去 08l-figure-watchers.js（1483→1297，只降；仍 >800 属软限台账、未销账）
   '12-env.js': 1879,
 });
 
