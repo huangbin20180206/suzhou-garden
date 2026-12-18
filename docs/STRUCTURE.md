@@ -8,7 +8,7 @@
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 89 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 90 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -155,7 +155,7 @@ suzhou-garden/
 
 ## 代码地图
 
-`src/` 按**原节号**命名的 89 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+`src/` 按**原节号**命名的 90 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
 
 ⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
 在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
@@ -196,3 +196,4 @@ suzhou-garden/
 | 12k · 叠加特效门控 / 自然节拍 / 余韵状态机（`src/12k-gates.js`） | 2026-12-18 硬化批十二：从 `12a-presets.js`（原 1430 行）原样搬出原 L975–1430（456 行）—— `waterSunGates`（水面波光/池底焦散门控）/ `fxGates` / `dewWebGate` / `dewWebLayout`（晨露蛛网）/ `FIREFLY_WX` / `natureGates` / `windNature`（萤火虫等自然节拍门控）/ `lotusDropK` / `koiBreachRate` / `KOI_SWIM` 与 `koi*` 纯函数（鱼跃/游速/摆尾）/ `soundPlan` / `footstepVoice`（环境声与脚步声音计划）/ `HUMID_DEFAULT` / `airHumidity` / `aerialFromHumidity` / `LINGER` 与 `lingerInit` / `lingerReset` / `lingerStep` / `lingerEff` / `SURFACE_EPS` / `SurfaceGate`（雨雪后地面余韵状态机）；连同同文件 L686–692 的纯数学小件 `_clamp01` / `_sstep` / `sunAltDeg` 一并搬入（零 import）；12a 原位只留门面转出、1430→972 行（冻结值只降不销账，仍 >800）。 |
 | 08g · 巡游步行环线 / 机位飞行 / 开场运镜 / 机位表（`src/08g-walk-cam.js`） | 2026-12-18 硬化批十三：从 `08d-tour.js`（原 1160 行）原样搬出原 L19–573（555 行）—— `WALK_ROUTE`（32 个射线实测航点的闭合环线（原注释另记 33 个取样点做了池内断言））/ `WALK_PATH` 与 `buildWalkPath` / `walkPointAt`（游鱼观者的行走取点）/ `WALKERS` 与 `WALK_SPEED`·`WALK_TURN`·`WALK_STRIDE`·`WALK_BOB`·`WALK_SWAY` 等步态常量 / `CAM_FLY` 单段飞行状态机（`flyTo` / `cancelCamFly` / `updateCamFly` / 越墙中间点 `wallArcPoint`）/ `INTRO` 三段开场运镜（`introActive` / `introStart` / `introCancel` / `updateIntro` / `introMaybeAuto`）/ `VIEWPOINTS` 机位表与 `buildViewpoints` / `gotoViewpoint`。08d 只留门面转出、1160→608 行（销账，13 个模块债）；留在 08d 的是「带字幕巡游 + 演示动线」。 |
 | 12l · 时段 / 季节预设表（`src/12l-time-season.js`） | 2026-12-18 硬化批十四：从 `12a-presets.js`（原 972 行）原样搬出原 L420–636（217 行：`export const ENV_TIME = {` 晨/午/暮/夜 四档 + `export const ENV_SEASON = {` 春/夏/秋/冬 四档，连同它们之间的季节预设说明注释）与只被 `ENV_TIME` 的 `dusk` 档引用一次的 `DUSK_WARM`（原 L211，一行 `?duskwarm=0` 开关，随表搬来、在新文件保持私有）。新文件 227 行 = 头注释 7 + 空行 + `DUSK_WARM` 1 + 空行 + 原文 217；**零 import、零函数、无顶层副作用**；`12a-presets.js` 972 → 758 行（落入软限 800 内 ⇒ 台账销账），原位只留门面 `import { ENV_TIME, ENV_SEASON } from './12l-time-season.js'; export { ENV_TIME, ENV_SEASON };`，调用方零改动。 |
+| 01a · 水面反射 / 辅助 pass / 高度雾 / 季节色调登记 / 远山材质（`src/01a-surface.js`） | 2026-12-18 硬化批十五：从 `01-materials.js`（原 1183 行）原样搬出原 L9–412（404 行原文逐字节未改）—— `WATER_REFLECT_SHADER`（水面反射 shader 的 uniform 表与 GLSL）/ `waterSurface`·`setWaterSurface`·`getWaterSurface`（水面反射单例）/ `auxPass`·`setAuxPass`·`getAuxPass`·`AUX_PASS_HIDDEN`（GTAO 法线-深度辅助 pass 的状态与隐藏名单）/ `HFOG`·`setHFogQuality`（高度雾 uniform 登记表与档位降级）/ `SEASON_TINT_REGISTRY`·`registerSeasonTint`（季节色调登记）/ `makeDistantMat`（85 行，远山专用 ShaderMaterial，谷底沉雾·脊线留实·绕园连续噪声）。新文件 416 行 = 头注释 8 + import 3（THREE；CFG,BOOT,bootMark；waterNormalTex）+ 空行 1 + 原文 404；不反向 import 01-materials。`01-materials.js` 1183 → 784 行（落入软限 800 内 ⇒ 台账销账），原位只留门面 `import {…13 名…} from './01a-surface.js'; export { 同一批 13 名 };` + `export { BOOT, bootMark };`（启动计时转出仍从 00-config 直接转出），调用方零改动。 |
