@@ -41,7 +41,6 @@ export const FROZEN_MODULES = Object.freeze({
   '11-loop.js': 3255,
   '08b-figures.js': 2005,
   '12-env.js': 1879,
-  '15f-flower-garden.js': 1148,
   '12b-sky.js': 1125,
   '15c-horse-life.js': 1112,
   '06l-orchard.js': 1026,
@@ -104,8 +103,8 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '15i-stable-road.js :: makeStableExitRoad': 121,
   '15i-stable-road.js :: makeStableRoad': 511,
   '15e-stable.js :: makeStable': 537,
-  '15f-flower-garden.js :: huajieTex': 152,
-  '15f-flower-garden.js :: (anon#7)': 150,
+  '15j-garden-flora.js :: huajieTex': 152,   // 2026-12-18 批十九：随搬家改归属键（函数体未改，冻结值不变）
+  '15j-garden-flora.js :: (anon#7)': 150,   // 2026-12-18 批十九：huajieTex 内 g/S 回调，随搬家改归属键（函数体未改，冻结值不变）
   '15f-flower-garden.js :: makeFlowerGarden': 438,
   '16-actors.js :: loadActor': 256,
   '16-actors.js :: (anon#2)': 246,

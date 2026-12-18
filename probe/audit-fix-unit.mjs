@@ -146,7 +146,9 @@ test('Q-01 combineSkyLightBoost：全灭时零激活、单事件各自乘子、�
   const { readFileSync } = await import('node:fs');
   const src06m = readFileSync(new URL('../src/06m-banana.js', import.meta.url), 'utf8');
   const src12f = readFileSync(new URL('../src/12f-season.js', import.meta.url), 'utf8');
-  const src15f = readFileSync(new URL('../src/15f-flower-garden.js', import.meta.url), 'utf8');
+  /* 2026-12-18 批十九：15f-flower-garden.js 的底稿簇（含 plantSpecies 里的 customDepthMaterial = growDepthMat(...) 这一行）搬到 15j-garden-flora.js；
+     断言（正则）一字未改，只让它读对文件。 */
+  const src15f = readFileSync(new URL('../src/15j-garden-flora.js', import.meta.url), 'utf8');
   const K = Number(/BANANA_DROOP = Object\.freeze\(\{ K: ([\d.]+), CAP: ([\d.]+) \}\)/.exec(src06m)[1]);
   const CAP = Number(/BANANA_DROOP = Object\.freeze\(\{ K: ([\d.]+), CAP: ([\d.]+) \}\)/.exec(src06m)[2]);
   const body = /export function bananaDroop\(dry, h\)\{([\s\S]*?)\n\}/.exec(src06m)[1];
