@@ -174,6 +174,35 @@ export function makeBamboo(x, z, count = 9, hBase = 6.6){
     g.add(inst);
   });
   // 竹节环
+  bambooNodeRings(g, stalks);   // 批六十四：原 L177–199（23 行竹节环）原样抽去同文件私有 bambooNodeRings
+  bambooBranchSolid(g, branchlets);   // 批六十四：原 L200–235（36 行竹枝实体 + 注释）原样抽去同文件私有 bambooBranchSolid
+  // 竹叶（实例化 + 风摆）
+  /* 洗牌（2026-09-16 季节叶量通道）：按 count 缩减只会保留实例数组**前缀** ——
+     竹叶按"竿→枝→叶"顺序生成，不洗牌的话春/冬会整竿整枝地秃。
+     洗匀后按比例缩减 = 全丛均匀变稀（同 willowLeaf 的第十二轮教训）。 */
+  for (let i = leaves.length - 1; i > 0; i--){
+    const j = (jr() * (i + 1)) | 0;
+    const t = leaves[i]; leaves[i] = leaves[j]; leaves[j] = t;
+  }
+  const leafInst = new THREE.InstancedMesh(leafGeo, MAT.leaf, leaves.length);
+  leafInst.castShadow = false;
+  leafInst.userData.seasonBambooLeaf = true;   // 季节叶量通道：春稀夏茂（见 ENV_SEASON.bambooLeaf）
+  const lm = new THREE.Matrix4(), lp = new THREE.Vector3(), lq = new THREE.Quaternion(), ls = new THREE.Vector3();
+  leaves.forEach((l, i)=>{
+    lp.set(l.x, l.y, l.z);
+    lq.setFromEuler(new THREE.Euler(l.rx, l.ry, l.rz));
+    ls.set(l.s, l.s, l.s);
+    lm.compose(lp, lq, ls); leafInst.setMatrixAt(i, lm);
+  });
+  leafInst.instanceMatrix.needsUpdate = true;
+  g.add(leafInst);
+  return g;
+}
+
+/* 批六十四：竹节环（原 makeBamboo 内联 L177–199，23 行，原缩进逐行搬出、逐令牌未改）。
+   每竿 5 个环沿斜竿落位（sq = 竿的倾斜四元数，朝向 sq ⊗ qFlat），全丛并成一个 InstancedMesh。
+   只读模块级 THREE / MAT 与形参 g、stalks（每竿 { x, z, h, tilt, sq }）。 */
+function bambooNodeRings(g, stalks){
   const nodeGeo = new THREE.TorusGeometry(0.066, 0.016, 4, 8);
   const nodes = [];
   const qFlat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI/2,0,0));
@@ -197,6 +226,11 @@ export function makeBamboo(x, z, count = 9, hBase = 6.6){
   nodes.forEach((n, i)=>{ np.copy(n.p); nm.compose(np, n.q, ns); nodeInst.setMatrixAt(i, nm); });
   nodeInst.instanceMatrix.needsUpdate = true;
   g.add(nodeInst);
+}
+/* 批六十四：竹枝实体（原 makeBamboo 内联 L200–235，36 行，原缩进逐行搬出、逐令牌未改）。
+   沿折线扫出的锥形四棱柱（半径 0.022 → 0.009），全丛所有枝合进一个 BufferGeometry，只多 1 个 draw call。
+   只读模块级 THREE / mesh / MAT 与形参 g、branchlets（每枝 { pts, r0, r1 }）。 */
+function bambooBranchSolid(g, branchlets){
   /* 竹枝实体：沿折线扫出的**锥形四棱柱**（每段 8 个三角形，比 TubeGeometry 便宜得多）。
      半径从 0.022 收到 0.009 —— 比原来那根 0.011 的"叶柄短枝"粗一倍、也长一倍以上，
      正常视距下才真的读得出"这是枝"。全丛所有枝合进一个几何体，只多 1 个 draw call。 */
@@ -233,27 +267,6 @@ export function makeBamboo(x, z, count = 9, hBase = 6.6){
     tg.computeVertexNormals();
     g.add(mesh(tg, MAT.bambooB, { name:'bambooBranch', cast:false }));
   }
-  // 竹叶（实例化 + 风摆）
-  /* 洗牌（2026-09-16 季节叶量通道）：按 count 缩减只会保留实例数组**前缀** ——
-     竹叶按"竿→枝→叶"顺序生成，不洗牌的话春/冬会整竿整枝地秃。
-     洗匀后按比例缩减 = 全丛均匀变稀（同 willowLeaf 的第十二轮教训）。 */
-  for (let i = leaves.length - 1; i > 0; i--){
-    const j = (jr() * (i + 1)) | 0;
-    const t = leaves[i]; leaves[i] = leaves[j]; leaves[j] = t;
-  }
-  const leafInst = new THREE.InstancedMesh(leafGeo, MAT.leaf, leaves.length);
-  leafInst.castShadow = false;
-  leafInst.userData.seasonBambooLeaf = true;   // 季节叶量通道：春稀夏茂（见 ENV_SEASON.bambooLeaf）
-  const lm = new THREE.Matrix4(), lp = new THREE.Vector3(), lq = new THREE.Quaternion(), ls = new THREE.Vector3();
-  leaves.forEach((l, i)=>{
-    lp.set(l.x, l.y, l.z);
-    lq.setFromEuler(new THREE.Euler(l.rx, l.ry, l.rz));
-    ls.set(l.s, l.s, l.s);
-    lm.compose(lp, lq, ls); leafInst.setMatrixAt(i, lm);
-  });
-  leafInst.instanceMatrix.needsUpdate = true;
-  g.add(leafInst);
-  return g;
 }
 
 

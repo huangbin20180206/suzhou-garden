@@ -53,7 +53,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '04-buildings.js :: makeYuanxiangHall': 488,
   '06b-atmos.js :: makeLensWeather': 166,
   '06h-hero-stone.js :: makeTaihuHeroGeo': 438,   // 2026-12-18 批八：随搬家改归属键（函数体未改，冻结值不变）
-  '06j-herbs.js :: makeBamboo': 174,
   '06j-herbs.js :: makeAquatic': 164,
   '06k-willow.js :: makeWillow': 512,
   '06o-peach-tree.js :: makePeachTree': 773,   // 2026-12-18 批二十一：随搬家改归属键（函数体未改，冻结值不变）
