@@ -17,6 +17,16 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次六十八：`16d-actor-finish` 把 `markLiverySkin` 内联采样箭头抽成同文件私有 `liverySamplePixel`（132→106 行、回调 129→104 行，函数债 40→38）
+
+已经合入。这一笔同时销掉两个冻结键：`markLiverySkin` 132 行、以及它里面 `inner.traverse(o => { … })` 的匿名回调 129 行（台账 `(anon#7)`）——只差 9 行就超限的回调，根因是里面内嵌了 26 行的贴图采样闭包 `samplePixel`。把它整段搬到同文件顶层，回调与外层函数一起降回软限以内。
+- **搬了什么**：`src/16d-actor-finish.js` 原 L455–L480（`/* 采样贴图该顶点处的颜色（3×3 平均，避开 UV 缝与噪点）。没有贴图数据时返回 null。 */` + `const samplePixel = (i) => { … };`，箭头体 23 行：`sampleUV.set(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0)`、`tex.transformUv(sampleUV)`、`px/py` 钳位、3×3 邻域累加平均 `r/gg/bb/cnt`、`mx/mn/sat/dd/hue`、`return { mx, sat, hue };`）→ `function liverySamplePixel(sampleUV, uv, tex, data, W, H, i){ … }`（L407–431，acorn 25 行，含 3 行头注释），放在 `actorMeshToHolder` 之后空一行、`markLiverySkin` 注释之前；函数体逐令牌未改、逐行只去 4 格缩进。
+- **为什么这么切**：箭头体只读闭包量 `sampleUV, uv, tex, data, W, H, i`，从不给它们重新赋值（`sampleUV.set(...)` 是原地改对象）；取同名形参整体遮蔽，acorn 自由标识符体检结果只有 `Math`。不用再传 `o/geo/mat/img` 之类，最小切口。
+- **回写**：唯一调用点原 L517 `      const c = samplePixel(i);` → `      const c = liverySamplePixel(sampleUV, uv, tex, data, W, H, i);   // 批六十八：…`。`markLiverySkin` 现 L439–544 共 **106 行**、`inner.traverse(o => { … })` 现 L441–543 共 **104 行**；文件 770 → **773 行**（≤800）。
+- **行为等价自证**：`outputs/_diag/extract-liversample-20261218.mjs` 正变换 → acorn 校验 `markLiverySkin` 106 / 回调 104 / helper 25 → 自由标识符体检 `["Math"]` → 逆变换（helper 体还原回 4 格缩进与原头注释、调用行还原）与备份 `outputs/_diag/16d-actor-finish.js.before-cor68-20261218` 逐字节一致；`git diff --stat` 2 files changed, 31 insertions(+), 29 deletions(-)。掩膜判据（isHead/isHand 正则、cloth2 第二骨正则、几何闸门 0.17/0.26/0.065、skinPix 阈值、前半球 z 与下颌线 y、nSkin/nTone/nRejected 与 console.log 文案）原位未动；`jointAt`（20 行）与 `skinPix`（1 行）留在原处。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'16d-actor-finish.js :: markLiverySkin': 132` 与 `'16d-actor-finish.js :: (anon#7)': 129`，原位留一行说明；G3 超软限函数 40 → **38** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51772 → **51775**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `markLiverySkin` 与 `(anon#7)` 两行、表头 38、新增批六十八证据行）、`CHANGELOG.md` 已同步（先全锚点只读预检、再整批内存改、全命中才写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 38 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次六十七：`06m-banana` `makeLotusPod` 抽私有 `lotusPodSeeds` / `lotusPodCompanions`（161 → 68 行，函数债 41 → 40）
 
 已经合入。目标：函数债第二十三笔连续销账（63 → 40）。`makeLotusPod(x, z, h = 0.85)` 161 行（莲蓬：S 弯茎根部 + 莲房头 + 籽孔/莲子 + 邻位浮叶 + 伴生荷花/花蕾）超函数软限四十一，文件 718 行 ≤800 不在模块台账——原地把「籽孔/莲子实例化」23 行与「伴生荷花/花蕾两分支」72 行保持原缩进逐行抽成两个同文件私有函数，`makeLotusPod` 降到 68 行入限销账。

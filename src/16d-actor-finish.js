@@ -401,6 +401,35 @@ function actorMeshToHolder(inner, node){
   return new THREE.Matrix4().copy(holder.matrixWorld).invert().multiply(node.matrixWorld);
 }
 
+/* 批六十八：采样贴图某顶点处的颜色（3×3 平均，避开 UV 缝与噪点；无贴图数据返回 null）—— 原 markLiverySkin 内联箭头 samplePixel（原 L455 注释 + L456–480 定义，26 行）逐行搬出、逐令牌未改。
+   状态全走形参（同名遮蔽）：sampleUV 是调用方复用的 Vector2（set 后交 tex.transformUv，与 GPU 同一套 UV 变换、包裹和翻转）；uv/tex/data/W/H 只读；i 为顶点序号。
+   返回 { mx, sat, hue }（最大通道、饱和度、色相 0..1）或 null —— 抽样次序与 3×3 邻域钳位原样，不消耗随机数。 */
+function liverySamplePixel(sampleUV, uv, tex, data, W, H, i){
+  if (!data) return null;
+  sampleUV.set(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+  if (tex) tex.transformUv(sampleUV);      // 含 KHR_texture_transform、重复方式与 flipY
+  const px = Math.min(W - 1, Math.max(0, Math.round(sampleUV.x * (W - 1))));
+  const py = Math.min(H - 1, Math.max(0, Math.round(sampleUV.y * (H - 1))));
+  let r = 0, gg = 0, bb = 0, cnt = 0;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){
+    const x = Math.min(W - 1, Math.max(0, px + dx)), y = Math.min(H - 1, Math.max(0, py + dy));
+    const k = (y * W + x) * 4;
+    r += data[k]; gg += data[k + 1]; bb += data[k + 2]; cnt++;
+  }
+  r /= cnt * 255; gg /= cnt * 255; bb /= cnt * 255;
+  const mx = Math.max(r, gg, bb), mn = Math.min(r, gg, bb);
+  const sat = mx > 0 ? (mx - mn) / mx : 0;
+  const dd = mx - mn;
+  let hue = 0;
+  if (dd > 1e-6){
+    if (mx === r) hue = ((gg - bb) / dd % 6 + 6) % 6;
+    else if (mx === gg) hue = (bb - r) / dd + 2;
+    else hue = (r - gg) / dd + 4;
+    hue /= 6;
+  }
+  return { mx, sat, hue };
+}
+
 /* 给号衣做"脸与手不染"的逐顶点掩膜（写进 aLivSkin，1 = 保持原色）。
    ⚠️ 为什么不能只靠颜色：这个资产的 baseColor 是**补丁拼贴**，肤色的橙红块
       与砖红衣料块的色相相邻，纯像素判据必然误伤。骨骼是可靠的分区信号：
@@ -452,32 +481,6 @@ export function markLiverySkin(inner){
     const toneArr = new Float32Array(ps.count);
     const p = new THREE.Vector3();
     let nSkin = 0, nTone = 0, nRejected = 0;
-    /* 采样贴图该顶点处的颜色（3×3 平均，避开 UV 缝与噪点）。没有贴图数据时返回 null。 */
-    const samplePixel = (i) => {
-      if (!data) return null;
-      sampleUV.set(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
-      if (tex) tex.transformUv(sampleUV);      // 含 KHR_texture_transform、重复方式与 flipY
-      const px = Math.min(W - 1, Math.max(0, Math.round(sampleUV.x * (W - 1))));
-      const py = Math.min(H - 1, Math.max(0, Math.round(sampleUV.y * (H - 1))));
-      let r = 0, gg = 0, bb = 0, cnt = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){
-        const x = Math.min(W - 1, Math.max(0, px + dx)), y = Math.min(H - 1, Math.max(0, py + dy));
-        const k = (y * W + x) * 4;
-        r += data[k]; gg += data[k + 1]; bb += data[k + 2]; cnt++;
-      }
-      r /= cnt * 255; gg /= cnt * 255; bb /= cnt * 255;
-      const mx = Math.max(r, gg, bb), mn = Math.min(r, gg, bb);
-      const sat = mx > 0 ? (mx - mn) / mx : 0;
-      const dd = mx - mn;
-      let hue = 0;
-      if (dd > 1e-6){
-        if (mx === r) hue = ((gg - bb) / dd % 6 + 6) % 6;
-        else if (mx === gg) hue = (bb - r) / dd + 2;
-        else hue = (r - gg) / dd + 4;
-        hue /= 6;
-      }
-      return { mx, sat, hue };
-    };
     /* 肤色像素判据（比 aLivSkin 的"贴图确实是皮肤"宽的**下半档**）：
        这块贴图的脸是一块橄榄土黄（实测平均 hue≈0.18、sat≈0.28、mx≈0.57），
        比园中程序化人物的 FIG_SKIN 暗且偏绿。只用来决定"要不要重映射"，
@@ -514,7 +517,7 @@ export function markLiverySkin(inner){
         if (d <= 0.17 && p.y > jp.y - 0.10) force = true;
         else if (!(d <= 0.26 && p.y > jp.y + 0.02)){ nRejected++; continue; }
       } else if (!hand || d > 0.065){ nRejected++; continue; }
-      const c = samplePixel(i);
+      const c = liverySamplePixel(sampleUV, uv, tex, data, W, H, i);   // 批六十八：原内联 samplePixel(i) 调用；箭头已原样抽去同文件私有 liverySamplePixel
       if (force){
         arr[i] = 1; nSkin++;
         /* 重映射只取脸的**前半球**（holder 局部 +z 是正面），后脑/头顶那圈头发不碰；
