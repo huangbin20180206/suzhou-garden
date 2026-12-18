@@ -37,7 +37,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
    软限模块：超出 800 行的全部现存模块。值 = 冻结上限；只许减不许增。
    硬限模块：超出 1500 行的现存模块 = 台账里值 > 1500 的那些，到期日见 HARD_EXPIRES。 */
 export const FROZEN_MODULES = Object.freeze({
-  '16-actors.js': 3010,   // 2026-12-18 批三十五：到访导演状态+航点常量簇 259 行搬去 16n-actor-visit.js（3268→3010，只降冻结值；仍 >1500 属硬限未销账）
+  '16-actors.js': 2932,   // 2026-12-18 批三十六：闲时小动作簇 79 行（FIDGET_ON/FIDGET_BONES/_fgState/fidgetBusy/fgAdd/actorFidgetUndo/actorFidgetApply/actorFidgetState）搬去 16o-actor-fidget.js（3010→2932，只降冻结值；仍 >1500 属硬限未销账）
   '11-loop.js': 3255,
   '12-env.js': 1879,
 });
