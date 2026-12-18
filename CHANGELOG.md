@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批八：`06h-hero-stone`（特置太湖石立峰整簇搬家，第五笔还清的模块债）
+
+- **`src/06h-rock.js` 923 → 361 行**：把特置立峰整簇（原 L12–576，565 行原文：横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`）搬去新文件 **`src/06h-hero-stone.js`**（574 行 = 6 行头注释 + 2 行 import + 空行 + 565 行原文）。为什么整簇搬：`hash3i` / `vnoise3` / `segDist` / `surfaceNets` 只服务这一条 SDF → 网格管线（余下峰群/卧石/驳岸石只用到 `fbm3`）。原文逐字节未改，唯一改动是给原私有的 `hash3i` / `vnoise3` / `segDist` 补 `export`。依赖只有 `THREE` / `TAU` / `mulberry32`。
+- **调用方零改动**：`05-water.js` / `06-vegetation.js` / `06j-mist.js` / `08-assemble.js` / `15f-flower-garden.js` 仍从 `./06h-rock.js` 取；`06h-rock.js` 原位留 3 行门面（`import { makeTaihuHeroGeo, fbm3 } from './06h-hero-stone.js'` + `export { … }` 同一批绑定），并去掉只被立峰簇用到的 `mulberry32` import。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'06h-rock.js': 923`（实测 361 ≤ 800，销账）；函数债键 `'06h-rock.js :: makeTaihuHeroGeo': 438` 随搬家改归属为 `'06h-hero-stone.js :: makeTaihuHeroGeo': 438`（函数体未改、冻结值不变）⇒ 模块债 **18 → 17**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批八证据行。
+- **探针同步**：`probe/audit-fix-unit.mjs` 两处把 06h 源码桩化写到临时目录的桩链，`00-config` 桩正则改为容忍可选 `mulberry32`、并追加 `06h-hero-stone` 门面桩（`const makeTaihuHeroGeo = ()=>null; const fbm3 = ()=>0.5;`）；断言未放宽，33 pass。
+- **数字同步**：模块 82 → 83（`src/06h-hero-stone.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v80` → `v81`；`srcLines` 50915 → 50927；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（83 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 17 个、G3 63 个全部入账）；`audit-fix-unit` 33 pass；`sw-module-unit` 5 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批八后的树尚未重跑。
 ### 2026-12-18 · 硬化批七：`04a-hall-furnishing`（厅堂陈设整簇搬家，第四笔还清的模块债）
 
 - **`src/04-buildings.js` 858 → 747 行**：把厅堂陈设簇（原 L15–128，114 行原文：横幅注释 + `HALL_FURNISH_ON` + `makeHallFurnishing`）搬去新文件 **`src/04a-hall-furnishing.js`**（123 行 = 7 行头注释 + 3 行 import + 空行 + 114 行原文）。函数体、注释逐字节未改；唯一改动是 `HALL_FURNISH_ON` 的 `const` 前补 `export`。依赖只有 `THREE` / `mesh` / `box` / `MAT` / `HALL_GLOW`。

@@ -300,9 +300,10 @@ test('polish10 卧石：rr 次数不变、索引无缝、无 NaN、三处调用�
   const threeUrl = new URL('../node_modules/three/build/three.module.js', import.meta.url).href;
   const stubbed = src
     .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
-    .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
+    .replace(/^import \{ TAU, rr(?:, mulberry32)? \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
     .replace(/^import \{ MAT \} from '.\/01-materials.js';/m, 'const MAT = {};')
-    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });');
+    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });')
+    .replace(/^import \{ makeTaihuHeroGeo, fbm3 \} from '.\/06h-hero-stone.js';/m, 'const makeTaihuHeroGeo = ()=>null; const fbm3 = ()=>0.5;');
   const dir = mkdtempSync(path.join(tmpdir(), 'boulder-'));
   const f = path.join(dir, 'rock.mjs'); writeFileSync(f, stubbed);
   const m = await import(pathToFileURL(f).href);
@@ -345,9 +346,10 @@ test('polish10b/c 驳岸卵石与树皮：焊合无缝、rr 空转、逃生口',
   const threeUrl = new URL('../node_modules/three/build/three.module.js', import.meta.url).href;
   const stubbed = src
     .replace(/^import \{ THREE \} from '..\/vendor.js';/m, `import * as THREE from '${threeUrl}';`)
-    .replace(/^import \{ TAU, rr, mulberry32 \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
+    .replace(/^import \{ TAU, rr(?:, mulberry32)? \} from '.\/00-config.js';/m, 'const TAU = Math.PI * 2; const rr = ()=>0.5; const mulberry32 = ()=>()=>0.5;')
     .replace(/^import \{ MAT \} from '.\/01-materials.js';/m, 'const MAT = {};')
-    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });');
+    .replace(/^import \{ mesh \} from '.\/03-factory.js';/m, 'const mesh = (g)=>({ geometry: g });')
+    .replace(/^import \{ makeTaihuHeroGeo, fbm3 \} from '.\/06h-hero-stone.js';/m, 'const makeTaihuHeroGeo = ()=>null; const fbm3 = ()=>0.5;');
   const dir = mkdtempSync(path.join(tmpdir(), 'bank-'));
   const f = path.join(dir, 'rock.mjs'); writeFileSync(f, stubbed);
   const m = await import(pathToFileURL(f).href);

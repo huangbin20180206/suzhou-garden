@@ -21,7 +21,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 18 个）
+## 模块债（> 800 行，共 17 个）
 
 | 模块 | 行数 | 档位 | 处置 |
 |---|---:|---|---|
@@ -41,7 +41,6 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `06l-orchard.js` | 1026 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `08-assemble.js` | 1019 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `15b-horse-rig.js` | 1006 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
-| `06h-rock.js` | 923 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `11c-ux.js` | 807 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 
 ## 函数债（> 120 行，共 63 个）
@@ -59,7 +58,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `makeStableRoad` | 511 | `15e-stable.js` |
 | `makeYuanxiangHall` | 488 | `04-buildings.js` |
 | `createPostcards` | 456 | `11e-postcard.js` |
-| `makeTaihuHeroGeo` | 438 | `06h-rock.js` |
+| `makeTaihuHeroGeo` | 438 | `06h-hero-stone.js` |
 | `makeFlowerGarden` | 438 | `15f-flower-garden.js` |
 | `applyEnv` | 431 | `12-env.js` |
 | `makeScholar` | 422 | `08b-figures.js` |
@@ -123,6 +122,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批五 | `src/03a-windows.js`（331 行原文，原 03-factory L467–797；+7 行头注释 +5 行 import = 344 行；6 个对外符号仅补 `export` 关键字） | 拆前 `03-factory.js` 856 行 → 拆后 528 行（原位留 2 行门面转出：import + export 同一批绑定，调用方零改动）⇒ ≤800 销账；`audit-fix-unit` 33 pass（芯仔两条断言改读 03a-windows，断言本身一条没动）、`import-audit` PASS（80 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 20）、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245、`unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS |
 | 批六 | `src/01c-textures-flora.js`（原 01b-textures.js L525–881，357 行原文逐字节未改：`makeWillowCurtainTex` / `makePeachPetalTex` / `makeLotusPetalTex` / `makePlumPetalTex` / `makePlumBarkTex` / `makeBlueWhiteTex` / `makePalaceSilkTex` / `makeLampGlowTex` 与 4 个懒缓存 `_*Tex`；头注释 7 行 + 2 行 import；365 行） | 拆前 `01b-textures.js` 881 行 → 拆后 529 行（末尾留门面 3 行：注释 + import + export 同一批绑定，`01-materials.js` 调用方零改动）⇒ ≤800 销账；`import-audit` PASS（81 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 19）、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批七 | `src/04a-hall-furnishing.js`（原 04-buildings.js L15–128，114 行原文逐字节未改：`HALL_FURNISH_ON` 补 `export` 后 + `makeHallFurnishing`；头注释 7 行 + 3 行 import；123 行） | 拆前 `04-buildings.js` 858 行 → 拆后 747 行（原位留 3 行门面：注释 + import + export 同一批绑定；`08-assemble.js` / `main.js` 调用方零改动；去掉只被陈设段用到的 `HALL_GLOW` import）⇒ ≤800 销账；`import-audit` PASS（82 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 18）、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
+| 批八 | `src/06h-hero-stone.js`（原 06h-rock.js L12–576，565 行原文逐字节未改：横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`；仅给原私有的 `hash3i` / `vnoise3` / `segDist` 补 `export`；头注释 6 行 + 2 行 import；574 行） | 拆前 `06h-rock.js` 923 行 → 拆后 361 行（原位留 3 行门面：注释 + import + export 同一批绑定；`05-water` / `06-vegetation` / `06j-mist` / `08-assemble` / `15f-flower-garden` 调用方零改动；去掉只被立峰簇用到的 `mulberry32` import）⇒ ≤800 销账；函数键 `06h-rock.js :: makeTaihuHeroGeo` 改归属为 `06h-hero-stone.js :: makeTaihuHeroGeo`（438 行不变）；`probe/audit-fix-unit.mjs` 两处桩链同步（00-config 桩正则容忍可选 `mulberry32`、追加 `06h-hero-stone` 门面桩，不断言弱化）；`import-audit` PASS（83 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 17）、`audit-fix-unit` 33 pass、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 

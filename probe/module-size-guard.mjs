@@ -53,7 +53,6 @@ export const FROZEN_MODULES = Object.freeze({
   '06l-orchard.js': 1026,
   '08-assemble.js': 1019,
   '15b-horse-rig.js': 1006,
-  '06h-rock.js': 923,
   '11c-ux.js': 807,
 });
 
@@ -70,7 +69,7 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '05-water.js :: makePond': 176,
   '05-water.js :: makeArchBridge': 132,
   '06b-atmos.js :: makeLensWeather': 166,
-  '06h-rock.js :: makeTaihuHeroGeo': 438,
+  '06h-hero-stone.js :: makeTaihuHeroGeo': 438,   // 2026-12-18 批八：随搬家改归属键（函数体未改，冻结值不变）
   '06j-herbs.js :: makeBamboo': 174,
   '06j-herbs.js :: makeWisteria': 180,
   '06j-herbs.js :: makeAquatic': 164,
