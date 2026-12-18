@@ -357,27 +357,7 @@ function applyWeatherTo(p, eff){
   p.weatherLabel = weatherLabelOf(ENV.weather, ENV.season);
   p.blizzard = w.blizzard || 0;          // 供统计栏/调试判断"这是不是风雪"，不参与插值
   p.snowTint = new THREE.Color(w.snowTint);
-  if (eff === 'winterrain'){
-    /* 冬季暴雨 = 风雪。这里以前是错的：把 snowAmount/snowCover/cloudAmount/skyGray/diskFade
-       全部硬编码，等于把 storm 剩下的部分**退化成 snow 预设**，再叠上 storm 的光照系数。
-       结果"冬季狂风暴雨"和"银装素裹"只差一点风、一点雾 —— 用户一眼就看出来了。
-       正确做法是**换相态，不换性格**：雨→雪，但暴雨该有的强降水与狂风全部保留。 */
-    /* 相态**保持液态**：冬 + 暴雨 = 狂风细雨。原来这里是"换相态成风雪"，
-       用户判为"伪命题"—— 冬天下暴雨本来就该是凄凉的冷雨，不该变成暴风雪。
-       强风/暗光/厚雾全部保留（那是暴风的性格），只把降水改成细雨、并且不积雪。 */
-    p.rainAmount = 0.62;                 // 细雨：比夏天暴雨（1.0）细，但仍是持续降水
-    p.snowAmount = 0.0;
-    p.snowCover  = 0.0;                  // 湿冷的地面，而不是积雪
-    p.cloudAmount = 1.0;
-    p.skyGray = Math.max(p.skyGray, 0.72);
-    p.fogGray = Math.max(p.fogGray, 0.45);
-    p.diskFade = 1.0;
-    p.exposure *= 0.90;                  // 比夏雨再暗一点，压出冬天的阴沉
-    // windMul / gustMul / sunIntensity / fogDensity 一律沿用 storm 自己的值，不再覆盖
-  }
-  if (eff === 'snow'){
-    p.snowAmount = 1.0; p.snowCover = 1.0; p.rainAmount = 0.0;
-  }
+  weatherPhase(p, eff);   // 批五十五：原内联 21 行相态覆写（L360–380：winterrain/snow）原样抽去同文件 weatherPhase(p, eff)
   let kFog = 1;
   if (eff === 'drizzle'){
     /* 细雨按日期换性格（梅雨 / 春雨 / 冷雨……，表在 DRIZZLE_KIND）：只乘不覆盖，过渡照样连续。 */
@@ -415,6 +395,32 @@ function applyWeatherTo(p, eff){
   grayMix(p.skyHorizon, skyTarget, p.skyGray);
   grayMix(p.fogColor,   FOG_GRAY, p.fogGray);
   return p;
+}
+
+/* 批五十五：applyWeatherTo 的降水相态覆写（winterrain 冬雨细雨不积雪 / snow 满雪满盖）原样抽成同文件私有 helper。
+   只吃参数对象 p 与有效天气 eff；常量与赋值次序逐字节未改。 */
+function weatherPhase(p, eff){
+  if (eff === 'winterrain'){
+    /* 冬季暴雨 = 风雪。这里以前是错的：把 snowAmount/snowCover/cloudAmount/skyGray/diskFade
+       全部硬编码，等于把 storm 剩下的部分**退化成 snow 预设**，再叠上 storm 的光照系数。
+       结果"冬季狂风暴雨"和"银装素裹"只差一点风、一点雾 —— 用户一眼就看出来了。
+       正确做法是**换相态，不换性格**：雨→雪，但暴雨该有的强降水与狂风全部保留。 */
+    /* 相态**保持液态**：冬 + 暴雨 = 狂风细雨。原来这里是"换相态成风雪"，
+       用户判为"伪命题"—— 冬天下暴雨本来就该是凄凉的冷雨，不该变成暴风雪。
+       强风/暗光/厚雾全部保留（那是暴风的性格），只把降水改成细雨、并且不积雪。 */
+    p.rainAmount = 0.62;                 // 细雨：比夏天暴雨（1.0）细，但仍是持续降水
+    p.snowAmount = 0.0;
+    p.snowCover  = 0.0;                  // 湿冷的地面，而不是积雪
+    p.cloudAmount = 1.0;
+    p.skyGray = Math.max(p.skyGray, 0.72);
+    p.fogGray = Math.max(p.fogGray, 0.45);
+    p.diskFade = 1.0;
+    p.exposure *= 0.90;                  // 比夏雨再暗一点，压出冬天的阴沉
+    // windMul / gustMul / sunIntensity / fogDensity 一律沿用 storm 自己的值，不再覆盖
+  }
+  if (eff === 'snow'){
+    p.snowAmount = 1.0; p.snowCover = 1.0; p.rainAmount = 0.0;
+  }
 }
 /* 硬化批十四：ENV_TIME / ENV_SEASON 两张纯数据表与只给 ENV_TIME 用的 DUSK_WARM 已整簇搬去 12l-time-season.js（原 L420–636 + 原 L211）。
    门面约束：import 后 export 同一批绑定，不写 export … from。 */

@@ -80,7 +80,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '11d-sound.js :: createSoundscape': 518,
   '11e-postcard.js :: createPostcards': 456,
   '12-env.js :: applyEnv': 431,
-  '12a-presets.js :: applyWeatherTo': 135,
   '12d-lantern.js :: makeLanterns': 273,
   '14-props.js :: makeStoneTableSet': 195,
   '15k-horse-behavior.js :: tickStableLife': 153,   // 2026-12-18 批二十二：随搬家改归属键（函数体未改，冻结值不变）

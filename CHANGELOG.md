@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十五：`12a-presets` `applyWeatherTo` 抽私有 `weatherPhase`（135 → 115 行，函数债 53 → 52）
+
+已经合入。目标：函数债第十一笔连续销账（63 → 52）。`applyWeatherTo` 135 行超函数软限十五行，文件 758 行 ≤800 不在模块台账——原地把降水相态覆写段（21 行：冬雨 `winterrain` 与满雪 `snow` 两支）抽成同文件私有 `weatherPhase(p, eff)`，`applyWeatherTo` 降到 115 行入限销账。
+
+- **搬了什么**：`src/12a-presets.js` 原 L360–380（`if (eff === 'winterrain'){ … }` 含其多行注释：冬雨把雨量换成雪量但保留暴雨的强降水与狂风性格；`if (eff === 'snow'){ p.snowAmount = 1.0; p.snowCover = 1.0; p.rainAmount = 0.0; }`）保持原缩进逐行抽成同文件、`applyWeatherTo` 闭括号之后空一行、批十四门面注释之前的私有 `function weatherPhase(p, eff){ … }`（L402–424，acorn 实测 23 行 = 签名 1 + 原 21 行体缩进未改 + 闭括号）。
+- **为什么这么切**：切片内只出现形参 `p`、`eff` 与 `Math` 内建和数值字面量（抽前用正则核过标识符集合），不读外层的 `w`/`ENV`/`overcast`/`kFog`/`lum`/`grayMix`，显式传参零闭包；它在 `p.snowTint` 赋值之后、`let kFog = 1;` 之前执行，只改 `p` 上的数值字段，与 `overcast` 判定无关 ⇒ 顺序不变则输出逐位不变。与 `bridgeOrnament`/`figFacePaint` 同法**保持原缩进不重排**，注释与字面量逐字节未改。未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点改为一行 `weatherPhase(p, eff);   // 批五十五：…`（L360）；`applyWeatherTo` 135 → **115 行**（L284–398）；`src/12a-presets.js` 758 → **764 行**（+6，仍 ≤800）；`weatherPhase` 23 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-weatherphase-20261218.mjs` 做正变换后逆向还原（删 helper 与两侧空行、调用行还原回原 21 行相态覆写段）与备份 `outputs/_diag/12a-presets.js.before-cor55-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 27 insertions(+), 21 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'12a-presets.js :: applyWeatherTo': 135`（降到限内 ⇒ 销账）；G3 超软限函数 53 → **52** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51633 → **51639**（实测 119 个 src 文件换行总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `applyWeatherTo` 行、表头 52、新增批五十五证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 52 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次五十四：`08k-figure-dress` `figFaceTexture` 抽私有 `figFacePaint`（137 → 36 行，函数债 54 → 53）
 
 已经合入。目标：函数债第十笔连续销账（63 → 53）。`figFaceTexture` 137 行超函数软限十七行，文件 314 行 ≤800 不在模块台账——原地把脸窗与五官的绘制段（102 行，`facePath` 闭包到 `x.restore()`）抽成同文件私有 `figFacePaint(x, cx, HW, top, bot, child)`，`figFaceTexture` 降到 36 行入限销账。
