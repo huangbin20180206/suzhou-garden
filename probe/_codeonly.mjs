@@ -103,10 +103,42 @@ export function referencesName(code, name){
 }
 
 export const DECL_RE = /^(?:export\s+)?(?:async\s+)?(const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/;
+/* 2026-12-18 硬化批十六：一行多声明的顶层导出/声明（`export const A = 1, B = 2;`）—— 旧实现只收第一个名字，
+   拆文件后 14a-props-craft.js 的 `export const BUCKET_R = 0.095, BUCKET_H = 0.20;` 让 BUCKET_H 被判成
+   「别的模块导出、这里没 import」。这里按**顶层**逗号（圆/方/花括号与字符串、模板字面量内部的逗号不切）
+   把同行其余 `name =` 形态的声明名也收进来，每条仍带同一行号与 kind。（localBindings 早就有逗号多声明处理。） */
+function topLevelDeclNames(line){
+  const out = []; let depth = 0, cur = '', i = 0;
+  const push = () => { const m = cur.match(/^\s*([A-Za-z_$][\w$]*)\s*=/); if (m) out.push(m[1]); cur = ''; };
+  while (i < line.length){
+    const ch = line[i];
+    if (ch === '"' || ch === "'" || ch === '`'){
+      const q = ch; cur += ch; i++;
+      while (i < line.length && line[i] !== q){ if (line[i] === '\\'){ cur += line[i] + (line[i + 1] || ''); i += 2; continue; } cur += line[i]; i++; }
+      if (i < line.length){ cur += line[i]; i++; }
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') depth--;
+    if (ch === ',' && depth === 0){ push(); i++; continue; }
+    cur += ch; i++;
+  }
+  push();
+  return out;
+}
 export function topLevelDecls(src){
   const lines = Array.isArray(src) ? src : String(src).split('\n');
   const out = [];
-  lines.forEach((l, i) => { const r = l.match(DECL_RE); if (r) out.push({ name: r[2], kind: r[1], idx: i }); });
+  lines.forEach((l, i) => {
+    const r = l.match(DECL_RE);
+    if (!r) return;
+    out.push({ name: r[2], kind: r[1], idx: i });
+    if (r[1] !== 'const' && r[1] !== 'let' && r[1] !== 'var') return;   // 函数/类声明没有逗号多名形态
+    const restText = l.slice(r[0].length);            // 第一声明名之后的部分（已越过 `export const Name`）
+    if (!/,/.test(restText)) return;
+    const names = topLevelDeclNames('X = ' + restText);   // 借第一段占位，取同行的后续声明名
+    for (const nm of names.slice(1)) out.push({ name: nm, kind: r[1], idx: i });
+  });
   return out;
 }
 /* 某个下标处**最内层**的 `{...}` 块（对象字面量也算进去 —— 保守但安全）。找不到返回 null。

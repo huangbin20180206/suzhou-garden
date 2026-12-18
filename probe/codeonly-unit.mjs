@@ -75,6 +75,25 @@ eq('identsOf 含 $ 名字',
 eq('identsOf 排除属性名',
    identsOf('a.b.c;').has('b'), false);
 
+/* 一行多声明的顶层导出（2026-12-18 批十六 · 14a-props-craft 的 `export const BUCKET_R = 0.095, BUCKET_H = 0.20;`）：
+   topLevelDecls 旧实现只收第一个名字 ⇒ import-audit 把 BUCKET_H 判成「别的模块导出却没 import」。
+   现在按顶层逗号收齐同行其余 `name =` 形态；对象/数组/字符串/模板字面量里的逗号不许误收。 */
+eq('一行多声明：两个名字都收（BUCKET_R, BUCKET_H）',
+   topLevelDecls('export const BUCKET_R = 0.095, BUCKET_H = 0.20;   // 注释').map(d => d.name).join(','),
+   'BUCKET_R,BUCKET_H');
+eq('一行多声明：对象/数组字面量里的逗号不切开',
+   topLevelDecls("export const A = { x: 1, y: 2 }, B = [1, 2];").map(d => d.name).join(','),
+   'A,B');
+eq('一行多声明：字符串里的逗号不切开',
+   topLevelDecls("export const S = 'a,b', T = 1;").map(d => d.name).join(','),
+   'S,T');
+eq('非 export 的局部同名声明仍是普通顶层声明（不改旧口径）',
+   topLevelDecls('const a = 1, b = 2;').map(d => d.name).join(','),
+   'a,b');
+eq('多声明行：每条仍记同一行号 idx',
+   topLevelDecls('// x\nexport let P = null, Q = null;').map(d => d.idx + ':' + d.name).join(','),
+   '1:P,1:Q');
+
 if (bad){
   console.error(`\ncodeonly-unit: FAILED（${bad} 条不符）`);
   process.exit(1);

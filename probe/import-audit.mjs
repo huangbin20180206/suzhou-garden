@@ -31,7 +31,13 @@ const body = fs.readFileSync(path.join(ROOT, 'src', ENTRY), 'utf8');
 
 function declsOf(src){
   const names = new Set();
-  for (const r of src.matchAll(/^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) names.add(r[1]);
+  /* 2026-12-18 批十六：导出名收集改走共享 topLevelDecls（_codeonly.mjs）—— 它现在认得一行多声明的
+     `export const A = 1, B = 2;`（14a-props-craft.js 的 BUCKET_R/BUCKET_H 曾因此被误判「没导出」）。
+     topLevelDecls 只匹配行首声明；export 与声明之间只差由它自己的 DECL_RE 吃掉 `export ` 前缀。 */
+  {
+    const lines = String(src).split('\n');
+    for (const d of topLevelDecls(src)) if (/^export\s/.test(lines[d.idx] || '')) names.add(d.name);
+  }
   for (const r of src.matchAll(/^export\s*\{([^}]*)\}/gm)){
     for (const part of r[1].split(',')){
       const t = part.trim().split(/\s+as\s+/);
