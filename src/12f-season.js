@@ -425,6 +425,124 @@ export const snowUniform = { value: 0 };
    没有余韵时两者恒等（12-env applySurfaces 都取预设 snowCover）⇒ 着色结果逐位不变。 */
 export const snowFastUniform = { value: 0 };
 export const snowTintUniform = { value: new THREE.Color(0xF2F6FA) };
+/* 批四十九：installSnow 的逐材质挂接（链式 onBeforeCompile + 自定义程序缓存键）原样抽成同文件私有 helper。
+   仍闭包捕获 m / prevCB / prevKey；uInLo/uInHi 仍在回调里对 PRECIP_INDOOR 惰性求值。 */
+function snowAttach(m){
+  const prevCB = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = function (shader, renderer){
+    if (prevCB) prevCB.call(this, shader, renderer);
+    shader.uniforms.uSnowCover = snowUniform;
+    shader.uniforms.uSnowTint  = snowTintUniform;
+    /* 室内剔除盒：从 PRECIP_INDOOR **就地求值**（盒沿 ±0.3 外扩：含墙厚余量，
+       shader 里再留 0.2 平滑带，门洞处雪从门口往里渐隐不出硬缝；y 下界 −1.5
+       连台基底一起罩住）。
+       ⚠️⚠️ 不能在模块级提前 const 出来引用 PRECIP_INDOOR —— installSnow 的调用点
+       （装配收尾）在 PRECIP_INDOOR 定义**之前**，模块级求值会 TDZ ⇒ 传进去
+       undefined ⇒ three 上传 uniform 时 `value[i].toArray()` 抛
+       "Cannot read properties of undefined" ⇒ **整页卡在加载页**（渲染循环每帧抛）。 */
+    shader.uniforms.uInLo = { value: PRECIP_INDOOR.map(b => new THREE.Vector3(b.x0 - 0.3, -1.5, b.z0 - 0.3)) };
+    shader.uniforms.uInHi = { value: PRECIP_INDOOR.map(b => new THREE.Vector3(b.x1 + 0.3, b.yTop + 0.15, b.z1 + 0.3)) };
+    shader.uniforms.uInN  = { value: PRECIP_INDOOR.length };
+    /* ⚠️⚠️ GLSL 里 `uInLo[6]` 的长度必须与 PRECIP_INDOOR.length **逐字一致**：
+       three 按 GLSL 声明的数组长度注册 uniform（size=6），上传时按该长度 flatten，
+       JS 侧少给一个 ⇒ `array[6]` 是 undefined ⇒ flatten 里 `toArray()` 抛
+       "Cannot read properties of undefined" ⇒ **渲染循环每帧抛、整页卡在加载页**。
+       （这就是刚才那一次的故障：盒子实际 6 个、GLSL 写了 7。）新增禁区盒子时两处同步。 */
+    // 逐材质：薄叶面用自己的加成，没有登记的材质为 0（= 完全走原来的朝上判据）
+    shader.uniforms.uSnowBoost = (this.userData && this.userData.snowBoost)
+                               ? this.userData.snowBoost : { value: 0 };
+    /* 逐材质：平顶面（瓦面/屋脊/墙帽）走"整片覆盖"分支，其余为 0 = 原来的斑驳（见片元里 amtFlat） */
+    shader.uniforms.uSnowFlat = (this.userData && this.userData.snowFlat)
+                              ? this.userData.snowFlat : { value: 0 };
+    shader.uniforms.uSnowFast  = snowFastUniform;
+    shader.uniforms.uSnowFastK = (this.userData && this.userData.snowFastK)
+                               ? this.userData.snowFastK : { value: 0 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSnowW;\nvarying vec3 vSnowN;')
+      .replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n' +
+        /* ⚠️ 这里原来用 normalMatrix —— 那是**视空间**法线，片元里却拿 vSnowN.y 当"朝上程度"。
+           后果：一块不动的屋面，相机仰角一变积雪判定就变（同一朝上面在三种仰角下
+           vSnowN.y = 0.999 / 0.707 / 0.100）—— 雪会跟着相机走。
+           改用世界空间法线（模型矩阵 × 实例矩阵）；非均匀缩放下仍非严格逆转置，
+           但归一化之后对"朝上程度"足够。 */
+        '#ifdef USE_INSTANCING\n' +
+        '  mat4 sM = modelMatrix * instanceMatrix;\n' +
+        '  vec3 sN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;\n' +
+        '#else\n' +
+        '  mat4 sM = modelMatrix;\n' +
+        '  vec3 sN = mat3(modelMatrix) * normal;\n' +
+        '#endif\n' +
+        '  vSnowW = (sM * vec4(transformed, 1.0)).xyz;\n' +
+        '  vSnowN = normalize(sN);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>',
+        '#include <common>\n' +
+        'varying vec3 vSnowW;\n' +
+        'varying vec3 vSnowN;\n' +
+        'uniform float uSnowCover;\n' +
+        'uniform vec3 uSnowTint;\n' +
+        'uniform float uSnowBoost;\n' +
+        'uniform float uSnowFlat;\n' +
+        'uniform float uSnowFast;\n' +
+        'uniform float uSnowFastK;\n' +
+        'uniform vec3 uInLo[6];\n' +
+        'uniform vec3 uInHi[6];\n' +
+        'uniform int uInN;\n' +
+        'float snowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\n' +
+        'float snowNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);\n' +
+        '  return mix(mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), u.x),\n' +
+        '             mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), u.x), u.y); }')
+      .replace('#include <color_fragment>',
+        '#include <color_fragment>\n' +
+        /* 余韵（批次 2 · C）：屋顶 / 石面取 uSnowFast（先化），其余取 uSnowCover。uSnowFastK=0 的材质 = 原式。 */
+        '  float snowCov = mix(uSnowCover, uSnowFast, uSnowFastK);\n' +
+        '  if (snowCov > 0.001){\n' +
+        '    // 平摊的薄叶面（竹叶/芭蕉等）法线基本水平，upness≈0，光靠朝上程度挂不住雪；\n' +
+        '    // 用 uSnowBoost 给这类材质放宽：把 upness 的下限抬到"只要不是朝下就认"\n' +
+        '    float upness = smoothstep(0.30, 0.78, vSnowN.y) * (1.0 - uSnowBoost)\n' +
+        '                 + smoothstep(-0.15, 0.45, vSnowN.y) * uSnowBoost;\n' +
+        '    float dr = snowNoise(vSnowW.xz * 0.65) * 0.62 + snowNoise(vSnowW.xz * 2.7 + 13.1) * 0.28\n' +
+        '             + snowNoise(vSnowW.xz * 7.3 + 41.7) * 0.10;\n' +
+        /* 覆盖量：噪声给斑驳的边缘（不是均匀刷白），阈值随 uSnowBoost 下移 ——
+           只放宽 upness 是不够的：dr 的均值约 0.5，在 smoothstep(0.24,0.80) 下只有 ~0.47 的权重，
+           薄叶面的雪就一直是"隐约有点白"，撑不起"雪压竹叶"这一笔。 */
+        '    float lo = mix(0.24, 0.03, uSnowBoost);\n' +
+        '    float hi = mix(0.80, 0.52, uSnowBoost);\n' +
+        '    float amtMottled = smoothstep(lo, hi, dr) * upness;\n' +
+        /* 平顶面（瓦面/屋脊/墙帽）要的是「一整片白」，不是斑驳 —— uSnowFlat=1 时
+           完全不吃噪声阈值，只留一层很宽松的朝上判据：瓦垄自身的凹凸法线（谷底 y 只在
+           0.6 上下）在这一档里照样算覆盖，屋面才读作"被雪盖住"而不是"霉斑"。
+           （2026-10-25 老黄总览图：正堂与游廊屋面被读成斑块状像霉斑。）
+           ⚠️ 顺带给平顶面加背面剔除：屋面是 DoubleSide，仰头看廊下看到的是同一次
+           绘制的背面 —— 不加这一句，廊内顶棚会被刷成一片白（斑驳版看不出来，平铺版一眼就穿帮）。 */
+        '    float amtFlat = smoothstep(0.05, 0.55, vSnowN.y);\n' +
+        '    if (uSnowFlat > 0.5 && !gl_FrontFacing) amtFlat = 0.0;\n' +
+        '    float amt = mix(amtMottled, amtFlat, uSnowFlat) * snowCov;\n' +
+        '    amt *= 1.0 + 0.25 * uSnowBoost;\n' +
+        /* ⚠️ 室内剔除（2026-10-02）：盒子内的片元（堂内/廊下/亭下的地面与家具顶面）
+           雪量归零 —— snowCover 只认"面朝上"，没有它堂内地面会与门外台阶雪连成一片
+           （老黄实拍定性）。盒沿已在 JS 侧外扩 0.3，这里再留 ±0.2 平滑带：
+           门洞处雪从门口往里渐隐，不出硬缝。y 下界 -1.5 连台基底一起罩住。 */
+        '    float inK = 0.0;\n' +
+        '    for (int i = 0; i < 7; i++){\n' +
+        '      if (i >= uInN) break;\n' +
+        '      vec3 lo2 = uInLo[i];\n' +
+        '      vec3 hi2 = uInHi[i];\n' +
+        '      vec3 inA = smoothstep(lo2 - vec3(0.2), lo2 + vec3(0.2), vSnowW);\n' +
+        '      vec3 outA = 1.0 - smoothstep(hi2 - vec3(0.2), hi2 + vec3(0.2), vSnowW);\n' +
+        '      vec3 mm = clamp(inA * outA, 0.0, 1.0);\n' +
+        '      inK = max(inK, mm.x * mm.y * mm.z);\n' +
+        '    }\n' +
+        '    amt *= 1.0 - inK;\n' +
+        /* 明度也跟着分档：斑驳面靠 dr 拉出深浅（0.72~1.12）；平顶面只留很轻的起伏，
+           否则一整片白里还是一块块发灰，照样读成"脏"。 */
+        '    float tintK = mix(0.72 + 0.40 * dr, 0.93 + 0.09 * dr, uSnowFlat);\n' +
+        '    diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTint * tintK, amt);\n' +
+        '  }');
+  };
+  m.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|snow'; };
+}
 export function installSnow(list){
   for (const m of list){
     if (!m || m.userData.snowInstalled) continue;
@@ -433,120 +551,7 @@ export function installSnow(list){
        改了 onBeforeCompile 与 customProgramCacheKey 之后必须标脏才会重新编译，
        否则"名单里加了它"这件事对画面毫无影响 —— 石头照样不积雪。首帧前全量装雪时无害。 */
     m.needsUpdate = true;
-    const prevCB = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-    m.onBeforeCompile = function (shader, renderer){
-      if (prevCB) prevCB.call(this, shader, renderer);
-      shader.uniforms.uSnowCover = snowUniform;
-      shader.uniforms.uSnowTint  = snowTintUniform;
-      /* 室内剔除盒：从 PRECIP_INDOOR **就地求值**（盒沿 ±0.3 外扩：含墙厚余量，
-         shader 里再留 0.2 平滑带，门洞处雪从门口往里渐隐不出硬缝；y 下界 −1.5
-         连台基底一起罩住）。
-         ⚠️⚠️ 不能在模块级提前 const 出来引用 PRECIP_INDOOR —— installSnow 的调用点
-         （装配收尾）在 PRECIP_INDOOR 定义**之前**，模块级求值会 TDZ ⇒ 传进去
-         undefined ⇒ three 上传 uniform 时 `value[i].toArray()` 抛
-         "Cannot read properties of undefined" ⇒ **整页卡在加载页**（渲染循环每帧抛）。 */
-      shader.uniforms.uInLo = { value: PRECIP_INDOOR.map(b => new THREE.Vector3(b.x0 - 0.3, -1.5, b.z0 - 0.3)) };
-      shader.uniforms.uInHi = { value: PRECIP_INDOOR.map(b => new THREE.Vector3(b.x1 + 0.3, b.yTop + 0.15, b.z1 + 0.3)) };
-      shader.uniforms.uInN  = { value: PRECIP_INDOOR.length };
-      /* ⚠️⚠️ GLSL 里 `uInLo[6]` 的长度必须与 PRECIP_INDOOR.length **逐字一致**：
-         three 按 GLSL 声明的数组长度注册 uniform（size=6），上传时按该长度 flatten，
-         JS 侧少给一个 ⇒ `array[6]` 是 undefined ⇒ flatten 里 `toArray()` 抛
-         "Cannot read properties of undefined" ⇒ **渲染循环每帧抛、整页卡在加载页**。
-         （这就是刚才那一次的故障：盒子实际 6 个、GLSL 写了 7。）新增禁区盒子时两处同步。 */
-      // 逐材质：薄叶面用自己的加成，没有登记的材质为 0（= 完全走原来的朝上判据）
-      shader.uniforms.uSnowBoost = (this.userData && this.userData.snowBoost)
-                                 ? this.userData.snowBoost : { value: 0 };
-      /* 逐材质：平顶面（瓦面/屋脊/墙帽）走"整片覆盖"分支，其余为 0 = 原来的斑驳（见片元里 amtFlat） */
-      shader.uniforms.uSnowFlat = (this.userData && this.userData.snowFlat)
-                                ? this.userData.snowFlat : { value: 0 };
-      shader.uniforms.uSnowFast  = snowFastUniform;
-      shader.uniforms.uSnowFastK = (this.userData && this.userData.snowFastK)
-                                 ? this.userData.snowFastK : { value: 0 };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vSnowW;\nvarying vec3 vSnowN;')
-        .replace('#include <begin_vertex>',
-          '#include <begin_vertex>\n' +
-          /* ⚠️ 这里原来用 normalMatrix —— 那是**视空间**法线，片元里却拿 vSnowN.y 当"朝上程度"。
-             后果：一块不动的屋面，相机仰角一变积雪判定就变（同一朝上面在三种仰角下
-             vSnowN.y = 0.999 / 0.707 / 0.100）—— 雪会跟着相机走。
-             改用世界空间法线（模型矩阵 × 实例矩阵）；非均匀缩放下仍非严格逆转置，
-             但归一化之后对"朝上程度"足够。 */
-          '#ifdef USE_INSTANCING\n' +
-          '  mat4 sM = modelMatrix * instanceMatrix;\n' +
-          '  vec3 sN = mat3(modelMatrix) * mat3(instanceMatrix) * normal;\n' +
-          '#else\n' +
-          '  mat4 sM = modelMatrix;\n' +
-          '  vec3 sN = mat3(modelMatrix) * normal;\n' +
-          '#endif\n' +
-          '  vSnowW = (sM * vec4(transformed, 1.0)).xyz;\n' +
-          '  vSnowN = normalize(sN);');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>',
-          '#include <common>\n' +
-          'varying vec3 vSnowW;\n' +
-          'varying vec3 vSnowN;\n' +
-          'uniform float uSnowCover;\n' +
-          'uniform vec3 uSnowTint;\n' +
-          'uniform float uSnowBoost;\n' +
-          'uniform float uSnowFlat;\n' +
-          'uniform float uSnowFast;\n' +
-          'uniform float uSnowFastK;\n' +
-          'uniform vec3 uInLo[6];\n' +
-          'uniform vec3 uInHi[6];\n' +
-          'uniform int uInN;\n' +
-          'float snowHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }\n' +
-          'float snowNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);\n' +
-          '  return mix(mix(snowHash(i), snowHash(i + vec2(1.0, 0.0)), u.x),\n' +
-          '             mix(snowHash(i + vec2(0.0, 1.0)), snowHash(i + vec2(1.0, 1.0)), u.x), u.y); }')
-        .replace('#include <color_fragment>',
-          '#include <color_fragment>\n' +
-          /* 余韵（批次 2 · C）：屋顶 / 石面取 uSnowFast（先化），其余取 uSnowCover。uSnowFastK=0 的材质 = 原式。 */
-          '  float snowCov = mix(uSnowCover, uSnowFast, uSnowFastK);\n' +
-          '  if (snowCov > 0.001){\n' +
-          '    // 平摊的薄叶面（竹叶/芭蕉等）法线基本水平，upness≈0，光靠朝上程度挂不住雪；\n' +
-          '    // 用 uSnowBoost 给这类材质放宽：把 upness 的下限抬到"只要不是朝下就认"\n' +
-          '    float upness = smoothstep(0.30, 0.78, vSnowN.y) * (1.0 - uSnowBoost)\n' +
-          '                 + smoothstep(-0.15, 0.45, vSnowN.y) * uSnowBoost;\n' +
-          '    float dr = snowNoise(vSnowW.xz * 0.65) * 0.62 + snowNoise(vSnowW.xz * 2.7 + 13.1) * 0.28\n' +
-          '             + snowNoise(vSnowW.xz * 7.3 + 41.7) * 0.10;\n' +
-          /* 覆盖量：噪声给斑驳的边缘（不是均匀刷白），阈值随 uSnowBoost 下移 ——
-             只放宽 upness 是不够的：dr 的均值约 0.5，在 smoothstep(0.24,0.80) 下只有 ~0.47 的权重，
-             薄叶面的雪就一直是"隐约有点白"，撑不起"雪压竹叶"这一笔。 */
-          '    float lo = mix(0.24, 0.03, uSnowBoost);\n' +
-          '    float hi = mix(0.80, 0.52, uSnowBoost);\n' +
-          '    float amtMottled = smoothstep(lo, hi, dr) * upness;\n' +
-          /* 平顶面（瓦面/屋脊/墙帽）要的是「一整片白」，不是斑驳 —— uSnowFlat=1 时
-             完全不吃噪声阈值，只留一层很宽松的朝上判据：瓦垄自身的凹凸法线（谷底 y 只在
-             0.6 上下）在这一档里照样算覆盖，屋面才读作"被雪盖住"而不是"霉斑"。
-             （2026-10-25 老黄总览图：正堂与游廊屋面被读成斑块状像霉斑。）
-             ⚠️ 顺带给平顶面加背面剔除：屋面是 DoubleSide，仰头看廊下看到的是同一次
-             绘制的背面 —— 不加这一句，廊内顶棚会被刷成一片白（斑驳版看不出来，平铺版一眼就穿帮）。 */
-          '    float amtFlat = smoothstep(0.05, 0.55, vSnowN.y);\n' +
-          '    if (uSnowFlat > 0.5 && !gl_FrontFacing) amtFlat = 0.0;\n' +
-          '    float amt = mix(amtMottled, amtFlat, uSnowFlat) * snowCov;\n' +
-          '    amt *= 1.0 + 0.25 * uSnowBoost;\n' +
-          /* ⚠️ 室内剔除（2026-10-02）：盒子内的片元（堂内/廊下/亭下的地面与家具顶面）
-             雪量归零 —— snowCover 只认"面朝上"，没有它堂内地面会与门外台阶雪连成一片
-             （老黄实拍定性）。盒沿已在 JS 侧外扩 0.3，这里再留 ±0.2 平滑带：
-             门洞处雪从门口往里渐隐，不出硬缝。y 下界 -1.5 连台基底一起罩住。 */
-          '    float inK = 0.0;\n' +
-          '    for (int i = 0; i < 7; i++){\n' +
-          '      if (i >= uInN) break;\n' +
-          '      vec3 lo2 = uInLo[i];\n' +
-          '      vec3 hi2 = uInHi[i];\n' +
-          '      vec3 inA = smoothstep(lo2 - vec3(0.2), lo2 + vec3(0.2), vSnowW);\n' +
-          '      vec3 outA = 1.0 - smoothstep(hi2 - vec3(0.2), hi2 + vec3(0.2), vSnowW);\n' +
-          '      vec3 mm = clamp(inA * outA, 0.0, 1.0);\n' +
-          '      inK = max(inK, mm.x * mm.y * mm.z);\n' +
-          '    }\n' +
-          '    amt *= 1.0 - inK;\n' +
-          /* 明度也跟着分档：斑驳面靠 dr 拉出深浅（0.72~1.12）；平顶面只留很轻的起伏，
-             否则一整片白里还是一块块发灰，照样读成"脏"。 */
-          '    float tintK = mix(0.72 + 0.40 * dr, 0.93 + 0.09 * dr, uSnowFlat);\n' +
-          '    diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTint * tintK, amt);\n' +
-          '  }');
-    };
-    m.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|snow'; };
+    snowAttach(m);   // 批四十九：原内联 114 行挂接体（L436–549）原样抽去同文件 snowAttach(m)
   }
 }
 /* 湿地：只改材质参数，不动着色器 —— 粗糙度压下去，天空与树就会在石板上留下倒影。

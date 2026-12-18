@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次四十九：`12f-season` `installSnow` 抽私有 `snowAttach`（124 → 11 行，函数债 59 → 58）
+
+已经合入。目标：函数债第五笔连续销账（63 → 58）。`installSnow` 124 行只超函数软限（120）四行，文件 570 行 ≤800 不在模块台账——同前几批，原地把逐材质挂接体（114 行）抽成同文件私有 `snowAttach(m)`，`installSnow` 降到 11 行入限销账。
+
+- **搬了什么**：`src/12f-season.js` 原 L436–549（`const prevCB = m.onBeforeCompile, prevKey = m.customProgramCacheKey;` → 链式 `m.onBeforeCompile = function (shader, renderer){ … }`：注入 `uSnowCover`/`uSnowTint`/`uSnowFast` 三个共享 uniform、对 `PRECIP_INDOOR` 惰性求值的 `uInLo`/`uInHi`/`uInN`、`uSnowBoost`/`uSnowFlat`/`uSnowFastK`，顶点着色器 `vSnowW`/`vSnowN` 与世界空间法线补丁，片元着色器 `snowHash`/`snowNoise`/`snowCov`/`upness` 与室内剔除循环 `for (int i = 0; i < 7; i++)`、`tintK` 混色 → `m.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|snow'; };`）逐行抽成同文件、`installSnow` 之前的私有 `function snowAttach(m){ … }`（116 行 = 头注释 2 + 签名 1 + 原 114 行体去 2 空格缩进 + 闭括号；L430–545，acorn 实测）。
+- **为什么这么切**：挂接体是 `for (const m of list)` 循环体的主体且自身不带循环控制（`continue` 都留在 `installSnow` 里），抽成 `snowAttach(m)` 后 `installSnow` 只剩守卫（`!m || m.userData.snowInstalled`）、标脏 `needsUpdate = true` 与 `snowAttach(m)` 调用；体内只用形参 `m` 与模块级绑定，`prevCB`/`prevKey` 仍在 helper 体内声明并由 `onBeforeCompile` / `customProgramCacheKey` 两个回调闭包捕获，调用时序逐字节未变；`PRECIP_INDOOR` 仍在回调体内求值（不在模块顶层提前 const），惰性求值约束不破；未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点改为一行 `snowAttach(m);   // 批四十九：原内联 114 行挂接体（L436–549）原样抽去同文件 snowAttach(m)`；抽出体每行去 2 空格缩进、空行保持空，注释与 GLSL 字符串逐字节未改；`installSnow` 124 → **11 行**（L546–556）；`src/12f-season.js` 570 → **575 行**（+5，仍 ≤800）；`snowAttach` 116 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-snowattach-20261218.mjs` 做正变换后逆向还原（helper 体每行 +2 空格、调用行还原回原 114 行、撤头注/签名/闭括号）与备份 `outputs/_diag/12f-season.js.before-cor49-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 119 insertions(+), 114 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'12f-season.js :: installSnow': 124`（降到限内 ⇒ 销账）；G3 超软限函数 59 → **58** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51599 → **51604**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `installSnow` 行、表头 59→58、新增批四十九证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 58 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十八：`08e-birds` `birdStep` 抽私有 `birdRockStep`（123 → 39 行，函数债 60 → 59）
 
 已经合入。目标：函数债第四笔销账。`birdStep` 123 行只超函数软限（120）三行，文件 582 行 ≤800 不在模块台账——同前几批，原地把石上休息支 `if (b.kind === 'rock'){ … }`（85 行）抽成同文件私有 `birdRockStep(b, dt)`，`birdStep` 降到 39 行入限销账。

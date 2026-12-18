@@ -86,7 +86,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '12-env.js :: applyEnv': 431,
   '12a-presets.js :: applyWeatherTo': 135,
   '12d-lantern.js :: makeLanterns': 273,
-  '12f-season.js :: installSnow': 124,
   '14-props.js :: makeStoneTableSet': 195,
   '15b-horse-rig.js :: applyTinkerPose': 126,
   '15k-horse-behavior.js :: tickStableLife': 153,   // 2026-12-18 批二十二：随搬家改归属键（函数体未改，冻结值不变）
