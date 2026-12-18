@@ -19,7 +19,6 @@ import { THREE } from '../vendor.js';
 import { scene, renderer, camera } from './02-scene.js';
 import { groundHeight } from './05-water.js';
 import { markCasterBoxDirty } from './09-lights.js';
-import { PROP_SPOTS, SEAT_SPOTS } from './14-props.js';
 import { STABLE_ROAD_PTS, stableTravel, travelCarriagePlace, travelCarriagePark,
          travelCarriageVisible, travelCarriageTied,
          holdHorse } from './15-stable.js';
@@ -32,19 +31,20 @@ import { STABLE_ROAD_PTS, stableTravel, travelCarriagePlace, travelCarriagePark,
 import { HOOKS, ENV_REF, LADY_SCHEDULE } from './00-config.js';
 import { markArtLicense } from './art-license.js';
 import { sunTimes } from './12h-solar.js';
-import { TEA_ARM, TEA_CUP_FWD, ease01, _cupV, makeTeaCup, BRUSH, _brV, _brQ2, SCROLL, _scL, _scX, _scF, _scQ, HAY_ARM, _hyE, _hyQ2, _hyY, _brE, _brQ, _brZ, _scR, _scC, _scY, _scZ, _scM, _scQ2, _hyF, _hyQ, makeWaterBucket, makeDefShaper, preshape, fidgetPick, fidgetEnv, fidgetKindsFor } from './16a-actor-props.js';
+import { TEA_ARM, TEA_CUP_FWD, ease01, _cupV, makeTeaCup, BRUSH, _brV, _brQ2, SCROLL, _scL, _scX, _scF, _scQ, HAY_ARM, _hyE, _hyQ2, _hyY, _brE, _brQ, _brZ, _scR, _scC, _scY, _scZ, _scM, _scQ2, _hyF, _hyQ, makeWaterBucket, preshape, fidgetPick, fidgetEnv, fidgetKindsFor } from './16a-actor-props.js';
 /* 2026-12-17 硬化：IK/姿态簇搬到 16c-actor-ik.js（纯搬家）。跨模块写入只走 setArmCtx；_poseQ/_SB/setS/armBase*Of/handBaseOf 直接读。 */
 import { _poseQ, _SB, setS, setSetA, setArmCtx, armBaseXOf, armBaseZOf, handBaseOf, hallArmIK, fingerReset } from './16c-actor-ik.js';
 /* 2026-12-17 硬化批二：材质 / 服色 / 地面采样 / 落位收尾搬到 16d-actor-finish.js（纯搬家，函数体逐字节未改）。 */
 import { updateGroomBelt, sampleFloor, sampleFloorNear, ARM_DOWN, RELAXED_ARM, SIT_ARM, TEA_SIT_ARM } from './16d-actor-finish.js';
 /* 2026-12-17 硬化批三：人物定义表 DEFS_RAW 与它的路线常量搬到 16e-actor-defs.js（纯搬家，逐行未改）。WALK_K / HOST_GREET_PTS 仍在本文件多处使用，只读导入。 */
-import { WALK_K, HOST_GREET_PTS, DEFS_RAW } from './16e-actor-defs.js';
+import { WALK_K, HOST_GREET_PTS } from './16e-actor-defs.js';
 import { GROOM_H, _gA, HORSE_AVOID, groomHorse, horsePose, horseOffset, pushOutOfHorses, allHorseCapsules, groomCars, groomOccupied, groomPath } from './16f-actor-groom.js';
 export { allHorseCapsules, groomCars, groomOccupied, groomPath };   // 批二十七：绑定来自 16f-actor-groom.js，原样转出（probe/stable-regression-guard.mjs 的 nav.* 调用零改动）
 import { ACTORS, _t, STEP_LEN, GAIT, TURN_GATE, SIT, det, approach, actorRef, turnToward, angDiff, startTrip, SWG, SWING_SIT, SWING_STOP, SWING_DIR_ON, swingOwns, tickSwingDirector, addActorTime } from './16g-actor-swing.js';   // 批二十八：共享基座 + 秋千导演簇
-import { SIDES, loadActor } from './16h-actor-load.js';   // 批二十九：GLB 人物装载 loadActor（256 行）+ SIDES 搬去 16h-actor-load.js
+import { SIDES } from './16h-actor-load.js';   // 批二十九：GLB 人物装载 loadActor（256 行）+ SIDES 搬去 16h-actor-load.js
+import { buildActors, buildSeatedActors, DEFS, seatedDefs } from './16i-actor-roster.js';   // 批三十：人物名册装配（DEF_SHAPE/DEFS/seatedDefs/buildActors/buildSeatedActors + _built/_seatedBuilt）搬去 16i-actor-roster.js
+export { buildActors, buildSeatedActors, DEFS, seatedDefs };   // 批三十：绑定来自 16i-actor-roster.js，原样转出（08-assemble.js 导入与 probe/_actor-sim/hooks.mjs 的 EXTRA 零改动）
 
-let _built = false;
 let _envRefWarned = false;      // ENV_REF.env 缺失只喊一次（否则每帧刷屏）
 /* 右手自然垂放时补半圈：绑定姿势的右手掌朝外（2026-10-29 老黄侧面截图），
    左手的 −90° 基准是对的，只翻右手。只在"没有端茶/抚琴/下棋/刷马/驾车"时生效，
@@ -579,91 +579,6 @@ const RITE_PTS = {
        → back（退回迎客位侧）→ done */
 const RITE = { g: 'off', gt: 0, home: null, tiePt: null, replanAt: 0, bucketPt: null, bucketY: 0, bucket: null,
                b: 'off', bt: 0 };
-
-/* def / idle 同形（2026-11-26 · 执行效率批）：见 16a makeDefShaper。defExtra = 运行期才写进 def 的键 +
-   对弈两人（seatedDefs）独有的键；idleExtra = 对弈两人 idle 独有的键。漏了只会多一个 map（不错值），
-   probe/perf-pure-unit.mjs 断言"全员 def / idle 各一个 map"兜底。 */
-const DEF_SHAPE = makeDefShaper(DEFS_RAW,
-  ['route', 'floorRay', 'followFloor', 'floorMax', 'stepUp', 'pose', 'fixedY', 'dye'],
-  ['go', 'headDown', 'placeEvery']);
-const DEFS = DEF_SHAPE.all(DEFS_RAW);
-
-/* 石桌对弈的两个人（坐 SEAT_SPOTS 的**对径一对** 0 / 2，与 08-assemble 里
-   "i 与 i+2 夹角 180° 才是对弈"同一条口径）。
-   ⚠️ **不能写进模块级 DEFS**：SEAT_SPOTS 是 14-props 的 makeStoneTableSet 在
-      装配期填的（含 ±7cm 的 jr 抖动），模块求值那一刻还是空数组 ——
-      提前读会得到 undefined、两个人静默不出现。所以在这里现算。
-   hidePose 'go' + near：把该座位上的程序化对弈者按"最近的那个"换掉
-   （同 poseName 有两位，只按名字取第一个会换错人）。 */
-function seatedDefs(){
-  const out = [];
-  /* 2026-10-27：原来的淡紫/淡蓝（0xBBA9C4 / 0xA7B7D2）乘在白模上读作"灰扑扑的粗布"。
-     改成两身深色绸衣：靛青 / 松绿（深色才压得住"大户人家"的分量）。 */
-  /* 2026-10-28 老黄："肤色、脸、头发、手掌和衣服一个颜色，黑黢黢的"。
-     根因：tint 是**乘**在整张 1K 图集上的（tintMaterial 里 m.color）——
-     深色 tint（0x3F5A7A/0x4E6B58）把脸、手、头发连同袍子一起压黑。
-     修法：tint 只留近白（同 guest 的口径），袍色全部交给 dye —— dye 按
-     "袍子蓝色相带"重染，肤色(hue≈0.07)/头发在带外、亮皮肤又被 uDyeVMax 挡住，
-     天然不染（laborer 撤染那条注释同源）。 */
-  /* 2026-10-28 老黄："对弈两人脸色还是偏黑" ⇒ 与主人同口径，tint 撤到**纯白**；
-     袍色仍由 dye 重染（下两行），提白只抬肤色/头发。 */
-  [[0, 'go1', 0xFFFFFF], [2, 'go2', 0xFFFFFF]].forEach(([si, id, tint]) => {
-    const st = SEAT_SPOTS[si];
-    if (!st) return;
-    /* 往桌心挪 0.24m：坐在凳子的**最前沿**（真人在石凳上下棋也是这样），
-       否则凳心到盘心 0.88m、手臂只有 0.49m，上身坐直之后手落不到盘上。
-       ⚠️ 0.24 是"坐直"与"够得到"的折中：再大就坐到凳外（凳面半径 0.21）。 */
-    const tb = PROP_SPOTS.stoneTable;
-    const dx = tb.x - st.x, dz = tb.z - st.z;
-    const dl = Math.hypot(dx, dz) || 1;
-    const push = 0.24;
-    out.push(DEF_SHAPE.one({
-      id,
-      url: 'assets/fig-scholar.glb',
-      height: 1.72,
-      hidePose: 'go',
-      tint,
-      spot: { x: +(st.x + dx / dl * push).toFixed(4), z: +(st.z + dz / dl * push).toFixed(4),
-              y: st.y, yaw: st.yaw },
-      /* 2026-10-27 老黄："给两人换成不同的衣服，现在这个衣服太素了"。
-         袍子原色是蓝（hue≈0.58 的窄带），按色相带整体重染：一位石青偏绿、一位赭红。
-         ⚠️ 2026-10-28 撤深 tint 后底色变亮一档，val 相应收（0.92/1.00），否则两件袍子发飘。 */
-      /* ⚠️ 2026-12-04 polish8（老黄"服饰廉价"）：旧值 shift −0.24 把石青推到了 hue 0.34 的**正绿**、
-         sat 1.20 ⇒ 截图里是一件荧光绿袍；赭红那位 sat 1.34 也近大红。富户衣料讲"沉"：
-         石青取 hue≈0.47（−0.11）、赭红取 hue≈0.99（+0.41），饱和度收到 ~1.0、明度压一档 ——
-         仍是两件彩衣（不回到 10-27 的"太素"），但从"戏服"变成"绸缎"。 */
-      dye: si === 0
-        ? { hue: 0.58, w: 0.13, shift: -0.11, sat: 0.98, val: 0.80 }
-        : { hue: 0.58, w: 0.13, shift: 0.41, sat: 1.04, val: 0.82 },
-      /* layerRange 删（2026-11-04 同 scholar 口径：碎岛图集上 UV 区间段误伤脸的 UV 岛） */
-      pose: 'sit',
-      fixedY: true,          // 凳面高度是绝对量，不跟地形
-      route: null,
-      /* 坐姿的两只手分别在 GO_ARM 里；这里只留下呼吸、低头看盘与"落子"的节奏 */
-      idle: { breath: 0.008, head: 0.022, sway: 0.002, phase: si === 0 ? 1.1 : 3.9,
-              go: id, headDown: SIT.headDown, placeEvery: [4.5, 9.0] },
-    }));
-  });
-  return out;
-}
-
-/* 只在启动时调一次（08-assemble 在建完人物之后调）。
-   ⚠️ 这里**只**装 DEFS 里那批：石桌对弈的两个人要等 14-props 的 buildProps
-      （SEAT_SPOTS 在 makeStoneTableSet 里填）跑完，见 buildSeatedActors。 */
-export function buildActors(){
-  if (_built) return;
-  _built = true;
-  for (const def of DEFS) loadActor(def);
-}
-
-/* 石桌对弈的两个人：必须由 08-assemble 在 buildProps + 程序化对弈者建好**之后**调
-   （① 座位坐标要真实落位；② 换人靠 hideProcedural 找 figures 里那两个 poseName='go'）。 */
-let _seatedBuilt = false;
-export function buildSeatedActors(){
-  if (_seatedBuilt) return;
-  _seatedBuilt = true;
-  for (const def of seatedDefs()) loadActor(def);
-}
 
 /* 每帧：呼吸 + 缓慢转头/重心。只写骨骼，不碰 root 的 position/rotation。 */
 
