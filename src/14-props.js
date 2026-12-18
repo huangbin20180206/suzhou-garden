@@ -243,6 +243,37 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
      盖子取下来**斜搁在钵边** —— 盖着的钵读作"封着口的罐子"，不像棋盒。
      盖子一律搁在**棋盘外侧**（远侧那只往 +x 搁、近侧那只往 −x 搁），都不与棋盘互穿；
      盖/内腔也进 GO_PIECE_MESHES —— 暴雨收棋时一起消失，不然"子收了盖还开着"。 */
+  goBowlSet(g);   // 批五十九：原 L246–265（20 行 for 循环）原样抽去同文件私有 goBowlSet(g)
+
+  /* ── 棋子：19 路盘面上的一局**中盘**（黑 25 / 白 21），每颗都压在交叉点上 ─────────
+     ⚠️ 落位不能按"盘宽 ÷ 19"估 —— 盘面贴图（01b 的 makeGoBoardTex）边距是**整幅的 1/22**、
+        18 道间隔等分内区；盘面是 box(0.43, 0.006, 0.41)，BoxGeometry 顶面
+        uv.x = (x + w/2)/w、uv.y = 1 − (z + h/2)/h，而纹理默认 flipY ⇒ 画布第 k 道线落在
+        盘面局部 x = ((1/22) + k·(20/22)/18 − 0.5)·0.43、z = 同一系数·0.41。
+        按"板宽/19"算会大 10%，四个盘角偏出近 4cm（≈ 两个子宽），子就骑到线外了。
+     ⚠️ 成团而不是均匀撒：均匀随机撒点读作"一把子洒在盘上"，只有**成团 + 留空**才像在下棋。
+     ⚠️ 抖动走**独立私有流** mulberry32(20261022)：不能借上面的 PR —— 那会把 PR 后面所有抽取
+        （凳子方位、茶具错位…）整体前移，四张凳子一挪，两位对弈者就坐歪了（铁律 1）。
+     ⚠️ noMerge + 进 GO_PIECE_MESHES（与棋钵同理）：`setGoPiecesVisible` 要在暴雨/大雪里
+        把整副棋收掉；并进 mergedStatic 之后连引用都没有了、再也关不掉。代价 2 个 draw call。 */
+  goStoneSet(g);   // 批五十九：原 L278–331（54 行棋子中盘块）原样抽去同文件私有 goStoneSet(g)
+
+  /* 茶具：一壶两盏（青白瓷）。棋盘占 x∈[−0.37,0.09]、z∈[−0.20,0.24]，棋钵占 x≈0.23~0.41；
+     所以茶具整体摆到棋盘**外侧的前缘空位**（z < −0.20），与棋盘/棋钵都不互穿。
+     桌面面高 0.72 ⇒ 壶心 0.790、盏心 0.752（骑在盏托 0.724 上）。
+     2026-10-28（老黄："为啥两个杯子都在一个人这边"）：第二盏从壶边挪到**对面棋手那侧**
+     （局部 (0.42,−0.30)：r=0.516<桌面 0.60、距棋钵 (0.34,0.10) 0.41m，互不穿插），
+     壶留在中缝偏 go2 侧 —— 两人各有一盏。 */
+  teaSetOnTable(g);   // 批五十九：原 L339–353（15 行茶具）原样抽去同文件私有 teaSetOnTable(g)
+  return g;
+}
+
+/* 批五十九：石桌棋具/茶具三件（原 makeStoneTableSet 内联的三段，保持原缩进逐行搬出，逐令牌未改）：
+   ① goBowlSet —— 两只青瓷棋钵（钵体 + 内腔 + 斜搁的盖），三件都 noMerge 并进 GO_PIECE_MESHES（暴雨收棋要能一起关掉）；
+   ② goStoneSet —— 19 路盘面上一局中盘（黑 25 / 白 21）：GROUPS/OFF 成团落位，抖动只走独立私有流 mulberry32(20261022)，两色各并一个 noMerge 网格；
+   ③ teaSetOnTable —— 一壶两盏 + 盏托（青白瓷，摆在棋盘外侧前缘空位）。
+   共用形参 g（makeStoneTableSet 的桌组）与模块级 GO_PIECE_MESHES / MAT / mesh / mergeGeometries / mulberry32 / THREE，不读桌子其余局部量。 */
+function goBowlSet(g){
   for (const [bx, bz, lx, lz] of [[0.34, 0.10, 0.16, 0.24], [-0.514, -0.010, -0.15, -0.10]]){
     const bowl = mesh(new THREE.CylinderGeometry(0.072, 0.060, 0.062, 14), MAT.celadon, { name:'propGoBowl', cast:false });
     bowl.position.set(bx, 0.751, bz);
@@ -263,18 +294,8 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
     g.add(lid);
     GO_PIECE_MESHES.push(lid);
   }
-
-  /* ── 棋子：19 路盘面上的一局**中盘**（黑 25 / 白 21），每颗都压在交叉点上 ─────────
-     ⚠️ 落位不能按"盘宽 ÷ 19"估 —— 盘面贴图（01b 的 makeGoBoardTex）边距是**整幅的 1/22**、
-        18 道间隔等分内区；盘面是 box(0.43, 0.006, 0.41)，BoxGeometry 顶面
-        uv.x = (x + w/2)/w、uv.y = 1 − (z + h/2)/h，而纹理默认 flipY ⇒ 画布第 k 道线落在
-        盘面局部 x = ((1/22) + k·(20/22)/18 − 0.5)·0.43、z = 同一系数·0.41。
-        按"板宽/19"算会大 10%，四个盘角偏出近 4cm（≈ 两个子宽），子就骑到线外了。
-     ⚠️ 成团而不是均匀撒：均匀随机撒点读作"一把子洒在盘上"，只有**成团 + 留空**才像在下棋。
-     ⚠️ 抖动走**独立私有流** mulberry32(20261022)：不能借上面的 PR —— 那会把 PR 后面所有抽取
-        （凳子方位、茶具错位…）整体前移，四张凳子一挪，两位对弈者就坐歪了（铁律 1）。
-     ⚠️ noMerge + 进 GO_PIECE_MESHES（与棋钵同理）：`setGoPiecesVisible` 要在暴雨/大雪里
-        把整副棋收掉；并进 mergedStatic 之后连引用都没有了、再也关不掉。代价 2 个 draw call。 */
+}
+function goStoneSet(g){
   {
     const BX = -0.14, BZ = 0.02, BYAW = 0.12, BTOP = 0.766;   // 与上面 bd / bdFace 同一组数
     const line = (k) => (1 / 22 + (k / 18) * (20 / 22) - 0.5); // 第 k 路在盘面上的归一化坐标
@@ -329,13 +350,8 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
     }
     stoneGeo.dispose();
   }
-
-  /* 茶具：一壶两盏（青白瓷）。棋盘占 x∈[−0.37,0.09]、z∈[−0.20,0.24]，棋钵占 x≈0.23~0.41；
-     所以茶具整体摆到棋盘**外侧的前缘空位**（z < −0.20），与棋盘/棋钵都不互穿。
-     桌面面高 0.72 ⇒ 壶心 0.790、盏心 0.752（骑在盏托 0.724 上）。
-     2026-10-28（老黄："为啥两个杯子都在一个人这边"）：第二盏从壶边挪到**对面棋手那侧**
-     （局部 (0.42,−0.30)：r=0.516<桌面 0.60、距棋钵 (0.34,0.10) 0.41m，互不穿插），
-     壶留在中缝偏 go2 侧 —— 两人各有一盏。 */
+}
+function teaSetOnTable(g){
   const pot = mesh(new THREE.SphereGeometry(0.085, 14, 10), MAT.porcelain, { name:'propTeapot', cast:false });
   pot.scale.set(1.0, 0.82, 1.0);
   pot.position.set(-0.30, 0.790, -0.34); g.add(pot);
@@ -351,7 +367,6 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
     const saucer = mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.008, 12), MAT.porcelain, { name:'propTeaSaucer', cast:false });
     saucer.position.set(cx, 0.724, cz); g.add(saucer);
   }
-  return g;
 }
 
 /* ══════════════════════════════════════════════════════════════
