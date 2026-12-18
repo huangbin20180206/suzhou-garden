@@ -59,7 +59,8 @@ test('④ 蒙古马打 labelHorse（不打 foreignHorse）；院外两条路打 
   const c = fs.readFileSync(path.join(ROOT, 'src/15c-horse-life.js'), 'utf8');
   assert.match(c, /key === 'mongolian'\) markArtLicense\(root, 'labelHorse'\)/);
   assert.ok(!ART_LICENSE.foreignHorse.tag.includes('蒙古'), 'foreignHorse 的 tag 不该点名蒙古马');
-  const e = fs.readFileSync(path.join(ROOT, 'src/15e-stable.js'), 'utf8');
+  // 硬化批十一（2026-12-18）：makeStableExitRoad / makeStableRoad 原样搬去 15i-stable-road.js，断言对象不变、只改读源。
+  const e = fs.readFileSync(path.join(ROOT, 'src/15i-stable-road.js'), 'utf8');
   const body = (name) => { const i = e.indexOf('export function ' + name + '('); return e.slice(i, e.indexOf('\n}\n', i)); };
   assert.match(body('makeStableExitRoad'), /markArtLicense\(g, 'stable'\)/);
   const road = body('makeStableRoad');

@@ -21,7 +21,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 15 个）
+## 模块债（> 800 行，共 14 个）
 
 | 模块 | 行数 | 档位 | 处置 |
 |---|---:|---|---|
@@ -30,7 +30,6 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `08b-figures.js` | 2005 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
 | `12-env.js` | 1879 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
 | `12a-presets.js` | 1430 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
-| `15e-stable.js` | 1305 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `14-props.js` | 1299 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `01-materials.js` | 1183 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `08d-tour.js` | 1160 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
@@ -53,7 +52,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `makeStable` | 537 | `15e-stable.js` |
 | `createSoundscape` | 518 | `11d-sound.js` |
 | `makeWillow` | 512 | `06k-willow.js` |
-| `makeStableRoad` | 511 | `15e-stable.js` |
+| `makeStableRoad` | 511 | `15i-stable-road.js` |
 | `makeYuanxiangHall` | 488 | `04-buildings.js` |
 | `createPostcards` | 456 | `11e-postcard.js` |
 | `makeTaihuHeroGeo` | 438 | `06h-hero-stone.js` |
@@ -107,7 +106,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `birdStep` | 123 | `08e-birds.js` |
 | `tickFireworks` | 122 | `12b-sky.js` |
 | `makeCorridor` | 121 | `04-buildings.js` |
-| `makeStableExitRoad` | 121 | `15e-stable.js` |
+| `makeStableExitRoad` | 121 | `15i-stable-road.js` |
 
 ## 行为等价证据（2026-12-17 硬化批）
 
@@ -123,6 +122,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批八 | `src/06h-hero-stone.js`（原 06h-rock.js L12–576，565 行原文逐字节未改：横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`；仅给原私有的 `hash3i` / `vnoise3` / `segDist` 补 `export`；头注释 6 行 + 2 行 import；574 行） | 拆前 `06h-rock.js` 923 行 → 拆后 361 行（原位留 3 行门面：注释 + import + export 同一批绑定；`05-water` / `06-vegetation` / `06j-mist` / `08-assemble` / `15f-flower-garden` 调用方零改动；去掉只被立峰簇用到的 `mulberry32` import）⇒ ≤800 销账；函数键 `06h-rock.js :: makeTaihuHeroGeo` 改归属为 `06h-hero-stone.js :: makeTaihuHeroGeo`（438 行不变）；`probe/audit-fix-unit.mjs` 两处桩链同步（00-config 桩正则容忍可选 `mulberry32`、追加 `06h-hero-stone` 门面桩，不断言弱化）；`import-audit` PASS（83 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 17）、`audit-fix-unit` 33 pass、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批九 | `src/11c-feedback.js`（原 11c-ux.js L114–240 + L468–486，146 行原文逐字节未改：`⑤ 轻提示` `toast` / `feedback` / 队列 `enqueue` / `drain` / `armHide` / `showToast` / `FEEDBACK_CSS` / `ensureFeedbackCss` + 随注入表共用的 `SHORTCUT_CSS`；仅给原私有的 `ensureFeedbackCss` 补 `export`；头注释 7 行 + 1 行 import `MOTION` + 两段之间空行 + 1 行说明注释；157 行） | 拆前 `11c-ux.js` 807 行 → 拆后 664 行（原位留 3 行门面：注释 + import + export 同一批绑定 `toast` / `feedback`；`11-loop.js` 调用方零改动；去掉只被 toast 簇用到的 `MOTION` import）⇒ ≤800 销账；函数键 `11c-ux.js :: initSceneBar` 158 行保留；`probe/feedback-guard.mjs` 动态 `import('./src/11c-ux.js')` 取 `m.feedback` 经门面照旧可用、`hint-guard` / `runtime-edge-unit` 静态读源文本的断言不动；`import-audit` PASS（84 模块）、`eslint` 0 错、`npm run check` PASS、`module-size-guard` ALL PASS（模块债 16）、`feedback-guard` / `hint-guard` / `runtime-edge-unit` / `narrow-occlusion-guard` 复跑、`sw-module-unit` 5 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 | 批十 | `src/15h-horse-skin.js`（原 15b-horse-rig.js L493–964，472 行原文逐字节未改：「补零件 + 上花纹 + 伪蒙皮」—— `taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry` / `horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`；只吃 THREE / mergeGeometries / mulberry32；头注释 8 行 + 2 行 import + 空行 + 472 行原文，482 行） | 拆前 `15b-horse-rig.js` 1006 行 → 拆后 537 行（原位留 3 行门面：注释 + import + export 同一批绑定十名；`15-stable.js` / `15c-horse-life.js` 调用方零改动；去掉只被搬出段用到的 `mergeGeometries` 与 `mulberry32` import）⇒ ≤800 销账；函数键 `'15b-horse-rig.js :: applyTinkerPose': 126` 保留，新文件无 >120 行函数（decorateHorseGeometry 95 / bakeHorseShading 84 / installHorseRig 84）；`import-audit` PASS（85 模块）、`eslint` 0 错、`npm run check` PASS（85 模块）、`module-size-guard` ALL PASS（模块债 15 · 函数债 63）、`sw-module-unit` 5 pass、`art-license-unit` + `sound-module-unit` + `runtime-edge-unit` 50 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
+| 批十一 | `src/15i-stable-road.js`（原 15e-stable.js L18–762，745 行原文逐字节未改：「院外两条花街路 + 路旁石灯笼桩位表 / 预建灯」—— `makeStableExitRoad` / `stableRoadLampSpots` / `prebuildStableRoadLamps` / `makeStableRoad`，连同块内原有的 `import { STABLE_ROAD_PTS, STABLE_EXIT_PTS } from './15a-shared.js'` / `import { markArtLicense } from './art-license.js'` / `export { STABLE_ROAD_PTS, STABLE_EXIT_PTS }` 三行原样在内；头注释 7 行 + 9 行 import + 空行 + 745 行原文，762 行） | 拆前 `15e-stable.js` 1305 行 → 拆后 560 行（只留 `makeStable` 马厩整组 + 它用到的 import；原位留 3 行门面：注释 + import + export 同一批绑定六名；`15-stable.js` 门面与 `08-assemble.js` 调用方零改动；源文件 import 收敛为 makeStable 真正用到的 8 条，去掉只被搬出段用到的 `mergeGeometries` / `mulberry32` / `pavingNormalTex` / `loadAssetOnce` / `ACTIVE_QUALITY / renderer / world` / `worldLights` / `markCasterBoxDirty` / `box`）⇒ ≤800 销账；函数键 `makeStableExitRoad` 121、`makeStableRoad` 511 改归属到 `15i-stable-road.js`（冻结值不变），`makeStable` 537 留在 `15e-stable.js`；新文件 >120 行函数仅 makeStableExitRoad 121 与 makeStableRoad 511 两键（已入账），stableRoadLampSpots 23 / prebuildStableRoadLamps 23 不入账；`probe/art-license-unit.mjs` ④ 改读 `src/15i-stable-road.js`（断言本身未改）；`import-audit` PASS（86 模块）、`eslint` 0 错、`npm run check` PASS（86 模块）、`module-size-guard` ALL PASS（模块债 14 · 函数债 63）、`sw-module-unit` 5 pass、`art-license-unit` + `sound-module-unit` + `runtime-edge-unit` 50 pass、`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync` / `docs-sentinel` ALL PASS、`npm test` 无头 smoke 57 项 ALL PASS |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 

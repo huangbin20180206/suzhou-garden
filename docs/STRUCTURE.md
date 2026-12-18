@@ -8,7 +8,7 @@
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 85 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 86 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -155,7 +155,7 @@ suzhou-garden/
 
 ## 代码地图
 
-`src/` 按**原节号**命名的 85 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+`src/` 按**原节号**命名的 86 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
 
 ⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
 在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
@@ -192,3 +192,4 @@ suzhou-garden/
 | 06h · 特置立峰（`src/06h-hero-stone.js`） | 2026-12-18 硬化批八：从 `06h-rock.js`（原 923 行）原样搬出原 L12–576（565 行）—— 横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`（SDF 隐式场 + Surface Nets）；只吃 `THREE` / `TAU` / `mulberry32`；`06h-rock.js` 923→361 行（门面转出 `makeTaihuHeroGeo` / `fbm3`，峰群/卧石/驳岸石仍在原文件）。 |
 | 11c · 轻提示与反馈出口（`src/11c-feedback.js`） | 2026-12-18 硬化批九：从 `11c-ux.js`（原 807 行）原样搬出原 L114–240 + L468–486（146 行）—— `⑤ 轻提示` `toast` / `feedback` / 队列 `enqueue`·`drain`·`armHide`·`showToast` / `FEEDBACK_CSS` / `ensureFeedbackCss` + 随注入表共用的 `SHORTCUT_CSS`；只吃 `MOTION`（`00c-ux`）；`11c-ux.js` 807→664 行（门面转出 `toast` / `feedback`）。 |
 | 15h · 马的补件/上花纹/伪蒙皮（`src/15h-horse-skin.js`） | 2026-12-18 硬化批十：从 `15b-horse-rig.js`（原 1006 行）原样搬出原 L493–964（472 行）—— 补件与锚点（`taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry`）+ 伪蒙皮（`horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`）；只吃 THREE / mergeGeometries / mulberry32；`15b-horse-rig.js` 1006→537 行（门面转出，调用方零改动）。 |
+| 15i · 院外两条花街路与石灯笼（`src/15i-stable-road.js`） | 2026-12-18 硬化批十一：从 `15e-stable.js`（原 1305 行）原样搬出原 L18–762（745 行）—— `makeStableExitRoad`（出园新路）/ `stableRoadLampSpots`（路旁石灯笼桩位表，两条路共用的单份真值）/ `prebuildStableRoadLamps`（暖机前预建 8 盏真光源）/ `makeStableRoad`（进园石板路）；`STABLE_ROAD_PTS` / `STABLE_EXIT_PTS` 仍从 `15a-shared.js` 取入并原样转出；`15e-stable.js` 1305→560 行（只留马厩整组 `makeStable`，门面转出上述六名，调用方零改动）。 |

@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批十一：`15i-stable-road`（院外两条花街路 + 石灯笼桩位表 / 预建灯整簇搬家，第八笔还清的模块债）
+
+- **`src/15e-stable.js` 1305 → 560 行**：把「院外两条花街路 + 路旁石灯笼」整簇（原 L18–762，745 行原文逐字节未改：`makeStableExitRoad` / `stableRoadLampSpots` / `prebuildStableRoadLamps` / `makeStableRoad`，连同块内原有的 `import { STABLE_ROAD_PTS, STABLE_EXIT_PTS } from './15a-shared.js'`、`import { markArtLicense } from './art-license.js'` 与 `export { STABLE_ROAD_PTS, STABLE_EXIT_PTS }` 三行原样在内）搬去 `src/15i-stable-road.js`（762 行 = 7 行头注释 + 9 行 import 收敛为搬出段真正用到的名 + 空行 + 原文）。源文件只留 `makeStable` 马厩整组，import 收敛为它真正用到的 8 条（去掉只被搬出段用到的 `mergeGeometries` / `mulberry32` / `pavingNormalTex` / `loadAssetOnce` / `ACTIVE_QUALITY` / `renderer` / `world` / `worldLights` / `markCasterBoxDirty` / `box`）。
+- **调用方零改动**：`15-stable.js` 门面与 `08-assemble.js` 仍从 `./15-stable.js` / `./15e-stable.js` 取这些名字；`15e-stable.js` 原位留 3 行门面（`import { …六名… } from './15i-stable-road.js'` + `export { …六名… }` 同一批绑定，不写 `export … from`）。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'15e-stable.js': 1305`（实测 560 ≤ 800，销账）；函数键 `'15e-stable.js :: makeStableExitRoad': 121`、`'15e-stable.js :: makeStableRoad': 511` 改归属为 `'15i-stable-road.js :: …'`（冻结值不变），`'15e-stable.js :: makeStable': 537` 留在原处；新文件 >120 行函数只有这两个已入账键 ⇒ 模块债 **15 → 14**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批十一证据行。
+- **探针照旧**：`probe/art-license-unit.mjs` ④（蒙古马与院外两条路的打标位置）改读 `src/15i-stable-road.js`，断言本身未改（`markArtLicense(g, 'stable')` 在 `makeStableExitRoad`；`makeStableRoad` 仍不对整组打标）。其余探针无静态读 `15e-stable.js` 源文本的断言。
+- **数字同步**：模块 85 → 86（`src/15i-stable-road.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v83` → `v84`；`srcLines` 50954 → 50971；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（86 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 14 个、G3 63 个全部入账）；`sw-module-unit` 5 pass；`art-license-unit` / `sound-module-unit` / `runtime-edge-unit` 50 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批十一后的树尚未重跑。
 ### 2026-12-18 · 硬化批十：`15h-horse-skin`（马的补件 / 上花纹 / 伪蒙皮整簇搬家，第七笔还清的模块债）
 
 - **`src/15b-horse-rig.js` 1006 → 537 行**：把尾部「给真马补零件 + 上花纹 + 伪蒙皮」整簇（原 L493–964，472 行原文逐字节未改：`taperedTube` / `snapAnchor` / `sideSurfacePoint` / `lowestSurfacePoint` / `HORSE_ANCHOR_APPROX` / `decorateHorseGeometry` / `horseWeights` / `horsePivots` / `bakeHorseShading` / `installHorseRig`——10 个导出名原已带 `export`）搬去 `src/15h-horse-skin.js`（482 行 = 8 行头注释 + `import { THREE, mergeGeometries } from '../vendor.js'` + `import { mulberry32 } from './00-config.js'` + 空行 + 原文）。搬出段只吃这三个外部名，留在原文件的峰群/姿态段不再用 `mergeGeometries` / `mulberry32`，这两条 import 也从源文件去掉。
