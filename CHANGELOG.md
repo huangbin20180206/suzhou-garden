@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十：`15b-horse-rig` `applyTinkerPose` 抽私有 `tinkerLegs`（126 → 68 行，函数债 58 → 57）
+
+已经合入。目标：函数债第六笔连续销账（63 → 57）。`applyTinkerPose` 126 行只超函数软限（120）六行，文件 537 行 ≤800 不在模块台账——同前几批，原地把 ⑤ 四肢段（59 行）抽成同文件私有 `tinkerLegs(h, leg, B, R)`，`applyTinkerPose` 降到 68 行入限销账。
+
+- **搬了什么**：`src/15b-horse-rig.js` 原 L381–439（`const gait = (h.gaitW > 0.001 && h.gaitLegs) ? h.gaitLegs : null; const gW = gait ? h.gaitW : 0;` → `if (!gait)` 旧 `leg[0..3]` 抬蹄通道：`lift = Math.max(leg[0], leg[1])`、`on` 判定、`aU = lift * 1.35` / `aF = -lift * 1.05` / `aT = lift * 0.55`，每侧 11 根骨 `uArm/uArm1/fArm/fArm1/fFoot/fFoot1/fToe/oUArm/oFArm/oFFoot/oFToe/fHoof` → `else` 步态通道：`gf = gait[N.gF]` / `gh = gait[N.gH]`、前腿 `aU = u * 1.20, aF = -l * 1.00, aT = f * 0.55`、后腿 `bU = -hu * 1.10, bF = hl * 0.90, bT = hf * 0.50`，ORG/DEF 同号同权重）逐行抽成同文件、`applyTinkerPose` 之前的私有 `function tinkerLegs(h, leg, B, R){ … }`（61 行 = 头注释 2 + 签名 1 + 原 59 行体去 2 空格缩进 + 闭括号；L345–405，acorn 实测）。
+- **为什么这么切**：⑤ 四肢段是 `applyTinkerPose` 里唯一自带 `if/else` 双通道的整段，`gait`/`gW` 两个局部只在段内用（脚本核过段后零引用），段外只依赖入参 `h`/`leg` 与已有局部 `B`/`R`，抽成 helper 后调用点一行 `tinkerLegs(h, leg, B, R);`；体内只用形参 `h`/`leg`/`B`/`R` 与模块级 `TK_SIDES`/`TK_LEG`/`TK_ZERO3`/`tinkerBone`，`tinkerBone(B, R, …)` 的调用次序与次数逐字节未变 ⇒ 骨骼姿态指纹不漂；未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点改为一行 `tinkerLegs(h, leg, B, R);   // 批五十：原内联 59 行四肢段（L381–439）原样抽去同文件 tinkerLegs(h, leg, B, R)`；抽出体每行去 2 空格缩进、空行保持空，注释与令牌逐字节未改；`applyTinkerPose` 126 → **68 行**（L406–473）；`src/15b-horse-rig.js` 537 → **542 行**（+5，仍 ≤800）；`tinkerLegs` 61 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-tinkerlegs-20261218.mjs` 做正变换后逆向还原（helper 体每行 +2 空格、调用行还原回原 59 行、撤头注/签名/闭括号）与备份 `outputs/_diag/15b-horse-rig.js.before-cor50-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 64 insertions(+), 59 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'15b-horse-rig.js :: applyTinkerPose': 126`（降到限内 ⇒ 销账）；G3 超软限函数 58 → **57** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51604 → **51609**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `applyTinkerPose` 行、表头 58→57、新增批五十证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 57 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十九：`12f-season` `installSnow` 抽私有 `snowAttach`（124 → 11 行，函数债 59 → 58）
 
 已经合入。目标：函数债第五笔连续销账（63 → 58）。`installSnow` 124 行只超函数软限（120）四行，文件 570 行 ≤800 不在模块台账——同前几批，原地把逐材质挂接体（114 行）抽成同文件私有 `snowAttach(m)`，`installSnow` 降到 11 行入限销账。

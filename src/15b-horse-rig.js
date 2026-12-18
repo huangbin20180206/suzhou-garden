@@ -340,6 +340,69 @@ for (const s of ['L', 'R']) TK_LEG[s] = {
 };
 const TK_SIDES = ['L', 'R'];
 const TK_ZERO3 = [0, 0, 0];
+/* 批五十：applyTinkerPose 的 ⑤ 四肢（旧 leg[0..3] 抬蹄通道 + 新 h.gaitLegs 步态通道，两套同走 DEF/ORG 骨）
+   原样抽成同文件私有 helper；gait/gW 只在本段内用，形参 leg/h/B/R 与模块级 TK_* 绑定不变。 */
+function tinkerLegs(h, leg, B, R){
+const gait = (h.gaitW > 0.001 && h.gaitLegs) ? h.gaitLegs : null;
+const gW = gait ? h.gaitW : 0;
+/* 原 legVal(k) 闭包返回新数组 [a0·gW, a1·gW, a2·gW]；现在就地读 gait[k]（缺省 TK_ZERO3）再乘 gW，乘法与顺序相同。 */
+if (!gait) {
+  const lift = Math.max(leg[0], leg[1]);
+  for (const s of TK_SIDES){
+    const N = TK_LEG[s];
+    const on = (s === 'L') ? (leg[0] >= leg[1] && leg[0] > 0.01) : (leg[1] > 0.01);
+    const aU = on ? lift * 1.35 : 0, aF = on ? -lift * 1.05 : 0, aT = on ? lift * 0.55 : 0;
+    tinkerBone(B, R, N.uArm, aU, 0, 0);
+    tinkerBone(B, R, N.uArm1, aU * 0.5, 0, 0);
+    tinkerBone(B, R, N.fArm, aF, 0, 0);
+    tinkerBone(B, R, N.fArm1, aF * 0.5, 0, 0);
+    tinkerBone(B, R, N.fFoot, aT, 0, 0);
+    tinkerBone(B, R, N.fFoot1, aT * 0.5, 0, 0);
+    tinkerBone(B, R, N.fToe, aT, 0, 0);
+    tinkerBone(B, R, N.oUArm, aU, 0, 0);
+    tinkerBone(B, R, N.oFArm, aF, 0, 0);
+    tinkerBone(B, R, N.oFFoot, aT, 0, 0);
+    tinkerBone(B, R, N.oFToe, aT, 0, 0);
+    tinkerBone(B, R, N.fHoof, aT, 0, 0);
+  }
+} else {
+  for (const s of TK_SIDES){
+    const N = TK_LEG[s];
+    /* 前腿：+X = 向前/抬起（2026-10-19 实测）。 */
+    const gf = gait[N.gF] || TK_ZERO3;
+    const u = gf[0] * gW, l = gf[1] * gW, f = gf[2] * gW;
+    const aU = u * 1.20, aF = -l * 1.00, aT = f * 0.55;
+    tinkerBone(B, R, N.uArm, aU, 0, 0);
+    tinkerBone(B, R, N.uArm1, aU * 0.5, 0, 0);
+    tinkerBone(B, R, N.fArm, aF, 0, 0);
+    tinkerBone(B, R, N.fArm1, aF * 0.5, 0, 0);
+    tinkerBone(B, R, N.fFoot, aT, 0, 0);
+    tinkerBone(B, R, N.fFoot1, aT * 0.5, 0, 0);
+    tinkerBone(B, R, N.fToe, aT, 0, 0);
+    tinkerBone(B, R, N.oUArm, aU, 0, 0);
+    tinkerBone(B, R, N.oFArm, aF, 0, 0);
+    tinkerBone(B, R, N.oFFoot, aT, 0, 0);
+    tinkerBone(B, R, N.oFToe, aT, 0, 0);
+    tinkerBone(B, R, N.fHoof, aT, 0, 0);
+    /* 后腿：+X = 向后/抬起（2026-10-21 Blender 实测）⇒ 向前要用 -X；
+       折腿/抬蹄用 +X（与"向后"同向，但叠加在负的前摆上仍是抬腿）。 */
+    const gh = gait[N.gH] || TK_ZERO3;
+    const hu = gh[0] * gW, hl = gh[1] * gW, hf = gh[2] * gW;
+    const bU = -hu * 1.10, bF = hl * 0.90, bT = hf * 0.50;
+    tinkerBone(B, R, N.thigh, bU, 0, 0);
+    tinkerBone(B, R, N.thigh1, bU * 0.5, 0, 0);
+    tinkerBone(B, R, N.lLeg, bF, 0, 0);
+    tinkerBone(B, R, N.lLeg1, bF * 0.5, 0, 0);
+    tinkerBone(B, R, N.hFoot, bT, 0, 0);
+    tinkerBone(B, R, N.hFoot1, bT * 0.5, 0, 0);
+    tinkerBone(B, R, N.rHoofD, bT, 0, 0);
+    tinkerBone(B, R, N.oThigh, bU, 0, 0);
+    tinkerBone(B, R, N.oLLeg, bF, 0, 0);
+    tinkerBone(B, R, N.oHFoot, bT, 0, 0);
+    tinkerBone(B, R, N.rHoof, bT, 0, 0);
+  }
+}
+}
 export function applyTinkerPose(h, headPitch, headYaw, tailYaw, leg, dt){
   const B = h.anim.bones, R = h.anim.rest;
   /* ① 颈：低头量（rad）。ORG 链带头，DEF 链带脖皮 —— 两条同号同权重。
@@ -378,65 +441,7 @@ export function applyTinkerPose(h, headPitch, headYaw, tailYaw, leg, dt){
      · 新：h.gaitLegs 是 { FL,FR,HL,HR } → [前摆角, 抬腿/折腿量, 蹄角]，由
        tickStableLife 的步态生成器逐帧算（2026-10-21 接入"会走/会跑"）。
      两套都走同一组 DEF/ORG 骨；**DEF 与 ORG 同号同权重**，否则皮肤和骨头会撕开。 */
-  const gait = (h.gaitW > 0.001 && h.gaitLegs) ? h.gaitLegs : null;
-  const gW = gait ? h.gaitW : 0;
-  /* 原 legVal(k) 闭包返回新数组 [a0·gW, a1·gW, a2·gW]；现在就地读 gait[k]（缺省 TK_ZERO3）再乘 gW，乘法与顺序相同。 */
-  if (!gait) {
-    const lift = Math.max(leg[0], leg[1]);
-    for (const s of TK_SIDES){
-      const N = TK_LEG[s];
-      const on = (s === 'L') ? (leg[0] >= leg[1] && leg[0] > 0.01) : (leg[1] > 0.01);
-      const aU = on ? lift * 1.35 : 0, aF = on ? -lift * 1.05 : 0, aT = on ? lift * 0.55 : 0;
-      tinkerBone(B, R, N.uArm, aU, 0, 0);
-      tinkerBone(B, R, N.uArm1, aU * 0.5, 0, 0);
-      tinkerBone(B, R, N.fArm, aF, 0, 0);
-      tinkerBone(B, R, N.fArm1, aF * 0.5, 0, 0);
-      tinkerBone(B, R, N.fFoot, aT, 0, 0);
-      tinkerBone(B, R, N.fFoot1, aT * 0.5, 0, 0);
-      tinkerBone(B, R, N.fToe, aT, 0, 0);
-      tinkerBone(B, R, N.oUArm, aU, 0, 0);
-      tinkerBone(B, R, N.oFArm, aF, 0, 0);
-      tinkerBone(B, R, N.oFFoot, aT, 0, 0);
-      tinkerBone(B, R, N.oFToe, aT, 0, 0);
-      tinkerBone(B, R, N.fHoof, aT, 0, 0);
-    }
-  } else {
-    for (const s of TK_SIDES){
-      const N = TK_LEG[s];
-      /* 前腿：+X = 向前/抬起（2026-10-19 实测）。 */
-      const gf = gait[N.gF] || TK_ZERO3;
-      const u = gf[0] * gW, l = gf[1] * gW, f = gf[2] * gW;
-      const aU = u * 1.20, aF = -l * 1.00, aT = f * 0.55;
-      tinkerBone(B, R, N.uArm, aU, 0, 0);
-      tinkerBone(B, R, N.uArm1, aU * 0.5, 0, 0);
-      tinkerBone(B, R, N.fArm, aF, 0, 0);
-      tinkerBone(B, R, N.fArm1, aF * 0.5, 0, 0);
-      tinkerBone(B, R, N.fFoot, aT, 0, 0);
-      tinkerBone(B, R, N.fFoot1, aT * 0.5, 0, 0);
-      tinkerBone(B, R, N.fToe, aT, 0, 0);
-      tinkerBone(B, R, N.oUArm, aU, 0, 0);
-      tinkerBone(B, R, N.oFArm, aF, 0, 0);
-      tinkerBone(B, R, N.oFFoot, aT, 0, 0);
-      tinkerBone(B, R, N.oFToe, aT, 0, 0);
-      tinkerBone(B, R, N.fHoof, aT, 0, 0);
-      /* 后腿：+X = 向后/抬起（2026-10-21 Blender 实测）⇒ 向前要用 -X；
-         折腿/抬蹄用 +X（与"向后"同向，但叠加在负的前摆上仍是抬腿）。 */
-      const gh = gait[N.gH] || TK_ZERO3;
-      const hu = gh[0] * gW, hl = gh[1] * gW, hf = gh[2] * gW;
-      const bU = -hu * 1.10, bF = hl * 0.90, bT = hf * 0.50;
-      tinkerBone(B, R, N.thigh, bU, 0, 0);
-      tinkerBone(B, R, N.thigh1, bU * 0.5, 0, 0);
-      tinkerBone(B, R, N.lLeg, bF, 0, 0);
-      tinkerBone(B, R, N.lLeg1, bF * 0.5, 0, 0);
-      tinkerBone(B, R, N.hFoot, bT, 0, 0);
-      tinkerBone(B, R, N.hFoot1, bT * 0.5, 0, 0);
-      tinkerBone(B, R, N.rHoofD, bT, 0, 0);
-      tinkerBone(B, R, N.oThigh, bU, 0, 0);
-      tinkerBone(B, R, N.oLLeg, bF, 0, 0);
-      tinkerBone(B, R, N.oHFoot, bT, 0, 0);
-      tinkerBone(B, R, N.rHoof, bT, 0, 0);
-    }
-  }
+  tinkerLegs(h, leg, B, R);   // 批五十：原内联 59 行四肢段（L381–439）原样抽去同文件 tinkerLegs(h, leg, B, R)
   /* ⑥ 耳朵：耳皮挂纯名 earL/earR（耳尖是它的子骨 earL001）⇒ 转父骨即可。 */
   const earFlick = h.flickT > 0 ? 0.30 * Math.sin(Math.PI * Math.min(1, 1 - h.flickT / 0.9)) : 0;
   tinkerBone(B, R, 'earL', 0, 0, earFlick);

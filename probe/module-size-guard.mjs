@@ -87,7 +87,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '12a-presets.js :: applyWeatherTo': 135,
   '12d-lantern.js :: makeLanterns': 273,
   '14-props.js :: makeStoneTableSet': 195,
-  '15b-horse-rig.js :: applyTinkerPose': 126,
   '15k-horse-behavior.js :: tickStableLife': 153,   // 2026-12-18 批二十二：随搬家改归属键（函数体未改，冻结值不变）
   '15c-horse-life.js :: loadStableHorses': 255,
   '15c-horse-life.js :: (anon#18)': 236,   // 2026-12-18 批二十二：前移 369 行搬走、前面少了 3 个短匿名函数 ⇒ 序号 21→18（loadStableHorses 内 tinkerBuffer().then 回调，函数体与冻结值不变）
