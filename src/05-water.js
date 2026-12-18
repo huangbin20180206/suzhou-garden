@@ -579,6 +579,13 @@ export function makeArchBridge(){
     g.add(key);
   });
 
+  bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy);   // 批五十二：原内联 64 行桥上石作（L582–645）原样抽去同文件 bridgeOrnament(…)
+
+  return g;
+}
+/* 批五十二：makeArchBridge 的桥上石作（望柱/栏板、拱券石、抱鼓石、桥头平板石、桥头踏跺）
+   原样抽成同文件私有 helper；deckCurve/span/rise/thick/hr/hcy 由调用点传入，体缩进不变。 */
+function bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy){
   // 望柱（4 根圆头柱）+ 栏板
   [-1, 1].forEach(sgn=>{
     for (let i = 0; i < 4; i++){
@@ -643,8 +650,6 @@ export function makeArchBridge(){
       g.add(st);
     }
   });
-
-  return g;
 }
 
 /* 跨水汀步：等距平直长方青石

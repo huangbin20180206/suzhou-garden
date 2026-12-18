@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十二：`05-water` `makeArchBridge` 抽私有 `bridgeOrnament`（132 → 69 行，函数债 56 → 55）
+
+已经合入。目标：函数债第八笔连续销账（63 → 55）。`makeArchBridge` 132 行只超函数软限十二行，文件 778 行 ≤800 不在模块台账——原地把桥上五组石作（64 行）抽成同文件私有 `bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy)`，`makeArchBridge` 降到 69 行入限销账。
+
+- **搬了什么**：`src/05-water.js` 原 L582–645（① 望柱 4×2 根 `CylinderGeometry(0.13, 0.15, 0.82, 8)` + 柱头球 `SphereGeometry(0.17, 10, 8)` + 栏板 `railPanel` 沿 `deckCurve` 取 `t2 = t + 0.74/3`；② 拱券石 13 块 `am = Math.PI * ((i + 0.5) / nStone)` 绕 `(0, hcy)` 半径 `hr + 0.14`；③ 抱鼓石 4 只横放圆柱 `rotation.x = Math.PI / 2` 落 `rise * 0.62 + 0.29`；④ 桥头平板石 `box(2.2, 0.24, thick + 0.5)` 于 `±(span/2 + 1.0)`；⑤ 桥头踏跺每侧 6 级 `y = topY - (i + 1) * (topY + 0.1) / (nStep + 0.5)`）逐行抽成同文件、`makeArchBridge` 闭括号之后的私有 `function bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy){ … }`（66 行 = 头注释 2 + 签名 1 + 原 64 行体保持原缩进 + 闭括号；L588–653，acorn 实测）。
+- **为什么这么切**：这五组石作全部只往同一个 `g` 里 `g.add(...)`，其余输入恰好是调用点的七个局部/参数（`deckCurve`、`span`、`rise`、`thick`、拱洞半径 `hr`、圆心高 `hcy` 以及 `g` 本身），把它们显式传参即可零闭包；与 `installSnow`/`snowAttach` 同法**保持原缩进不重排**、注释与令牌逐字节未改 ⇒ `mesh/box/Geometry` 创建次序、几何参数、随机流（本段不耗随机）逐位不变；`return g` 留在调用方。未动 `sw.js`、未动任何 import/export。
+- **回写**：调用点改为一行 `bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy);   // 批五十二：原内联 64 行桥上石作（L582–645）原样抽去同文件 bridgeOrnament(…)`；`makeArchBridge` 132 → **69 行**（L517–585）；`src/05-water.js` 778 → **783 行**（+5，仍 ≤800）；`bridgeOrnament` 66 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-bridgeornament-20261218.mjs` 做正变换后逆向还原（删 helper、调用行还原回原 64 行石作、恢复 `return g;` 前空行）与备份 `outputs/_diag/05-water.js.before-cor52-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 7 insertions(+), 2 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'05-water.js :: makeArchBridge': 132`（降到限内 ⇒ 销账）；G3 超软限函数 56 → **55** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51615 → **51620**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeArchBridge` 行、表头 56→55、新增批五十二证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 55 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次五十一：`06j-mist` `makeMistField` 抽私有 `mistInstances`（127 → 81 行，函数债 57 → 56）
 
 已经合入。目标：函数债第七笔连续销账（63 → 56）。`makeMistField` 127 行只超函数软限七行，文件 200 行 ≤800 不在模块台账——同前几批，原地把雾片实例数据生成段（47 行）抽成同文件私有 `mistInstances()`，`makeMistField` 降到 81 行入限销账。
