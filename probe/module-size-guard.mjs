@@ -63,7 +63,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '06m-banana.js :: makeLotusPod': 161,
   '07-ground.js :: makeDistantHills': 155,
   '08i-hero-stale.js :: heroStones': 353,   // 2026-12-18 批十八：随搬家改归属键（函数体未改，冻结值不变）
-  '08k-figure-dress.js :: figFaceTexture': 137,   // 2026-12-18 批二十四：随搬家改归属键（函数体未改，冻结值不变）
   '08m-figure-makers.js :: makeScholar': 422,   // 2026-12-18 批二十六：随搬家改归属键（函数体未改，冻结值不变）；08b-figures.js 已降到 795 行 ≤800 于模块台账销账
   '08b-figures.js :: makeSeatedScholar': 270,
   '08j-figure-acts.js :: tickFigureAction': 153,   // 2026-12-18 批二十三：随搬家改归属键（函数体未改，冻结值不变）

@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次五十四：`08k-figure-dress` `figFaceTexture` 抽私有 `figFacePaint`（137 → 36 行，函数债 54 → 53）
+
+已经合入。目标：函数债第十笔连续销账（63 → 53）。`figFaceTexture` 137 行超函数软限十七行，文件 314 行 ≤800 不在模块台账——原地把脸窗与五官的绘制段（102 行，`facePath` 闭包到 `x.restore()`）抽成同文件私有 `figFacePaint(x, cx, HW, top, bot, child)`，`figFaceTexture` 降到 36 行入限销账。
+
+- **搬了什么**：`src/08k-figure-dress.js` 原 L117–218（`const facePath = () => { … }` 贝塞尔脸形路径闭包；`x.save(); facePath(); x.clip();`；肤色底 `#EAC9A6`；额颧到下颌 `createLinearGradient(0, top, 0, bot)` 四段色标；颧下 `createRadialGradient(cx, 150, 6, cx, 150, 40)`；`for (const e of [-1, 1])` 左右眼（眉、杏仁眼白、虹膜/瞳孔/高光、上睑线、下睑、腮红）；鼻梁淡影/鼻底/两鼻孔；上下唇与唇线；下巴投影；`x.restore();`）保持原缩进逐行抽成同文件、`figFaceTexture` 闭括号之后的私有 `function figFacePaint(x, cx, HW, top, bot, child){ … }`（106 行 = 签名 1 + 批注 2 + 原 102 行体缩进未改 + 闭括号；L140–245，acorn 实测）。
+- **为什么这么切**：这 102 行只吃 2D 上下文 `x`、脸窗几何 `cx/HW/top/bot` 与 `child` 开关——绘制对象全是 canvas 2D API，不读 `figTexCache`、不碰 `THREE`、不建贴图（建贴图与缓存留在 `figFaceTexture` 末尾）；显式传参即可零闭包，`facePath` 闭包在 helper 内重建、捕获的是同一个 `x/cx/Math`；与 `bridgeOrnament` 同法**保持原缩进不重排**、注释与 DSP 参数逐字节未改 ⇒ 像素输出逐位不变。未动 `sw.js`、未动任何 import/export；文件头注释「137 行脸贴图」同步改「36 行脸贴图」。
+- **回写**：调用点改为一行 `figFacePaint(x, cx, HW, top, bot, child);   // 批五十四：…`（L117）；`figFaceTexture` 137 → **36 行**（L103–138）；`src/08k-figure-dress.js` 314 → **321 行**（+7，仍 ≤800）；`figFacePaint` 106 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-figfacepaint-20261218.mjs` 做正变换后逆向还原（删 helper 与两侧空行、调用行还原回原 102 行绘制段、回滚头注数字）与备份 `outputs/_diag/08k-figure-dress.js.before-cor54-20261218` 逐字节比对一致；acorn 实测两函数行区间；`git diff --stat` 1 file changed, 28 insertions(+), 21 deletions(-)。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'08k-figure-dress.js :: figFaceTexture': 137`（降到限内 ⇒ 销账；该行原有批二十四注释一并删）；G3 超软限函数 54 → **53** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51626 → **51633**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `figFaceTexture` 行、表头 53、新增批五十四证据行）、`CHANGELOG.md` 已同步（逐条读盘校验锚点后再写盘）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 53 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次五十三：`11b-vista` `createVista` 抽私有 `vistaDismissGestures`（127 → 109 行，函数债 55 → 54）
 
 已经合入。目标：函数债第九笔连续销账（63 → 54）。`createVista` 127 行只超函数软限七行，文件 237 行 ≤800 不在模块台账——原地把手机三只手势监听（19 行）抽成同文件私有 `vistaDismissGestures(dismiss)`，`createVista` 降到 109 行入限销账。

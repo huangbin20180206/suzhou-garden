@@ -1,6 +1,6 @@
 // 08k-figure-dress.js — 2026-12-18 硬化批二十四：自 08b-figures.js 原 L102–L408 整块搬出（共 307 行，逐行原文未改，仅 9 行声明加 export 关键字）。
 // 人物材质/贴图/躯干小工簇：figMat / SILK_ON / silkSheenColor / figSilk（丝绸 sheen，逃生口 ?silk=0）/ ROBE_WIND_ON / ROBE_HEM / hemWeight / addHemFlutter（袍摆随风，吃 WIND 的 uTime/uWindGlobal/uWindVec/uRain，逃生口 ?robewind=0，不消耗 jr()）/
-//   FIG_SKIN / figSkinMat / figTexCache / figFaceTexture（137 行脸贴图，零随机）/ figFaceMatA / figFaceMatC / figClothTexture（白底乘色织物贴图）/ FIG_EW / FIG_ED / profR（袍身轮廓半径线性内插）。
+//   FIG_SKIN / figSkinMat / figTexCache / figFaceTexture（36 行脸贴图，零随机；批五十四把原 L117–218 的 102 行脸窗与五官绘制抽去同文件私有 figFacePaint）/ figFaceMatA / figFaceMatC / figClothTexture（白底乘色织物贴图）/ FIG_EW / FIG_ED / profR（袍身轮廓半径线性内插）。
 // 只依赖 vendor.js 的 THREE 与 01-materials.js 的 WIND；不 import 08b。08b 用 import 接回 10 名（figMat / figSilk / addHemFlutter / figSkinMat / figFaceMatA / figFaceMatC / figClothTexture / FIG_EW / FIG_ED / profR），同一绑定、调用方零改动。
 import { THREE } from '../vendor.js';
 import { WIND } from './01-materials.js';
@@ -114,6 +114,32 @@ function figFaceTexture(child){
   /*   太窄 ⇒ 从 3/4 侧看过去，脸颊边上一条宽黑发带压下来，读作"头发盖住半张脸"。 */
   /* 脸窗：⚠️ 不用竖椭圆 —— 椭圆两侧等宽、下端收成"鹅卵"，是"外星脸"的形状来源。
      改成**有颧宽、有下颌线**的脸形路径：额→颞→颧→颊→下颌→下巴，左右对称。 */
+  figFacePaint(x, cx, HW, top, bot, child);   // 批五十四：原内联 102 行脸贴绘图（L117–218：facePath 闭包 + save/clip 内五官明暗 + restore）原样抽去同文件 figFacePaint(…)
+  /* 发际线：脸窗上缘盖回一条发弧（中额高、两鬓低）+ 两撮鬓角 */
+  /* 发际线：⚠️ 旧版把发际线的**顶点画在脸窗上沿之上**（top−12）⇒ 中间那道发际线
+     根本没落到额头上，额头一路顶到脸窗上沿 ⇒ "高颅顶、长脸"的外星感来源之一。
+     现在顶点压到 top+16（发际线横过额头）、两侧落到 top+40（鬓角高），
+     额高 = brow−hairline ≈ 17px（真人额高 ≈ 1/3 脸高）⇒ 脸的比例对了。 */
+  x.fillStyle = HAIR;
+  x.beginPath();
+  x.moveTo(cx - HW, top + 40);
+  x.quadraticCurveTo(cx, top + 16, cx + HW, top + 40);
+  x.lineTo(cx + HW, top - 10); x.lineTo(cx - HW, top - 10);
+  x.closePath(); x.fill();
+  for (const e of [-1, 1]){
+    x.beginPath();
+    x.ellipse(cx + e * (HW - 2), top + 34, 5.0, 15, 0, 0, Math.PI * 2);
+    x.fill();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  figTexCache.set(key, t);
+  return t;
+}
+
+function figFacePaint(x, cx, HW, top, bot, child){
+// 批五十四：figFaceTexture 的脸窗与五官绘制（原 L117–218，102 行）原样抽出的文件私有函数：
+// 只吃 2D 上下文 x、脸窗几何（cx/HW/top/bot）与 child 开关；不碰缓存、不建贴图，逐行缩进未改。
   const facePath = () => {
     x.beginPath();
     x.moveTo(cx, top - 4);
@@ -216,27 +242,8 @@ function figFaceTexture(child){
   x.fillStyle = 'rgba(150,96,64,0.10)';
   x.beginPath(); x.ellipse(cx, my + 11, 10, 4, 0, 0, Math.PI * 2); x.fill();
   x.restore();
-  /* 发际线：脸窗上缘盖回一条发弧（中额高、两鬓低）+ 两撮鬓角 */
-  /* 发际线：⚠️ 旧版把发际线的**顶点画在脸窗上沿之上**（top−12）⇒ 中间那道发际线
-     根本没落到额头上，额头一路顶到脸窗上沿 ⇒ "高颅顶、长脸"的外星感来源之一。
-     现在顶点压到 top+16（发际线横过额头）、两侧落到 top+40（鬓角高），
-     额高 = brow−hairline ≈ 17px（真人额高 ≈ 1/3 脸高）⇒ 脸的比例对了。 */
-  x.fillStyle = HAIR;
-  x.beginPath();
-  x.moveTo(cx - HW, top + 40);
-  x.quadraticCurveTo(cx, top + 16, cx + HW, top + 40);
-  x.lineTo(cx + HW, top - 10); x.lineTo(cx - HW, top - 10);
-  x.closePath(); x.fill();
-  for (const e of [-1, 1]){
-    x.beginPath();
-    x.ellipse(cx + e * (HW - 2), top + 34, 5.0, 15, 0, 0, Math.PI * 2);
-    x.fill();
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  figTexCache.set(key, t);
-  return t;
 }
+
 /* 脸材质单例 ×2（成人/孩童）：头材质无人改属性，共享最省。 */
 export const figFaceMatA = new THREE.MeshStandardMaterial({ map: figFaceTexture(false), roughness: 0.62, metalness: 0.0, envMapIntensity: 0.35 });
 export const figFaceMatC = new THREE.MeshStandardMaterial({ map: figFaceTexture(true), roughness: 0.62, metalness: 0.0, envMapIntensity: 0.35 });
