@@ -17,6 +17,13 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批四：`06j-mist`（雾絮场整簇搬家，第一笔还清的模块债）
+
+- **`src/06j-herbs.js` 844 → 659 行**：把末尾雾絮场簇（原 L658–844，187 行，逐字节原样）搬去新文件 **`src/06j-mist.js`**（200 行 = 头注释 7 行 + 5 个 import + 原文 187 行 + 空行）：`makeMistSpriteTex` / `MIST_WHITE` / `MIST` / `makeMistField`。外部依赖只有 `THREE`、`TAU`、`mulberry32`、`WIND`（`WIND.uWindVec`）、`POND_RADII`、`fbm3`；`WIND` 与 `fbm3` 只被雾簇用到，import 随搬走。
+- **调用方零改动**：`06-vegetation.js` / `06b-atmos.js` / `08-assemble.js` / `11-loop.js` 仍从 `./06j-herbs.js` 取这四个名字 —— `06j-herbs.js` 保留门面转出（`import { … } from './06j-mist.js'` + `export { … }` 同一批绑定）。这样做的原因：先试过让 4 个调用方直接改从新文件 import，`08-assemble.js` 本已正好 1019 行（冻结值 1019），多一行 import 即 1020 > 冻结值被 `module-size-guard` G2 判红；改走门面后调用方零差分，`MIST` / `MIST_WHITE` 仍是原对象不重建（可写状态不丢）。该做法与 `06j-herbs.js` 头注释「门面约束：原文件 import 后 export，不写 export … from」一致。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'06j-herbs.js': 844`（实测 659 ≤ 800，销账）；函数 `makeMistField`（127 行，函数体未改）的归属键由 `06j-herbs.js :: makeMistField` 改为 `06j-mist.js :: makeMistField`、冻结值不变 ⇒ 模块债 **22 → 21**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 由生成器重算（两张表 + 行为等价证据表新增批四行）。
+- **数字同步**：模块 78 → 79（`src/06j-mist.js` 入 `sw.js` `MODULES`，`tools/gen-module-manifest.mjs --write` 重生成）；`CACHE` 桶随成员变化 `suzhou-garden-v76` → `v77`（`ASSET_CACHE` 不动）；`srcLines` 50860 → 50874（`src/00c-ux.js` `DEMO_STATS`）；README / STATUS / STRUCTURE（代码地图新增 06j 行）/ VERIFICATION 相应数字；门数口径不变（全量 148 / 快门 53 / 探针 228 / 三层 52·58·38）。
+- **怎么验的**：`module-size-guard` ALL PASS（G2 21 个、G3 63 个全部入账未增长，自检 8 项）；`import-audit` PASS（79 模块）；`npm run check` PASS；`npx eslint .` 0 错；`unit:core` 390 pass、`unit:light` 245 pass；`sw-module-unit` 5 pass；`gate-count-sync` / `gate-tags-unit` / `docs-sentinel` ALL PASS；`verify-all --kind=node` 52 道纯 node 门全部 ALL PASS；浏览器行为门：`smoke` **ALL PASS（57 项，64 行日志）**、`mist-guard` **ALL PASS（25 项）**（日志 `outputs/_diag/smoke-after-mist-20261218.log`、`outputs/_diag/mist-guard-after-mist-20261218.log`，本地产物不入库）—— 雾絮场搬到新文件后，夜雾/浓雾远山的像素读数与搬家前同口径全过。真 GPU 全量未重跑（148 道约 90 分钟）；沿用 2026-12-18 02:58 对同树的留档（147 ✓ / 1 ✗，唯一红仍是核显 D3D11 档 `afterrain-guard` 环境性像素偏差，详见 docs/STATUS.md）。
 ### 2026-12-17 · 工程治理第 2–8 周：减脂（README/CHANGELOG 分卷 + 债务看板）与硬化首批（体量门禁 + 拆 `16-actors`）
 
 **减脂（第 2–4 周）**

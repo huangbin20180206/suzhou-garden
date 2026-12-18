@@ -1,4 +1,4 @@
-<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+<!-- status: active · last-verified: 2026-12-18 · owner: Hark -->
 
 # 债务看板 · DEBT
 
@@ -21,7 +21,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 22 个）
+## 模块债（> 800 行，共 21 个）
 
 | 模块 | 行数 | 档位 | 处置 |
 |---|---:|---|---|
@@ -45,7 +45,6 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `01b-textures.js` | 881 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `04-buildings.js` | 858 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `03-factory.js` | 856 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
-| `06j-herbs.js` | 844 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 | `11c-ux.js` | 807 | 软限 | 只许降不许升；降到 ≤800 行后从台账销账 |
 
 ## 函数债（> 120 行，共 63 个）
@@ -107,7 +106,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | `makeArchBridge` | 132 | `05-water.js` |
 | `markLiverySkin` | 132 | `16d-actor-finish.js` |
 | `(anon#7)` | 129 | `16d-actor-finish.js` |
-| `makeMistField` | 127 | `06j-herbs.js` |
+| `makeMistField` | 127 | `06j-mist.js` |
 | `createVista` | 127 | `11b-vista.js` |
 | `applyTinkerPose` | 126 | `15b-horse-rig.js` |
 | `installSnow` | 124 | `12f-season.js` |
@@ -123,6 +122,7 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批一 | `src/16c-actor-ik.js`（31 节点 · 292 行） | `actor-replay-unit` 六条逐帧基线、`unit:actor`、`runtime-edge-guard` 93 项、`visit-edge-unit`、`visit-carriage-guard` | 全过（之后每批复跑） |
 | 批二 | `src/16d-actor-finish.js`（37 节点 · 769 行） | 同上 + `runtime-edge-unit` 39 项（主仆服饰正则改读新文件） | 全过 |
 | 批三 | `src/16e-actor-defs.js`（7 节点 · 410 行：`DEFS_RAW` 与 6 个路线常量） | `actor-replay-unit` 27 项（含 6 条逐帧基线）、`unit:actor`、`runtime-edge-unit` + `visit-edge-unit`、`check`、`eslint`、`import-audit`、`sw-module-unit` | 全过 |
+| 批四 | `src/06j-mist.js`（187 行，原 06j-herbs L658–844 逐字节未改：`makeMistSpriteTex` / `MIST_WHITE` / `MIST` / `makeMistField`） | 拆前 `06j-herbs.js` 844 行 → 拆后 656 行（另在 06j-herbs 留 3 行转出：import + export 同一批绑定，调用方零改动）；`import-audit`（79 模块）、`npm run check`、`eslint`、`unit:core` 390 / `unit:light` 245、`sw-module-unit` 5；`module-size-guard` G2 模块债 22→21（`06j-herbs` 销账；`makeMistField` 键随搬家改归属到 `06j-mist.js`，冻结值 127 不变） | 纯 node 全过；`smoke` 57 项 ALL PASS、`mist-guard` 25 项 ALL PASS；真 GPU 全量未重跑，沿用同树 2026-12-18 02:58 留档（见 CHANGELOG 批四条目） |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 

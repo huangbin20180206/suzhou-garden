@@ -57,7 +57,6 @@ export const FROZEN_MODULES = Object.freeze({
   '01b-textures.js': 881,
   '04-buildings.js': 858,
   '03-factory.js': 856,
-  '06j-herbs.js': 844,
   '11c-ux.js': 807,
 });
 
@@ -78,7 +77,7 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '06j-herbs.js :: makeBamboo': 174,
   '06j-herbs.js :: makeWisteria': 180,
   '06j-herbs.js :: makeAquatic': 164,
-  '06j-herbs.js :: makeMistField': 127,
+  '06j-mist.js :: makeMistField': 127,   // 2026-12-18 批四：随搬家改归属键（函数体未改，冻结值不变）
   '06k-willow.js :: makeWillow': 512,
   '06l-orchard.js :: makePeachTree': 773,
   '06m-banana.js :: makeLotusPod': 161,
