@@ -80,6 +80,16 @@ import { rockNormalTex, pavingTex, pavingNormalTex, groundTex, waterNormalTex, m
     if (e.key === 'Escape' && isOpen()) setOpen(false);
   });
 
+  initDrawerFold(envEl, isOpen);   // 批七十一：原 L83–167「窄屏分组折叠」整段（注释 + FOLD_OFF + isNarrow/rowsOfGroup/allGroups + applyFold/syncFoldNav + 顶部标签 capture 点击 + resize + 初次 applyFold + MutationObserver，85 行）原样抽去同文件顶层私有 initDrawerFold
+
+  setOpen(false);
+})();
+
+/* 批七十一：抽屉的「窄屏分组折叠」整段 —— 原 (function initDrawerUI(){ … })(); 内联段（原 L83–167，85 行）原样搬出、逐令牌未改。
+   只在窄屏/触屏档（或 ?touch=1）且未带 ?fold=0 时给 body 挂 narrow-fold，把行按 data-group 折叠成只展开一组，
+   顶部四标签在窄屏下变成「切换组」（capture 阶段拦在 12-env 跳转监听之前）。形参 envEl（抽屉面板节点）与 isOpen（面板是否展开）；
+   其余全是浏览器全局（document/location/matchMedia/MutationObserver/addEventListener）；由 initDrawerUI 在原位置调用，时序不变。 */
+function initDrawerFold(envEl, isOpen){
   /* ══ 窄屏分组折叠（2026-12-10 · polish17 · P0）══
      问题（实测证据）：375×812 下打开面板，52 个按钮 8 行全平铺，占 94% 宽 / 78% 屏面积。
      第一次来的人想换个天气，要在 52 个按钮里找；引导把他教会了，面对的还是一堵按钮墙。
@@ -165,9 +175,7 @@ import { rockNormalTex, pavingTex, pavingNormalTex, groundTex, waterNormalTex, m
   /* 面板每次展开时重算：窄屏展开会启用滚动、行高由内容决定，得按新布局折叠一次 */
   new MutationObserver(() => { if (isOpen()) applyFold(); })
     .observe(envEl, { attributes: true, attributeFilter: ['class'] });
-
-  setOpen(false);
-})();
+}
 
 // 浮动入口复用导览按钮的接管、机位与字幕计时，产品交互不读取生产中收起的 __garden。
 document.getElementById('see-lantern')?.addEventListener('click', () => {

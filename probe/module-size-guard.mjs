@@ -83,7 +83,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   // 2026-12-18 批六十八：markLiverySkin 内联箭头 samplePixel（原键 (anon#7) 129 行）去掉采样闭包后主体 23 行抽成同文件私有 liverySamplePixel；箭头现 104 行、markLiverySkin 106 行，均入限 ⇒ 两键销账（函数债 40→38）
   '16h-actor-load.js :: loadActor': 256,   // 2026-12-18 批二十九：16-actors 批二十九纯搬家（函数体逐字节未改，冻结值不变）
   '16h-actor-load.js :: (anon#1)': 246,   // 2026-12-18 批二十九：loadActor 内 loader.load 的 (gltf)=> 回调，随搬家改归属键与序号（原 16-actors 的 anon#2；函数体未改，冻结值不变）
-  'main.js :: initDrawerUI': 148,
 });
 
 const FN_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
