@@ -39,7 +39,7 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
 export const FROZEN_MODULES = Object.freeze({
   '16-actors.js': 1314,   // 2026-12-18 批四十：到访舞台簇 1206 行（19 个顶层声明 visitWeatherOK/tickCarriage/driveTour/setGroomVisible/startVisit/_avoidReveal/avoidCameraReveal/resetVisit/homingFinish/tickVisit/groomOnDuty/visitMustAbort 等）搬去 16s-actor-stage.js（2526→1314，≤1500 硬限销账；仍 >800 属软限，只降冻结值）
   '16s-actor-stage.js': 1244,   // 2026-12-18 批四十：新模块（16-actors 舞台簇 1206 行搬家 + 头注释 19 + import 18 + 空行 1）；纯搬家，函数体逐字节未改；只降冻结值
-  '11-loop.js': 3255,
+  '11-loop.js': 3103,   // 2026-12-18 批四十一：「造园推演」分层点亮控制器 + 独立推演 + 离屏预热 153 行（_revealAuto/_enforceRevealVisibility/setRevealStage/stopStandaloneReveal/startStandaloneReveal/tickStandaloneReveal/REVEAL_WARM 等）搬去 11g-reveal.js（3255→3103；仍 >1500 属硬限，只降冻结值）
   '12-env.js': 1879,
 });
 
