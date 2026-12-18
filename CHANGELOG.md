@@ -17,6 +17,14 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批九：`11c-feedback`（轻提示 / 反馈出口整簇搬家，第六笔还清的模块债）
+
+- **`src/11c-ux.js` 807 → 664 行**：把 ⑤ 轻提示 / ⑤′ 反馈出口整簇（原 L114–240，127 行：`FEEDBACK_CSS` / `ensureFeedbackCss` / `toast` / `feedback` / `enqueue` / `drain` / `armHide` / `showToast` 与 5 个模块私有状态）连同随 `ensureFeedbackCss` 注入表共用的 `SHORTCUT_CSS`（原 L468–486，19 行 + 1 行说明注释）搬去新文件 **`src/11c-feedback.js`**（157 行 = 7 行头注释 + `import { MOTION } from './00c-ux.js'` + 空行 + 127 行原文 + 空行 + 1 行说明 + 19 行原文）。为什么这样拆：toast 簇只依赖 `MOTION` 一个符号，而 `SHORTCUT_CSS` 与 `FEEDBACK_CSS` 拼在同一张 `<style id="ux-feedback-css">` 里，必须同搬。原文逐字节未改，唯一改动是给原私有的 `ensureFeedbackCss` 补 `export`。
+- **调用方零改动**：`11-loop.js` 仍从 `./11c-ux.js` 取 `initUx / copyShareLink / shareUrl / applySharedView / currentSeal`；`11c-ux.js` 原位留 3 行门面（`import { toast, feedback, ensureFeedbackCss } from './11c-feedback.js'` + `export { toast, feedback }` 同一批绑定），并去掉只被 toast 簇用到的 `MOTION` import。依赖方向 `11c-ux → 11c-feedback → 00c-ux`，无环。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'11c-ux.js': 807`（实测 664 ≤ 800，销账）；函数债 `'11c-ux.js :: initSceneBar': 158` 仍在原处照旧入账 ⇒ 模块债 **17 → 16**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批九证据行。
+- **探针照旧**：`feedback-guard` 动态 `import('./src/11c-ux.js')` 取 `m.feedback` 经门面可用；`hint-guard` / `runtime-edge-unit` 静态读 `11c-ux.js` 源文本的断言所涉函数（`initViewerM` / `applySharedView`）都留在原文件。
+- **数字同步**：模块 83 → 84（`src/11c-feedback.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v81` → `v82`；`srcLines` 50927 → 50941；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（84 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 16 个、G3 63 个全部入账）；`feedback-guard` / `hint-guard` / `runtime-edge-unit` / `narrow-occlusion-guard` 复跑通过；`sw-module-unit` 5 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批九后的树尚未重跑。
 ### 2026-12-18 · 硬化批八：`06h-hero-stone`（特置太湖石立峰整簇搬家，第五笔还清的模块债）
 
 - **`src/06h-rock.js` 923 → 361 行**：把特置立峰整簇（原 L12–576，565 行原文：横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`）搬去新文件 **`src/06h-hero-stone.js`**（574 行 = 6 行头注释 + 2 行 import + 空行 + 565 行原文）。为什么整簇搬：`hash3i` / `vnoise3` / `segDist` / `surfaceNets` 只服务这一条 SDF → 网格管线（余下峰群/卧石/驳岸石只用到 `fbm3`）。原文逐字节未改，唯一改动是给原私有的 `hash3i` / `vnoise3` / `segDist` 补 `export`。依赖只有 `THREE` / `TAU` / `mulberry32`。

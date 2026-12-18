@@ -9,13 +9,13 @@
 
 版本 **1.3.0**（`package.json`）。分支 `chore/governance-20261217`（基于 `fix/polish24b` `f4aa198`）：
 工程治理三阶段开工 —— 第 1 周止血（`8662920`：常驻契约 [AGENTS.md](../AGENTS.md)、文档哨兵、docs 归档、CI 去「假绿」）；第 2–4 周减脂（`07dde91`：README 180 行 + 五卷分卷、CHANGELOG 801→231 行 + 两卷归档、债务看板 [DEBT.md](DEBT.md)）；第 5–8 周硬化首批，已提交为小步：
-`51b1e97` 批一 `16c-actor-ik`、`fe7ccbd` 批二 `16d-actor-finish`、`1a4ada9` 批三 `16e-actor-defs` + `sw.js` 78 模块 / `CACHE v76`（三批纯搬家，`16-actors.js` 6080 → 4649 行），接一笔体量守卫 `module-size-guard` + 数字真值同步（acorn 显式依赖、DEBT 看板、本页）；2026-12-18 批四 `06j-mist`（从 `06j-herbs.js` 原样搬出雾絮场 187 行，`06j-herbs.js` 844 → 659 行、退出模块债台账，`sw.js` 79 模块 / `CACHE v77`）；批五 `03a-windows`（从 `03-factory.js` 原样搬出窗棂与小木作 331 行，`03-factory.js` 856 → 528 行、退出模块债台账，`sw.js` 80 模块 / `CACHE v78`）；批六 `01c-textures-flora`（从 `01b-textures.js` 尾部原样搬出花木/器物/宫灯贴图 357 行，`01b-textures.js` 881 → 529 行、退出模块债台账，`sw.js` 81 模块 / `CACHE v79`）；批七 `04a-hall-furnishing`（从 `04-buildings.js` 原样搬出厅堂陈设 114 行，`04-buildings.js` 858 → 747 行、退出模块债台账，`sw.js` 82 模块 / `CACHE v80`）；批八 `06h-hero-stone`（从 `06h-rock.js` 原样搬出特置立峰整簇 565 行，`06h-rock.js` 923 → 361 行、退出模块债台账，`sw.js` 83 模块 / `CACHE v81`）。全部提交只在本地分支，**未 push / 未打 tag**。
+`51b1e97` 批一 `16c-actor-ik`、`fe7ccbd` 批二 `16d-actor-finish`、`1a4ada9` 批三 `16e-actor-defs` + `sw.js` 78 模块 / `CACHE v76`（三批纯搬家，`16-actors.js` 6080 → 4649 行），接一笔体量守卫 `module-size-guard` + 数字真值同步（acorn 显式依赖、DEBT 看板、本页）；2026-12-18 批四 `06j-mist`（从 `06j-herbs.js` 原样搬出雾絮场 187 行，`06j-herbs.js` 844 → 659 行、退出模块债台账，`sw.js` 79 模块 / `CACHE v77`）；批五 `03a-windows`（从 `03-factory.js` 原样搬出窗棂与小木作 331 行，`03-factory.js` 856 → 528 行、退出模块债台账，`sw.js` 80 模块 / `CACHE v78`）；批六 `01c-textures-flora`（从 `01b-textures.js` 尾部原样搬出花木/器物/宫灯贴图 357 行，`01b-textures.js` 881 → 529 行、退出模块债台账，`sw.js` 81 模块 / `CACHE v79`）；批七 `04a-hall-furnishing`（从 `04-buildings.js` 原样搬出厅堂陈设 114 行，`04-buildings.js` 858 → 747 行、退出模块债台账，`sw.js` 82 模块 / `CACHE v80`）；批八 `06h-hero-stone`（从 `06h-rock.js` 原样搬出特置立峰整簇 565 行，`06h-rock.js` 923 → 361 行、退出模块债台账，`sw.js` 83 模块 / `CACHE v81`）；批九 `11c-feedback`（从 `11c-ux.js` 原样搬出轻提示/反馈出口整簇 146 行，`11c-ux.js` 807 → 664 行、退出模块债台账，`sw.js` 84 模块 / `CACHE v82`）。全部提交只在本地分支，**未 push / 未打 tag**。
 
-## 基线（2026-12-17 起实测；2026-12-18 批八后已复核）
+## 基线（2026-12-17 起实测；2026-12-18 批九后已复核）
 
 | 命令 | 结果 |
 |---|---|
-| `npm run check` | PASS（83 个模块语法/入口） |
+| `npm run check` | PASS（84 个模块语法/入口） |
 | `npm test`（`probe/smoke.mjs`，无头加载真页面） | ALL PASS（57 项，约 2 分钟） |
 | `npm run -s unit:core` | 390 pass |
 | `npm run -s unit:light` | 245 pass（新增/改后的 gate-tags-unit 等计入；ux-pure-unit 期望串已同步 148） |
@@ -24,15 +24,15 @@
 | `node probe/gate-count-sync.mjs` | ALL PASS |
 | `node probe/docs-sentinel.mjs` | ALL PASS（文档契约 + 变异自检） |
 | `node probe/verify-all.mjs --kind=node` | 纯 node 门（52 道）全部 ALL PASS（含新增 docs-sentinel、module-size-guard） |
-| `node probe/module-size-guard.mjs` | ALL PASS：硬限超限 4 个（最大 `16-actors.js`）· 模块债 17 · 函数债 63；8 项变异自检真能红 |
-| `npx eslint .` / `node probe/import-audit.mjs` | 0 错 / PASS（83 模块） |
+| `node probe/module-size-guard.mjs` | ALL PASS：硬限超限 4 个（最大 `16-actors.js`）· 模块债 16 · 函数债 63；8 项变异自检真能红 |
+| `npx eslint .` / `node probe/import-audit.mjs` | 0 错 / PASS（84 模块） |
 
 **门数真值**（真值源：`probe/verify-all.mjs` 的 `SUITES` / `QUICK`、`probe/_gate-tags.mjs`、磁盘 `probe/*.mjs` / `src/*.js`）：
 
 - 全量 **148 道门**：纯 node 52 道 / 浏览器 logic 58 道 / 浏览器 pixel 38 道。
 - 快门 `verify:quick` = **53 道**（新增 docs-sentinel 与 module-size-guard，均纯 node）。
-- 探针 228 个 .mjs；场景代码 83 个模块。
-- 片尾工作量快照 `src/00c-ux.js` 的 `DEMO_STATS.gates` 已同步为 148；`srcLines` 已对齐实测（C8 允许 ±3%，快照值取建账日实测；批八后 50927）。
+- 探针 228 个 .mjs；场景代码 84 个模块。
+- 片尾工作量快照 `src/00c-ux.js` 的 `DEMO_STATS.gates` 已同步为 148；`srcLines` 已对齐实测（C8 允许 ±3%，快照值取建账日实测；批九后 50941）。
 
 ## CI 现状（2026-12-17 起不再「假绿」）
 
@@ -106,8 +106,8 @@
 ## 下一步（只在这里更新，不再新增 HANDOFF）
 
 1. **隔离 14 条（到期 2027-01-31）**：待逐条定性 —— 软渲染专用判据改判 pixel、机制不可靠的修产品；到期自动失效照常判红。真 GPU 全量结果见上方「真 GPU 全量留档」一节（146/147 绿，唯一红门 `afterrain-guard` 只在 Intel 核显 D3D11 档复现，RTX 4060/Vulkan 单跑全过）。
-2. **减脂（已完成 2026-12-17）**：README 863→180 行（总览 + 索引，正文分五卷进 `docs/`）；`CHANGELOG.md` 801→202 行（最近滚动窗口 + 最近两版 1.3.0/1.2.0，更早两卷归档）；债务看板 [DEBT.md](DEBT.md)（建账时模块债 22 · 函数债 63，机器可复核；现已还两笔）；`docs/archive/ROADMAP-2026.md` 归档。
-3. **硬化（进行中，批一至批八已提交）**：已立 `probe/module-size-guard.mjs`（纯 node：软 800 / 硬 1500 / 单函数 120，台账只许降不许升，硬限到期 2027-03-31）；`src/16-actors.js` 6080→4649（搬出 `16c-actor-ik` / `16d-actor-finish` / `16e-actor-defs`）；2026-12-18 批四把 `06j-herbs.js` 末尾雾絮场（187 行）搬去 `src/06j-mist.js`（844→659 行）；批五把 `03-factory.js` 窗棂与小木作（331 行）搬去 `src/03a-windows.js`（856→528 行）；批六把 `01b-textures.js` 尾部花木/器物/宫灯贴图（357 行）搬去 `src/01c-textures-flora.js`（881→529 行）；批七把 `04-buildings.js` 厅堂陈设（114 行）搬去 `src/04a-hall-furnishing.js`（858→747 行）；批八把 `06h-rock.js` 特置立峰整簇（565 行）搬去 `src/06h-hero-stone.js`（923→361 行）；五批都在原位只留门面转出、调用方零改动 —— 模块债 22 → **17**（五笔真正还掉）。**下一批**：`16-actors.js` 的 `advance`（约 965 行）、`tickVisit`（约 611 行）两个超大函数，以及 `11-loop.js`、`08b-figures.js`、`12-env.js` 等其余超限模块（17 个模块债 / 63 个函数债，见 [DEBT.md](DEBT.md)）；每批仍按「纯搬家 → 逐帧/行为门 → 台账只降 → 文档同步」一批一提交。
+2. **减脂（已完成 2026-12-17）**：README 863→180 行（总览 + 索引，正文分五卷进 `docs/`）；`CHANGELOG.md` 801→202 行（最近滚动窗口 + 最近两版 1.3.0/1.2.0，更早两卷归档）；债务看板 [DEBT.md](DEBT.md)（建账时模块债 22 · 函数债 63，机器可复核；批四至批九已还六笔，模块债 22 → 16）；`docs/archive/ROADMAP-2026.md` 归档。
+3. **硬化（进行中，批一至批九已提交）**：已立 `probe/module-size-guard.mjs`（纯 node：软 800 / 硬 1500 / 单函数 120，台账只许降不许升，硬限到期 2027-03-31）；`src/16-actors.js` 6080→4649（搬出 `16c-actor-ik` / `16d-actor-finish` / `16e-actor-defs`）；2026-12-18 批四把 `06j-herbs.js` 末尾雾絮场（187 行）搬去 `src/06j-mist.js`（844→659 行）；批五把 `03-factory.js` 窗棂与小木作（331 行）搬去 `src/03a-windows.js`（856→528 行）；批六把 `01b-textures.js` 尾部花木/器物/宫灯贴图（357 行）搬去 `src/01c-textures-flora.js`（881→529 行）；批七把 `04-buildings.js` 厅堂陈设（114 行）搬去 `src/04a-hall-furnishing.js`（858→747 行）；批八把 `06h-rock.js` 特置立峰整簇（565 行）搬去 `src/06h-hero-stone.js`（923→361 行）；批九把 `11c-ux.js` 轻提示/反馈出口整簇（146 行）搬去 `src/11c-feedback.js`（807→664 行）；六批都在原位只留门面转出、调用方零改动 —— 模块债 22 → **16**（六笔真正还掉）。**下一批**：`16-actors.js` 的 `advance`（约 965 行）、`tickVisit`（约 611 行）两个超大函数，以及 `11-loop.js`、`08b-figures.js`、`12-env.js` 等其余超限模块（16 个模块债 / 63 个函数债，见 [DEBT.md](DEBT.md)）；每批仍按「纯搬家 → 逐帧/行为门 → 台账只降 → 文档同步」一批一提交。
 
 ## 分支落后自检（开工前）
 

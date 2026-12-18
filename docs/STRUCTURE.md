@@ -8,7 +8,7 @@
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 83 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 84 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
 │                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
 │                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
@@ -155,7 +155,7 @@ suzhou-garden/
 
 ## 代码地图
 
-`src/` 按**原节号**命名的 83 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+`src/` 按**原节号**命名的 84 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
 
 ⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
 在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
@@ -190,3 +190,4 @@ suzhou-garden/
 | 01c · 花木/器物贴图（`src/01c-textures-flora.js`） | 2026-12-18 硬化批六：从 `01b-textures.js`（原 881 行）原样搬出尾部 357 行（原 L525–881）—— `makeWillowCurtainTex` / `makePeachPetalTex` / `makeLotusPetalTex` / `makePlumPetalTex` / `makePlumBarkTex` / `makeBlueWhiteTex` / `makePalaceSilkTex` / `makeLampGlowTex` 与 4 个懒缓存；只吃 `THREE` + `mulberry32`/`TAU`（局部固定种子，不碰全局随机流）；`01b-textures.js` 881→529 行（末尾 3 行门面转出）。 |
 | 04a · 厅堂陈设（`src/04a-hall-furnishing.js`） | 2026-12-18 硬化批七：从 `04-buildings.js`（原 858 行）原样搬出原 L15–128（114 行）—— `HALL_FURNISH_ON`（`?furnish=0` 逃生口）+ `makeHallFurnishing`（翘头案、东瓶西镜、座屏、六角宫灯）；只吃 `THREE` / `mesh` / `box` / `MAT` / `HALL_GLOW`；`04-buildings.js` 858→747 行（门面转出）。 |
 | 06h · 特置立峰（`src/06h-hero-stone.js`） | 2026-12-18 硬化批八：从 `06h-rock.js`（原 923 行）原样搬出原 L12–576（565 行）—— 横幅注释 + `hash3i` / `vnoise3` / `fbm3` / `segDist` / `surfaceNets` + `makeTaihuHeroGeo`（SDF 隐式场 + Surface Nets）；只吃 `THREE` / `TAU` / `mulberry32`；`06h-rock.js` 923→361 行（门面转出 `makeTaihuHeroGeo` / `fbm3`，峰群/卧石/驳岸石仍在原文件）。 |
+| 11c · 轻提示与反馈出口（`src/11c-feedback.js`） | 2026-12-18 硬化批九：从 `11c-ux.js`（原 807 行）原样搬出原 L114–240 + L468–486（146 行）—— `⑤ 轻提示` `toast` / `feedback` / 队列 `enqueue`·`drain`·`armHide`·`showToast` / `FEEDBACK_CSS` / `ensureFeedbackCss` + 随注入表共用的 `SHORTCUT_CSS`；只吃 `MOTION`（`00c-ux`）；`11c-ux.js` 807→664 行（门面转出 `toast` / `feedback`）。 |

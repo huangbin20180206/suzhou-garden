@@ -115,7 +115,7 @@ node tools/gen-module-manifest.mjs --check
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：import 装配 + 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 83 个模块，按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 84 个模块，按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块顶层代码在 import 时就会跑；14-props 顶层建材质/贴图时不得消耗全局随机流
 ├─ vendor.js             esbuild 打包的 three r184 + addons 本地 ESM（零 CDN，含 Draco/KTX2/Meshopt 解码器）
 ├─ sw.js                 Service Worker：代码类 network-first（改了即所见）+ 资产 cache-first（PWA 离线）
@@ -167,7 +167,7 @@ logic 浏览器门里 ≥25s 的 `timeout` / `setDefaultTimeout` / `Date.now()` 
   - [docs/ENGINEERING-NOTES.md](docs/ENGINEERING-NOTES.md) —— 20 条关键工程决策与踩坑记录（现象 → 根因 → 修法 → 实测数据）+ 破环通则。
 - **其它现行文档（`docs/` 顶层，首行 `<!-- status: active · … -->`）**：[SCENE-GUIDE.md](docs/SCENE-GUIDE.md)（写意边界与取舍）、[PARALLEL-WORKFLOW.md](docs/PARALLEL-WORKFLOW.md)、[RELEASE.md](docs/RELEASE.md)、[art-license.md](docs/art-license.md)、[SHARE-2026-12-24.md](docs/SHARE-2026-12-24.md)；债务看板见 [docs/DEBT.md](docs/DEBT.md)（超限模块/函数台账 + `module-size-guard` 门禁用法 + 拆分批次的行为等价证据）。
 - **历史归档（`docs/archive/`，`archived`/`superseded`，只读）**：`HANDOFF-*.md`、过期评审/审计/计划/清单，以及 [docs/archive/ROADMAP-2026.md](docs/archive/ROADMAP-2026.md)（README 原「开发计划：继续优化与完善」全文：历史完成项与当时数字口径、验证历史快照、本地 `outputs/` 文档表）；[2026-11-27 代码体检与执行记录](docs/archive/REVIEW-2026-11-27.md)、[06-vegetation 二次拆分方案](docs/archive/refactor-plan-12env-06veg-2026-10-12.md) 等也在那里。历史分卷里的数字是当时的快照，不代表现在；CHANGELOG 的历史分卷见 [CHANGELOG.md](CHANGELOG.md)。
-- **规则与数字核对**：`node probe/gate-count-sync.mjs` 钉住 README 的门数（148 / 53 / 228 / 83 / 三层 52·58·38）；`node probe/docs-sentinel.mjs`（纯 node，<1s）检查状态头、归档位置、现行文档里的门数口径与 `docs/` 链接，开工前可加 `--branch` 做分支落后自检。
+- **规则与数字核对**：`node probe/gate-count-sync.mjs` 钉住 README 的门数（148 / 53 / 228 / 84 / 三层 52·58·38）；`node probe/docs-sentinel.mjs`（纯 node，<1s）检查状态头、归档位置、现行文档里的门数口径与 `docs/` 链接，开工前可加 `--branch` 做分支落后自检。
 
 ---
 
