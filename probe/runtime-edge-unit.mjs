@@ -1,4 +1,4 @@
-// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/16d-actor-finish.js, src/07b-farwater.js
+// @guards: index.html, src/main.js, src/11-loop.js, src/11c-ux.js, src/12-env.js, src/16-actors.js, src/16d-actor-finish.js, src/16g-actor-swing.js, src/16h-actor-load.js, src/07b-farwater.js
 // 对真实源码的小段做依赖注入；不复制被测算法，不加载 WebGL，错误分支可在毫秒内复验。
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +18,9 @@ const actorSwing = fs.readFileSync(new URL('../src/16g-actor-swing.js', import.m
    调用点 `if (def.id === 'madam') addMadamFinery(holder, bones)` 仍在 16-actors 的 loadActor 里。
    期望值不变：定义去新卷找，接线回 16-actors 找。 */
 const actorFinish = fs.readFileSync(new URL('../src/16d-actor-finish.js', import.meta.url), 'utf8');
+/* 2026-12-18 硬化批二十九：GLB 人物装载 loadActor（含 madam 首饰接线那一行）整块搬到 16h-actor-load.js（函数体逐字节未改）——
+   期望值不变：addMadamFinery 定义仍去 16d 找，调用点改去 16h 找。 */
+const actorLoad = fs.readFileSync(new URL('../src/16h-actor-load.js', import.meta.url), 'utf8');
 const farwater = fs.readFileSync(new URL('../src/07b-farwater.js', import.meta.url), 'utf8');
 function sourceFunction(source, name){
   const m = source.match(new RegExp('(?:export )?function ' + name + '[(][^]*?^}', 'm'));
@@ -87,7 +90,7 @@ test('主仆服饰：夫人独有头饰与胸前纹饰，女仆不挂同款首�
   assert.match(body, /bones\.Chest/);
   assert.match(body, /madamHairpin/);
   assert.match(body, /madamBrooch/);
-  assert.match(actors, /if \(def\.id === 'madam'.*\) addMadamFinery\(holder, bones\)/);
+  assert.match(actorLoad, /if \(def\.id === 'madam'.*\) addMadamFinery\(holder, bones\)/);   // 批二十九：调用点在 16h-actor-load.js 的 loadActor 里
 });
 
 /* 撑篙节律判据（2026-12-14 polish23）：量的是 07b 的真实 polePose 在一拍内采样出的
