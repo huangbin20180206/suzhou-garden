@@ -11,6 +11,8 @@ const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
 const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
 /* 2026-12-18 硬化批四十三：现场「观众出字」fwAskSubmit / fwAskOpen 原样搬到 11i-fwask.js（函数体逐字节未改）——期望值不变，探针换卷读。 */
 const fwask = fs.readFileSync(new URL('../src/11i-fwask.js', import.meta.url), 'utf8');
+/* 2026-12-18 硬化批四十四：指针锁记账与 QOS 本体原样搬到 11j-quality.js（函数体逐字节未改）——visibilitychange 监听仍留在 11-loop；断言零改动，夹具分别取卷。 */
+const qosmod = fs.readFileSync(new URL('../src/11j-quality.js', import.meta.url), 'utf8');
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
@@ -379,9 +381,14 @@ function qosPointerFixture(){
   const globalEvents=new Map(),docEvents=new Map(),canvasEvents=new Map();
   const context={renderer:{domElement:{addEventListener(type,fn){canvasEvents.set(type,fn);}}},addEventListener(type,fn){globalEvents.set(type,fn);},document:{hidden:false,addEventListener(type,fn){docEvents.set(type,fn);}},LIFECYCLE:{on:true}};
   /* 2026-11-29（polish4）：11-loop 前面多了水面点按的 visibilitychange 监听，这里按 pageHidden 那条定位；LIFECYCLE 供 pagehide 兜底 */
-  const start=loop.indexOf('const _pointerIds = new Set();'),end=loop.indexOf('const QOS =',start),visStart=loop.indexOf("document.addEventListener('visibilitychange', () => {\n  pageHidden"),visEnd=loop.indexOf('});',visStart)+3;
+  /* 批四十四：指针锁记账（_pointerIds … 到 `const QOS =` 之前）在 11j-quality.js；隐藏页监听（读 _releasePointerLock）仍在 11-loop.js。 */
+  const start=qosmod.indexOf('const _pointerIds = new Set();'),end=qosmod.indexOf('const QOS =',start),visStart=loop.indexOf("document.addEventListener('visibilitychange', () => {\n  pageHidden"),visEnd=loop.indexOf('});',visStart)+3;
   assert.ok(start>=0&&end>start&&visStart>=0&&visEnd>visStart,'定位实际指针锁存与隐藏页监听');
-  const source=loop.slice(start,end)+'\nlet pageHidden=false;\n'+loop.slice(visStart,visEnd)+'\nglobalThis.peek=()=>_pointerDown;';vm.runInNewContext(source,context);
+  /* 批四十四：搬到 11j 后 finishRefreshProbe / _releasePointerLock 带 export 前缀；vm 脚本片段不认 export，只剥这两处前缀（函数体逐字节不动）。 */
+  const moved=qosmod.slice(start,end);
+  const stripped=moved.replace(/^export (function finishRefreshProbe\b|const _releasePointerLock\b)/gm,'$1');
+  assert.ok(stripped!==moved&&!stripped.includes('export '),'只剥新模块导出前缀');
+  const source=stripped+'\nlet pageHidden=false;\n'+loop.slice(visStart,visEnd)+'\nglobalThis.peek=()=>_pointerDown;';vm.runInNewContext(source,context);
   return {context,globalEvents,docEvents,canvasEvents,isDown:()=>context.peek()};
 }
 test('QOS 隐藏页释放未结束的指针锁，无需 blur/up/cancel',()=>{

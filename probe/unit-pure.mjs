@@ -602,7 +602,8 @@ test('?qosrecover=0 逃生口：只认确切写法', () => {
 
 test('回落接线（静态）：sample() 只经 qosTick 决策、读 ?qosrecover 开关、仍只 queue 不 apply', async () => {
   const fs = await import('node:fs');
-  const s = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  /* 2026-12-18 硬化批四十四：帧率自适应 QOS（含 QOS_RECOVER_ON / qosTick 接线 / queue）原样搬到 11j-quality.js（逐字节未改）——期望值不变，探针换卷读。 */
+  const s = fs.readFileSync(new URL('../src/11j-quality.js', import.meta.url), 'utf8');
   assert.match(s, /const QOS_RECOVER_ON = qosRecoverEnabled\(/);
   assert.match(s, /qosTick\(st, fps, qosThresholds\(REFRESH\.hz\), \{ recover:QOS_RECOVER_ON \}\)/);
   assert.ok(!/qosVerdict\(fps/.test(s), '旧内联判定必须退出 sample()，否则死区回归时单测看不见');
