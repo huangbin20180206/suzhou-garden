@@ -52,7 +52,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '02-scene.js :: makeRainbowMesh': 176,
   '03-factory.js :: makeChineseRoof': 317,
   '04-buildings.js :: makeYuanxiangHall': 488,
-  '04-buildings.js :: makeCorridor': 121,
   '05-water.js :: makePond': 176,
   '05-water.js :: makeArchBridge': 132,
   '06b-atmos.js :: makeLensWeather': 166,

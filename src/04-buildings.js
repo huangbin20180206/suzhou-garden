@@ -622,6 +622,29 @@ export function makeWaterPavilion(){
   return g;
 }
 
+/* 游廊柱列的一对柱脚 / 柱础 / 柱身（批四十五：从 makeCorridor 的柱列 forEach 体逐行搬家）。
+   为什么单独成函数：makeCorridor 121 行刚超函数软限 120 一行，抽成同文件私有小工即可销账，
+   不新增模块、不改任何调用方；seg / width / px / toWorld / colH / deckTop 全走参数，不靠闭包。 */
+function corridorColumnPair(seg, width, px, toWorld, colH, deckTop){
+  [-1, 1].forEach(sgn=>{
+    const pz = sgn * (width / 2 - 0.16);
+    const w = toWorld(px, 0, pz);
+    const gh = groundHeight(w.x, w.z);
+    const footingH = Math.max(0.18, deckTop - gh + 0.08);
+    const footing = mesh(box(0.42, footingH, 0.42), MAT.stoneDark, { name:'corridorFooting' });
+    footing.position.set(px, gh + footingH / 2, pz);
+    footing.castShadow = false; footing.receiveShadow = true;
+    seg.add(footing);
+    const base = mesh(box(0.34, 0.08, 0.34), MAT.stone, { name:'corridorColumnBase' });
+    base.position.set(px, deckTop + 0.04, pz);
+    base.castShadow = false; base.receiveShadow = true;
+    seg.add(base);
+    const c = makeColumn(colH, 0.16);
+    c.position.set(px, deckTop + colH / 2, pz);
+    seg.add(c);
+  });
+}
+
 /* 游廊：沿折线路径生成多段双坡顶廊道 */
 export function makeCorridor(points, width = 3.0){
   const g = new THREE.Group();
@@ -687,27 +710,11 @@ export function makeCorridor(points, width = 3.0){
     const cCeil = mesh(box(len, 0.07, width), MAT.woodDark, { cast:false, name:'corridorCeiling' });
     cCeil.position.set(0, deckTop + colH + 0.34, 0); seg.add(cCeil);
 
-    // 柱列（两侧，每 2.6 米一对）
+    // 柱列（两侧，每 2.6 米一对）—— 每对柱的柱脚 / 柱础 / 柱身见同文件 corridorColumnPair（批四十五抽出）
     const n = Math.max(2, Math.round(len / 2.6));
     for (let k = 0; k <= n; k++){
       const t = k / n, px = -len/2 + len*t;
-      [-1, 1].forEach(sgn=>{
-        const pz = sgn * (width / 2 - 0.16);
-        const w = toWorld(px, 0, pz);
-        const gh = groundHeight(w.x, w.z);
-        const footingH = Math.max(0.18, deckTop - gh + 0.08);
-        const footing = mesh(box(0.42, footingH, 0.42), MAT.stoneDark, { name:'corridorFooting' });
-        footing.position.set(px, gh + footingH / 2, pz);
-        footing.castShadow = false; footing.receiveShadow = true;
-        seg.add(footing);
-        const base = mesh(box(0.34, 0.08, 0.34), MAT.stone, { name:'corridorColumnBase' });
-        base.position.set(px, deckTop + 0.04, pz);
-        base.castShadow = false; base.receiveShadow = true;
-        seg.add(base);
-        const c = makeColumn(colH, 0.16);
-        c.position.set(px, deckTop + colH / 2, pz);
-        seg.add(c);
-      });
+      corridorColumnPair(seg, width, px, toWorld, colH, deckTop);
     }
     // 额枋
     [-1, 1].forEach(sgn=>{

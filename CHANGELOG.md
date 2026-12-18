@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次四十五：`04-buildings` `makeCorridor` 抽私有 `corridorColumnPair`（121 → 105 行，函数债 63 → 62 首笔销账）
+
+已经合入。目标：函数债第一笔销账。`makeCorridor` 121 行只超函数软限（120）一行，且文件 748 行 ≤800 不在模块台账——最小切法不是搬新模块，而是把其中最大的一段内联循环体（柱列 `[-1, 1].forEach(sgn=>{ … })` 17 行）抽成同文件私有小工，`makeCorridor` 降到 105 行入限销账。
+
+- **搬了什么**：`src/04-buildings.js` 原 L694–710（`makeCorridor` 柱列 for 内 `[-1, 1].forEach(sgn=>{ … });` 体，17 行：`const pz = sgn * (width / 2 - 0.16);`、`const w = toWorld(px, 0, pz);`、`const gh = groundHeight(w.x, w.z);`、柱脚 `corridorFooting`（`footingH = Math.max(0.18, deckTop - gh + 0.08)`）/ 柱础 `corridorColumnBase` / 柱身 `makeColumn(colH, 0.16)`）逐行搬到同文件、`makeCorridor` 之前的私有 `function corridorColumnPair(seg, width, px, toWorld, colH, deckTop){ … }`（19 行 = 17 行体 + 签名 + 闭括号）。去 4 空格缩进（6/8 → 2/4），令牌逐字节未改。
+- **为什么这么切**：`makeCorridor` 里 `px` 由外层 `for (let k = 0; k <= n; k++){ const t = k / n, px = -len/2 + len*t; … }` 算出、`toWorld` 是本段闭包（依赖 `segCx/segCz/cosA/sinA`）、`seg`/`width`/`colH`/`deckTop` 是函数参数或局部——六样全走形参传入，helper 不靠任何闭包，故可放在模块顶层；`sgn` 遮蔽内层 `const c` 无关；不 import、不导出、不改任何调用方。
+- **回写**：`makeCorridor` 121 → **105 行**（−17 内联 + 1 行调用 `corridorColumnPair(seg, width, px, toWorld, colH, deckTop);`；`px` 计算与 for 头留在原位）；柱列注释行尾补「—— 每对柱的柱脚 / 柱础 / 柱身见同文件 corridorColumnPair（批四十五抽出）」；`src/04-buildings.js` 748 → **754 行**（+6：头注释 3 + 签名 1 + 闭括号 1 + 空行 1；仍 ≤800，不进模块台账）；`corridorColumnPair` 19 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/make-corridor-refactor-20261218.mjs` 写候选文件后做逆变换（helper 体每行 +4 空格还原、调用点还原回原 forEach 17 行、for 头与注释还原）与备份 `outputs/_diag/04-buildings.js.before-cor45-20261218` 逐字节比对一致才落盘；`git diff` 25 增 18 删，全部落在该函数与其紧邻 helper。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'04-buildings.js :: makeCorridor': 121`（降到限内 ⇒ 销账）；G3 超软限函数 63 → **62** 个全部在账且未增长；模块键零改动（4 条）；销账提示「04-buildings.js :: makeCorridor」消失。
+- **数字同步**：模块数仍 119、`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51577 → **51584**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeCorridor` 行、表头 63→62、新增批四十五证据行）已同步。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 62 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint src/04-buildings.js` exit 0；`node --test probe/corridor-support-unit.mjs` 1 pass；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十四：`11j-quality`（帧率自适应 QOS + 静止帧渐进超采样 AA 与指针锁 334 行搬家，`11-loop.js` 2856 → 2523 行只降冻结值）
 
 已经合入。目标：把 `11-loop.js`（2856 行，硬限冻结中）里体量最大的两块自包含状态机——帧率自适应降质 QOS（334 行中的 ~219 行）与静止帧渐进超采样 AA + 指针锁（~115 行）——整簇原样搬到新模块 `src/11j-quality.js`（354 行 ≤800 软限，不进台账），`11-loop.js` 只减不增。
