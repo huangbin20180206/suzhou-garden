@@ -523,45 +523,7 @@ export function makeAquatic(x, z, radius = 5.5, nPad = 46, nLotus = 14){
   /* 近景水道：只装注入，**不碰**下面这个循环的任何一次 rr()/rnd() 与矩阵 ——
      布局指纹逐位不变就靠这一行注释的分量。 */
   installLilyCorridor(MAT.lily);
-  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-  let placed = 0, guard = 0;
-  while (placed < nPad && guard++ < nPad * 8){
-    const a = rr(0, TAU), rad = Math.sqrt(rnd()) * radius;
-    let px = Math.cos(a)*rad, pz = Math.sin(a)*rad * 0.72;
-    /* 2026-09-28：先夹回池内（岸上的落点沿"池心→落点"方向拉回 0.85×岸线内，
-       随机数已抽完、不重抽），再走下面的汀步让位 —— 顺序对随机流的消耗无影响。
-       2026-09-30：edge 参 —— 0.85 只保证**中心**在池里；池腰窄处（岸线 ~4m）0.15×岸线
-       只有 0.6m，兜不住最大 0.775m 的叶盘半径 ⇒ 边缘探上岸（实测 2 片越 0.39/0.18m，
-       老黄："睡莲长到草皮上"）。取 min(0.85×岸线, 岸线 − 叶盘半径 − 0.1)：
-       宽处行为不变（0.85 仍是较小值），窄处按边缘收。
-       ⚠️ 叶盘 scale 的 rr(0.62,1.25) 在这之后才抽 —— 不能为拿"每片真实半径"去动抽数顺序
-          （错位=全场景布局漂移，铁律 1），这里按最大可能半径 0.775 保守收。 */
-    const cl = clampAquaticToPond(x, z, px, pz, 0.775); px = cl.x; pz = cl.z;
-    /* ⚠️ 汀步在 z≈5.6 的一条直线上（见 makeSteppingStones），叶盘压上去必然与石板穿模
-       （用户实拍：石板从叶盘中间穿出来）。这里按**标称石位**让开 0.8m ——
-       不去引用那块列表，是因为它的随机数消耗顺序不能动（一动整场景的随机布局都会变）。 */
-    const wx = x + px, wz = z + pz;
-    if (Math.abs(wz - 5.6) < 0.80 && wx > -4.4 && wx < 7.4) continue;
-    p.set(px, CFG.water + 0.055 + rr(0, 0.075), pz);   // 同 makePondPads：高度差拉开（rr 调用次数不变）
-    q.setFromEuler(new THREE.Euler(0, rr(0, TAU), 0));
-    const scVal = rr(0.62, 1.25);
-    s.setScalar(scVal);
-    /* L515 只按中心让开 ±0.80，大叶盘半径达 0.775m 时边沿仍会搭到汀步（i=18@4.684）：
-       在全部 rr 抽完后再按真实半径确定性北移，零随机流偏移。 */
-    const padR2 = scVal * 0.62;
-    if (Math.abs(wz - 5.6) < 0.62 + padR2 && wx > -4.2 - padR2 && wx < 7.2 + padR2){
-      const cl2 = clampAquaticToPond(x, z, px, (5.6 - 0.66 - padR2) - z, padR2);
-      px = cl2.x; pz = cl2.z;
-      p.x = px; p.z = pz;
-    }
-    m.compose(p, q, s); pads.setMatrixAt(placed, m);
-    /* 2026-09-30 提亮一档（老黄："正常荷花池该有的鲜绿大圆盘"，旧版读作"灰绿破盘子"）：
-       亮度 0.26~0.42 → 0.40~0.60、饱和 0.28~0.5 → 0.34~0.54。
-       ⚠️ 只改区间、rr() 次数与顺序一个不动 —— 全局随机流不漂（铁律 1）。 */
-    pads.setColorAt(placed, new THREE.Color().setHSL(0.27, rr(0.34, 0.54), rr(0.40, 0.60)));
-    addPerchingAnchor('leaf', pads, placed);
-    placed++;
-  }
+  const placed = placeLilyPads(pads, x, z, radius, nPad);   // 批六十六：原 L526–564（39 行叶盘散布 while）原样抽去同文件私有 placeLilyPads
   pads.count = placed;
   pads.instanceMatrix.needsUpdate = true;
   if (pads.instanceColor) pads.instanceColor.needsUpdate = true;
@@ -622,24 +584,7 @@ export function makeAquatic(x, z, radius = 5.5, nPad = 46, nLotus = 14){
        焊完之后显隐只能整组开关、也不再跟着季节走（实测合并后 stemMeshes=1、
        visible=true 恒为真 ⇒ 春季照样一排光杆）。与 09-lights 里 INSTANCE_MERGE_SKIP_MATS
        那条注释是同一个道理：身份本身带语义的网格不能焊。 */
-    if (INST){
-      stemInst.setMatrixAt(i, im4.compose(iv.set(fx, CFG.water + stemH/2, fz), iq, is.set(1, stemH, 1)));
-    } else {
-    const stemM = mesh(new THREE.CylinderGeometry(0.026, 0.040, stemH, 12), MAT.lotusStem, { name:'lotusStem' });
-    stemM.userData.noMerge = true;
-    stemM.position.set(fx, CFG.water + stemH/2, fz);
-    g.add(stemM);
-    }
-    // 花萼/花托（2026-09-29 修"花与杆硬接显歪"）：小绿萼盖住杆顶与花的交接缝，
-    // 顺带把"花瓣外圈外翻造成的视觉偏斜"读成自然倒垂
-    if (INST){
-      calyxInst.setMatrixAt(i, im4.compose(iv.set(fx, fy - 0.028, fz), iq, is.set(1, 1, 1)));
-    } else {
-    const calyx = mesh(new THREE.CylinderGeometry(0.018, 0.052, 0.075, 10), MAT.lotusStem, { name:'lotusCalyx' });
-    calyx.userData.noMerge = true;
-    calyx.position.set(fx, fy - 0.028, fz);
-    g.add(calyx);
-    }
+    lotusStalkCalyx(g, i, fx, fy, fz, stemH, INST, stemInst, calyxInst, im4, iq, iv, is);   // 批六十六：原 L625–642（18 行花梗/花萼实例或逐 Mesh）原样抽去同文件私有 lotusStalkCalyx
     let slot = 0;
     const ring = (n, tilt, radiusOut, phase) => {
       for (let k = 0; k < n; k++){
@@ -676,4 +621,74 @@ export function makeAquatic(x, z, radius = 5.5, nPad = 46, nLotus = 14){
     g.add(stemInst, calyxInst);
   }
   return g;
+}
+
+/* 批六十六：睡莲叶盘散布（原 makeAquatic 内联 L526–564，39 行，原缩进逐行搬出、逐令牌未改）。
+   while 循环内 rr()/rnd() 抽取次序与让位规则原样不动（全局随机流位置一位不差，铁律 1）；只写形参 pads，
+   只读形参 x/z/radius/nPad 与顶层 THREE / rr / rnd / TAU / CFG / clampAquaticToPond / addPerchingAnchor；返回 placed。 */
+function placeLilyPads(pads, x, z, radius, nPad){
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+  let placed = 0, guard = 0;
+  while (placed < nPad && guard++ < nPad * 8){
+    const a = rr(0, TAU), rad = Math.sqrt(rnd()) * radius;
+    let px = Math.cos(a)*rad, pz = Math.sin(a)*rad * 0.72;
+    /* 2026-09-28：先夹回池内（岸上的落点沿"池心→落点"方向拉回 0.85×岸线内，
+       随机数已抽完、不重抽），再走下面的汀步让位 —— 顺序对随机流的消耗无影响。
+       2026-09-30：edge 参 —— 0.85 只保证**中心**在池里；池腰窄处（岸线 ~4m）0.15×岸线
+       只有 0.6m，兜不住最大 0.775m 的叶盘半径 ⇒ 边缘探上岸（实测 2 片越 0.39/0.18m，
+       老黄："睡莲长到草皮上"）。取 min(0.85×岸线, 岸线 − 叶盘半径 − 0.1)：
+       宽处行为不变（0.85 仍是较小值），窄处按边缘收。
+       ⚠️ 叶盘 scale 的 rr(0.62,1.25) 在这之后才抽 —— 不能为拿"每片真实半径"去动抽数顺序
+          （错位=全场景布局漂移，铁律 1），这里按最大可能半径 0.775 保守收。 */
+    const cl = clampAquaticToPond(x, z, px, pz, 0.775); px = cl.x; pz = cl.z;
+    /* ⚠️ 汀步在 z≈5.6 的一条直线上（见 makeSteppingStones），叶盘压上去必然与石板穿模
+       （用户实拍：石板从叶盘中间穿出来）。这里按**标称石位**让开 0.8m ——
+       不去引用那块列表，是因为它的随机数消耗顺序不能动（一动整场景的随机布局都会变）。 */
+    const wx = x + px, wz = z + pz;
+    if (Math.abs(wz - 5.6) < 0.80 && wx > -4.4 && wx < 7.4) continue;
+    p.set(px, CFG.water + 0.055 + rr(0, 0.075), pz);   // 同 makePondPads：高度差拉开（rr 调用次数不变）
+    q.setFromEuler(new THREE.Euler(0, rr(0, TAU), 0));
+    const scVal = rr(0.62, 1.25);
+    s.setScalar(scVal);
+    /* L515 只按中心让开 ±0.80，大叶盘半径达 0.775m 时边沿仍会搭到汀步（i=18@4.684）：
+       在全部 rr 抽完后再按真实半径确定性北移，零随机流偏移。 */
+    const padR2 = scVal * 0.62;
+    if (Math.abs(wz - 5.6) < 0.62 + padR2 && wx > -4.2 - padR2 && wx < 7.2 + padR2){
+      const cl2 = clampAquaticToPond(x, z, px, (5.6 - 0.66 - padR2) - z, padR2);
+      px = cl2.x; pz = cl2.z;
+      p.x = px; p.z = pz;
+    }
+    m.compose(p, q, s); pads.setMatrixAt(placed, m);
+    /* 2026-09-30 提亮一档（老黄："正常荷花池该有的鲜绿大圆盘"，旧版读作"灰绿破盘子"）：
+       亮度 0.26~0.42 → 0.40~0.60、饱和 0.28~0.5 → 0.34~0.54。
+       ⚠️ 只改区间、rr() 次数与顺序一个不动 —— 全局随机流不漂（铁律 1）。 */
+    pads.setColorAt(placed, new THREE.Color().setHSL(0.27, rr(0.34, 0.54), rr(0.40, 0.60)));
+    addPerchingAnchor('leaf', pads, placed);
+    placed++;
+  }
+  return placed;
+}
+
+/* 批六十六：花梗 + 花萼安置（原 makeAquatic 内联 L625–642，18 行，原缩进逐行搬出、逐令牌未改）。
+   INST 真：stemInst/calyxInst.setMatrixAt(i, im4.compose(iv.set(…), iq, is.set(…)))；INST 假：mesh(…, MAT.lotusStem, { name })
+   + userData.noMerge + position.set + g.add。只额外读循环索引 i（作 InstancedMesh.setMatrixAt 的实例槽），与调用方矩阵/向量临时件和 g 一并走形参；名称与尺寸原样。 */
+function lotusStalkCalyx(g, i, fx, fy, fz, stemH, INST, stemInst, calyxInst, im4, iq, iv, is){
+    if (INST){
+      stemInst.setMatrixAt(i, im4.compose(iv.set(fx, CFG.water + stemH/2, fz), iq, is.set(1, stemH, 1)));
+    } else {
+    const stemM = mesh(new THREE.CylinderGeometry(0.026, 0.040, stemH, 12), MAT.lotusStem, { name:'lotusStem' });
+    stemM.userData.noMerge = true;
+    stemM.position.set(fx, CFG.water + stemH/2, fz);
+    g.add(stemM);
+    }
+    // 花萼/花托（2026-09-29 修"花与杆硬接显歪"）：小绿萼盖住杆顶与花的交接缝，
+    // 顺带把"花瓣外圈外翻造成的视觉偏斜"读成自然倒垂
+    if (INST){
+      calyxInst.setMatrixAt(i, im4.compose(iv.set(fx, fy - 0.028, fz), iq, is.set(1, 1, 1)));
+    } else {
+    const calyx = mesh(new THREE.CylinderGeometry(0.018, 0.052, 0.075, 10), MAT.lotusStem, { name:'lotusCalyx' });
+    calyx.userData.noMerge = true;
+    calyx.position.set(fx, fy - 0.028, fz);
+    g.add(calyx);
+    }
 }
