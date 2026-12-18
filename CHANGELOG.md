@@ -17,6 +17,13 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批七：`04a-hall-furnishing`（厅堂陈设整簇搬家，第四笔还清的模块债）
+
+- **`src/04-buildings.js` 858 → 747 行**：把厅堂陈设簇（原 L15–128，114 行原文：横幅注释 + `HALL_FURNISH_ON` + `makeHallFurnishing`）搬去新文件 **`src/04a-hall-furnishing.js`**（123 行 = 7 行头注释 + 3 行 import + 空行 + 114 行原文）。函数体、注释逐字节未改；唯一改动是 `HALL_FURNISH_ON` 的 `const` 前补 `export`。依赖只有 `THREE` / `mesh` / `box` / `MAT` / `HALL_GLOW`。
+- **调用方零改动**：`08-assemble.js` / `main.js` 仍从 `./04-buildings.js` 取 `makeWaterPavilion` / `makeCorridor` / `makeYuanxiangHall` 等；`04-buildings.js` 原位留 3 行门面（`import { HALL_FURNISH_ON, makeHallFurnishing } from './04a-hall-furnishing.js'` + `export { … }` 同一批绑定），并去掉只被陈设段用到的 `HALL_GLOW` import。
+- **台账只降**：`probe/module-size-guard.mjs` 删去 `'04-buildings.js': 858`（实测 747 ≤ 800，销账）；函数债 `04-buildings.js :: makeYuanxiangHall`（488 行）与 `makeCorridor`（121 行）仍在原处照旧入账 ⇒ 模块债 **19 → 18**、硬限仍 4 个、函数债 63。`docs/DEBT.md` 两张表重算 + 追加批七证据行。
+- **数字同步**：模块 81 → 82（`src/04a-hall-furnishing.js` 入 `sw.js` `MODULES`）；`CACHE` 桶 `suzhou-garden-v79` → `v80`；`srcLines` 50903 → 50915；README / STATUS / STRUCTURE / VERIFICATION 相应数字。全量门数 148 / 快门 53 / 探针 228 不变。
+- **怎么验的**：`import-audit` PASS（82 模块）；`npx eslint .` 0 错；`npm run check` PASS；`module-size-guard` ALL PASS（G2 18 个、G3 63 个全部入账）；`sw-module-unit` 5 pass；`npm test`（无头真页面 smoke）57 项 ALL PASS；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17、`gate-tags-unit` 12、`ux-pure-unit` 33、`gate-count-sync`、`docs-sentinel` 全过。真 GPU 全量对批七后的树尚未重跑。
 ### 2026-12-18 · 硬化批六：`01c-textures-flora`（花木/器物/宫灯贴图整簇搬家，第三笔还清的模块债）
 
 - **`src/01b-textures.js` 881 → 529 行**：把尾部花木/器物/宫灯贴图簇（原 L525–881，357 行原文，含其横幅注释）搬去新文件 **`src/01c-textures-flora.js`**（365 行 = 7 行头注释 + 2 行 import + 空行 + 357 行原文）：`makeWillowCurtainTex` / `makePeachPetalTex` / `makeLotusPetalTex` / `makePlumPetalTex` / `makePlumBarkTex` / `makeBlueWhiteTex` / `makePalaceSilkTex` / `makeLampGlowTex` 与 4 个懒缓存 `_peachPetalTex` / `_lotusPetalTex` / `_plumPetalTex` / `_plumBarkTex`（函数体、注释逐字节未改；`export` 关键字原样随行）。只依赖 `THREE` 与 `mulberry32` / `TAU`（局部固定种子，不碰全局随机流 `rnd()` / `rr()`）。
