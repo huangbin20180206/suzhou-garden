@@ -96,7 +96,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '15c-horse-life.js :: (anon#18)': 236,   // 2026-12-18 批二十二：前移 369 行搬走、前面少了 3 个短匿名函数 ⇒ 序号 21→18（loadStableHorses 内 tinkerBuffer().then 回调，函数体与冻结值不变）
   '15c-horse-life.js :: (anon#19)': 233,   // 2026-12-18 批二十二：同上，序号 22→19（嵌套 parse 回调，函数体不变）
   '15d-carriage.js :: makeCarriage': 257,
-  '15i-stable-road.js :: makeStableExitRoad': 121,
   '15i-stable-road.js :: makeStableRoad': 511,
   '15e-stable.js :: makeStable': 537,
   '15j-garden-flora.js :: huajieTex': 152,   // 2026-12-18 批十九：随搬家改归属键（函数体未改，冻结值不变）

@@ -17,6 +17,18 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次四十六：`15i-stable-road` `makeStableExitRoad` 抽私有 `stableExitBed`（121 → 98 行，函数债 62 → 61）
+
+已经合入。目标：函数债第二笔销账。`makeStableExitRoad` 121 行只超函数软限（120）一行，文件 762 行 ≤800 不在模块台账——同批四十五，原地抽同文件私有小工，把第 ① 段垫层（勾缝底）IIFE 块整块搬出，`makeStableExitRoad` 降到 98 行入限销账。
+
+- **搬了什么**：`src/15i-stable-road.js` 原 L72–96（`/* ① 垫层（勾缝底） */` + `{ … }` 块，25 行：`N=140` 双顶点中线 `mid`、`frameAt(i/N)` 取 `p`/`side`、`p.clone().addScaledVector(side, s * HW)`、`groundHeight(q.x, q.z) + 0.030`、`nearEntry((c0.x+c1.x)/2, (c0.z+c1.z)/2, PAD_ROAD)` 跳扇区、`BufferGeometry` 顶点/索引/法线、`MeshStandardMaterial 0x9B958A`、`registerWeatherRoles(mat, { snow: 1, wet: 1 })`、`g.add(mesh(geo, mat, { name: 'stableExitBed', cast: false, receive: true }))`）逐行抽成同文件、`makeStableExitRoad` 之后 `stableRoadLampSpots` 注释之前的私有 `function stableExitBed(g, frameAt, nearEntry, padRoad, hw){ … }`（24 行 = 22 行体 + 签名 + 闭括号）。
+- **为什么这么切**：块头 `{` 是纯 IIFE 作用域块（只建局部 `pos/idx/mid/geo/mat`，出口只有 `g.add(...)` 副作用），零 `return`/`break` 外跳；它闭包用到外层的只有 `frameAt`、`nearEntry`、`PAD_ROAD`、`HW` 四名（`THREE`/`groundHeight`/`mesh`/`registerWeatherRoles` 是模块级 import），四样 `frameAt/nearEntry` 与 `PAD_ROAD/HW` 全走形参传入、不靠闭包。随机流 `r2`/`jit` 与 `curve` 不在此块内（在 ② 石板里），抽出后随机数抽取顺序零变化 ⇒ 几何布局指纹不漂。
+- **回写**：调用点 `let g` 之后、`/* ② 石板 */` 之前改为一行 `stableExitBed(g, frameAt, nearEntry, PAD_ROAD, HW);`（上一行注释 `/* ① 垫层（勾缝底）—— 见同文件 stableExitBed（批四十六抽出） */`）；抽出体每行去 2 空格缩进、`HW`→`hw`、`PAD_ROAD`→`padRoad`，其余令牌与注释逐字节未改；`makeStableExitRoad` 121 → **98 行**；`src/15i-stable-road.js` 762 → **767 行**（+5，仍 ≤800）；`stableExitBed` 24 行 < 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-stableexitbed-20261218.mjs` 写出候选 `outputs/_diag/15i-stable-road.candidate-cor46-20261218.js` 前做逆变换（helper 体每行 +2 空格、`hw→HW`、`padRoad→PAD_ROAD`、调用点还原回原 IIFE 块）与备份 `outputs/_diag/15i-stable-road.js.before-cor46-20261218` 逐字节比对一致；`git diff --stat` 1 file changed, 30 insertions(+), 25 deletions(-)，全部落在 `makeStableExitRoad` 第 ① 段与其紧邻 helper。
+- **补记（批四十五 DEBT 表整段回滚）**：批四十五的 `docs/DEBT.md` 同步脚本先逐条 `replace` 内存副本、后又对同一文件做整段 `edits.push({file,to})` 整文覆盖，覆盖把前面的表头 63→62 与删 `makeCorridor` 行两步冲掉，落盘的只有批四十五证据行；故 `module-size-guard` G3 当时按守卫表已是 62 个，但 `docs/DEBT.md` 函数表仍是 63 行（含 `makeCorridor`、`makeStableExitRoad` 两行）。批四十六同一笔在 DEBT 上一次补齐：表头 63→**61**、删 `makeCorridor` 与 `makeStableExitRoad` 两行，脚本并加 `verify-debt46` 自证（DEBT 函数表 61 行与 `module-size-guard.mjs` 函数台账逐条 `module :: name → n,` 对照 0 缺失）。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'15i-stable-road.js :: makeStableExitRoad': 121`（降到限内 ⇒ 销账）；G3 超软限函数 62 → **61** 个全部在账未增；模块键零改动（4 条：11-loop 2523 / 12-env 1879 / 16-actors 1314 / 16s-actor-stage 1244），`makeStableRoad` 511 行仍留账未动。
+- **数字同步**：模块数仍 119、`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51584 → **51589**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `makeStableExitRoad` 行、表头 62→61、新增批四十六证据行）已同步。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 61 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint src/15i-stable-road.js` exit 0；`node --test probe/art-license-unit.mjs` pass；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十五：`04-buildings` `makeCorridor` 抽私有 `corridorColumnPair`（121 → 105 行，函数债 63 → 62 首笔销账）
 
 已经合入。目标：函数债第一笔销账。`makeCorridor` 121 行只超函数软限（120）一行，且文件 748 行 ≤800 不在模块台账——最小切法不是搬新模块，而是把其中最大的一段内联循环体（柱列 `[-1, 1].forEach(sgn=>{ … })` 17 行）抽成同文件私有小工，`makeCorridor` 降到 105 行入限销账。

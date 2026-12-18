@@ -69,31 +69,8 @@ export function makeStableExitRoad(){
      那一小段（z≈7.0）才开始铺，接缝离进园路边 5cm，读作"出门口就分岔"。 */
   const PAD_ROAD = HW + 0.37 + 0.05;
 
-  /* ① 垫层（勾缝底） */
-  {
-    const N = 140, pos = [], idx = [], mid = [];
-    for (let i = 0; i <= N; i++){
-      const { p, side } = frameAt(i / N);
-      mid.push(p);
-      for (const s of [1, -1]){
-        const q = p.clone().addScaledVector(side, s * HW);
-        /* 垫层抬升 0.045 → 0.030：它与进园路的垫层同厚、同色，在"接缝露出来的那几厘米"
-           里会共面打架（旧版就是这样）。低 1.5cm 就不可能再与它同平面。 */
-        pos.push(q.x, groundHeight(q.x, q.z) + 0.030, q.z);
-      }
-    }
-    for (let i = 0; i < N; i++){
-      const c0 = mid[i], c1 = mid[i + 1];
-      if (nearEntry((c0.x + c1.x) / 2, (c0.z + c1.z) / 2, PAD_ROAD)) continue;
-      const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setIndex(idx); geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x9B958A, roughness: 0.98, metalness: 0.0 });
-    registerWeatherRoles(mat, { snow: 1, wet: 1 });
-    g.add(mesh(geo, mat, { name: 'stableExitBed', cast: false, receive: true }));
-  }
+  /* ① 垫层（勾缝底）—— 见同文件 stableExitBed（批四十六抽出） */
+  stableExitBed(g, frameAt, nearEntry, PAD_ROAD, HW);
 
   /* ② 石板：三列错缝（同进园那条的读感，逐块抖动只在色调/长度上） */
   {
@@ -152,6 +129,34 @@ export function makeStableExitRoad(){
   /* 写意艺术处理（art-license 'stable'）：整条出园路都只为马车进出而铺，组上打标即可。只写 userData。 */
   markArtLicense(g, 'stable');
   return g;
+}
+
+/* 出园新路 ① 垫层（勾缝底）—— 批四十六（2026-12-18）从 makeStableExitRoad 原样抽出成私有函数：
+   只是把三个外层局部（frameAt / nearEntry / PAD_ROAD）与 HW 改为形参，余逐令牌未改；
+   抽它是因为 makeStableExitRoad 121 行只超函数软限（120）一行，抽出后 97 行入限销账。 */
+function stableExitBed(g, frameAt, nearEntry, padRoad, hw){
+  const N = 140, pos = [], idx = [], mid = [];
+  for (let i = 0; i <= N; i++){
+    const { p, side } = frameAt(i / N);
+    mid.push(p);
+    for (const s of [1, -1]){
+      const q = p.clone().addScaledVector(side, s * hw);
+      /* 垫层抬升 0.045 → 0.030：它与进园路的垫层同厚、同色，在"接缝露出来的那几厘米"
+         里会共面打架（旧版就是这样）。低 1.5cm 就不可能再与它同平面。 */
+      pos.push(q.x, groundHeight(q.x, q.z) + 0.030, q.z);
+    }
+  }
+  for (let i = 0; i < N; i++){
+    const c0 = mid[i], c1 = mid[i + 1];
+    if (nearEntry((c0.x + c1.x) / 2, (c0.z + c1.z) / 2, padRoad)) continue;
+    const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x9B958A, roughness: 0.98, metalness: 0.0 });
+  registerWeatherRoles(mat, { snow: 1, wet: 1 });
+  g.add(mesh(geo, mat, { name: 'stableExitBed', cast: false, receive: true }));
 }
 
 /* ── 路旁石灯笼的**桩位表**（2026-11-11 抽出，纯函数）───────────────────────────
