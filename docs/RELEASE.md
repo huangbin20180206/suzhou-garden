@@ -118,3 +118,9 @@ gh api "repos/$REPO/branches/master/protection" -q '.required_status_checks.cont
 | `tag vX 与 package.json 版本 Y 不一致` | tag 打错了提交 | `git tag -d vX && git push origin :refs/tags/vX`，在正确提交上重跑 `node tools/release.mjs` |
 | `CHANGELOG.md 里没有 [x.y.z] 段` | 漏写更新日志 | 补段、提交、再打 tag |
 | `Branch "vX" is not allowed to deploy to github-pages` | Pages 环境默认只允许默认分支 | Settings → Environments → github-pages → Deployment branches and tags，加规则 `v*` |
+## 六、小步发布与回滚（2026-12-17 工程治理起）
+
+- **PR / 提交粒度上限（软约束，评审用）**：一次改动约 **≤15 个文件、≤600 行 diff**（纯搬家的模块拆分与文档瘦身可按批次分开提交，拆分的每一批单独可回滚）。超了先拆成"纯搬家 / 行为修改 / 文档同步"几笔 —— 混在一笔里出问题时分不清是谁的锅。
+- **小步发布节奏**：`[Unreleased]` 里每条改动自带"怎么验"；攒够一个可讲的改动就发一个 patch 版本（`x.y.Z`），不攒大版本。发版仍是上面的三步：改版本 → `node tools/release.mjs` → 推 tag；**不要**手工改 `dist/` 或 `sw.js` 的缓存桶来"顺便发布"。
+- **发布说明只读主文件**：`CHANGELOG.md` 只保留 `[Unreleased]` 的最近滚动窗口与最近两版（当前 1.3.0 / 1.2.0）；`tools/release.mjs --notes <ver>` 只解析主文件，更早的说明见 `docs/archive/CHANGELOG-2026-12.md` 与 `docs/archive/CHANGELOG-1.1.0-and-older.md`（归档只读，不再改动）。
+- **回滚**：线上出问题优先 `git revert <commit>`（纯搬家批次回滚 = 把新文件删掉、把 import 行换回原声明，行为基线不用动）；Pages 部署可在 Actions 里对上一个好提交重跑 `release.yml`；PWA 客户端若缓存了坏版本，`sw.js` 的 `CACHE` 桶名一升就会清旧桶（改 `MODULES` 成员变化时本来就要升）。回滚后照常跑 `node probe/verify-all.mjs --changed` 与 `npm run check` 确认引用没断。

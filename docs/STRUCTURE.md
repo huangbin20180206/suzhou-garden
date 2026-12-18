@@ -1,0 +1,187 @@
+<!-- status: active · last-verified: 2026-12-17 · owner: Hark -->
+
+# 项目结构与代码地图
+
+> 本卷由 2026-12-17 从 README.md 切出，是持续维护的现行卷：完整目录树、目录内各文件职责、探针清单与 `src/` 代码地图。拆模块的两条破环通则见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
+
+```
+suzhou-garden/
+├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/，拆分经过见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）
+├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：`import` 装配（顺序 = 全站求值顺序）+ 抽屉接线 + 启动兜底/看门狗
+├─ src/                  场景代码 78 个模块（2026-12-14 polish22 增 11f-yuanqian；2026-12-11 polish19 增 07b-farwater、15g-swing；行数为 2026-12-13 实数 48973；`src/00c-ux.js` 片尾 `DEMO_STATS` 的 `srcLines` 由 `gate-count-sync` 按实际行数核对），按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+│                        ⚠️ 模块**顶层**代码在 import 时就会跑 —— 加东西前先读 ENGINEERING-NOTES.md 附录的「拆模块的两条破环通则」
+│                        ⚠️ 14-props（园林陈设）模块**顶层**建材质/贴图时**不得消耗全局随机流**
+│                        （`makeInkWashTex(私有 mulberry32)` 就是为此加的形参），否则其后
+│                        所有抽样整体前移、全园布局漂且不报错（layout-fingerprint 会报"新增/消失"）
+├─ vendor.js             esbuild 打包的 three r184 + addons 本地 ESM（零 CDN，含 Draco/KTX2/Meshopt 解码器）
+├─ sw.js                 Service Worker：代码类 network-first（改了即所见）+ 资产 cache-first（PWA 离线；策略见 2026-09-23 修正）
+├─ manifest.webmanifest  PWA 清单（独立窗口 / 主题色 / SVG 图标）
+├─ build-entry.js        vendor 打包入口（新增 addon 时在这里补一行）
+├─ assets/               约 2.7 MB · 5 个 GLB（贴图已重编码压缩）：锦鲤 / 龟 / 荷 / 芭蕉 / 金刚鹦鹉
+│                        ＋ thunder.mp3（懒加载的点缀音效）。其余全部程序化生成
+├─ probe/                探针 228 个 .mjs：门禁 / 审计 / 样张 / 诊断（串行跑，并行会争渲染资源）
+│                        ⚙️ 一次性诊断脚本归档在 `probe/_attic/<日期>/`（不入库，搬回原路径即复原）
+│  ├─ verify-all.mjs     **一条命令串行跑全部 148 道门**（`npm run verify`，≈90m，2026-10-13 实测 91 分钟；门数以它的 SUITES 表为准）
+│  ├─ check.mjs          语法门禁：index.html 只许一行入口 src/main.js + src/*.js 逐个 node --check + no-undef
+│  ├─ codeonly-unit.mjs  语法判定单元门禁：`_codeonly.mjs` 的"什么算引用"契约（判宽=假红、判窄=假绿，两个方向都静默）
+│  ├─ import-audit.mjs   拆分守卫（4 条判据，见 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）：漏 import / 给 import 绑定赋值 /
+│  │                     引用入口 src/main.js 专有名字 —— 后两类都是**运行期才炸或完全静默**的
+│  ├─ _codeonly.mjs      ⚙️ 工具：check / import-audit / _extract-section 共用的"语法判定"单点（改它必跑 codeonly-unit）
+│  ├─ _extract-section.mjs ⚙️ 工具（2026-10-31 起退役，已无内联模块）：按原节号把内联模块的一段抽成 src/NN-*.js
+│  ├─ preload-manifest-sync.mjs **预载清单一致性（7 项判据 + 4 条负例自检）**：sw.js 的 GLBS
+│  │                     与 13-preload 的 PRELOAD_MANIFEST 必须**同一批**（双向差集 + bytes
+│  │                     对磁盘 + SHELL 完整性）。纯 node、<1s。守的是一条写在两个文件注释里、
+│  │                     此前**无人把守**的红线：2026-10-02 加金刚鹦鹉时只改了 13 漏了 sw.js，
+│  │                     而当时全套门禁全绿（check 遍历的就是清单本身 ⇒ 看不见"少了一件"），
+│  │                     危害是**装成 PWA 后断网首开少一只鹦鹉**（required:false ⇒ 更静默）
+│  ├─ pwa-cache.mjs      PWA 离线（缓存隔离 + 旧版本预热 + 真实 SW 更新 + 新版未经预热即断网 + 10 项资源 + 五类 GLB）
+│  ├─ smoke.mjs          57 项无头回归（自带 http 服务 + Playwright）
+│  ├─ wind-trajectory.mjs 风场轨迹门禁（6 项，纯数学）：轨迹是"细长条"还是"椭圆"（2026-09-18 的"植物打转"）
+│  ├─ shadow-cover.mjs   阴影视体覆盖门禁（16 项，纯几何）：园子地面网格点有多少落在 ortho 盒外
+│  │                     ⚠️ 判据**不能**用像素 —— 暴雨雨丝逐帧随机，任何像素差分都退化成噪点图
+│  ├─ pageerror-guard.mjs 运行时异常守卫（17 项）：**每次交互之后**都查 pageerror +
+│  │                     "同状态连续两帧字节全同 = render 没在跑"判活性 + 像素差判「状态变了画面跟着变没」
+│  ├─ reel-guard.mjs     时光流转门禁（16 项）　├─ lamp-guard.mjs 灯笼照明门禁（11 项）
+│  ├─ mist-guard.mjs     夜雾远山门禁（25 项）：雾里远山不许比天空亮（MeshBasicMaterial 不吃光）
+│  ├─ postcard-guard.mjs 明信片款式门禁（7 项）：钤印/题款；⚠️ 朱砂红必须在**夏季正午**测（秋枫色域重叠）
+│  ├─ sound-guard.mjs    音景分层门禁（22 项）：`Snd.plan(p)` 是纯函数 → 无音频设备也能断言"夏午有蝉、冬没虫"
+│  ├─ guide-guard.mjs    首次引导门禁（18 项）：一半判据在验**它有没有挡别人的路**（全屏 z-index:8 覆盖物）
+│  ├─ wind-audit.mjs     风场审计（16 项）：谁进了风场 / 什么模式 / 多大振幅 / 位移上限 + 灯笼单摆支点实测
+│  ├─ wisteria-color.mjs 紫藤配色门禁（5 项）：花穗渐变**方向**（上浅下深）—— 渐变写反不会有任何报错
+│  ├─ koi-orbit.mjs      锦鲤/泳龟轨道越界门禁（9 项）：按池多边形**逐点**判内外 + 量离岸余量（含凹岸与全抖动区间）
+│  ├─ perch-dragonfly.mjs 停栖蜻蜓门禁（14 项）：锚点是否乘过 instanceMatrix / 定时换点 / 不逐帧漂移 / 冬季隐藏
+│  ├─ stone-audit.mjs    立峰·题名石审计（16 项）：欧拉示性数数**透孔数**、连通分量、瘦/收分/悬挑、卧石长高比与朝向
+│  ├─ stele-legibility.mjs 题名石可读性门禁（8 项）：从 `stele` 近观机位**硬判**首个命中与正面度 +
+│  │                     `gotoViewpoint` 是否把机位自带的 minDist 传下去（否则近观被弹回 9m）
+│  ├─ figure-audit.mjs   人物门禁（服色 + 步态 + 取景）：袍身不许退回近黑剪影、腰带要有明度对比、
+│  │                     同框角色服色要拉开、近景机位不许被 minDistance 弹回 9m、**相机到取景目标不许被遮挡**
+│  │                     （机位靠候选环射线**求解**，不是硬编码偏移）、散步不许退回"站桩滑行"
+│  │                     （均速/前倾/步相/起伏四项）。顺带出 3 张人物样张
+│  ├─ figure-foot-guard.mjs **人物落脚门禁（4 项，纯射线 ~17s，入 quick）**：每个人物脚底必须
+│  │                     贴着他**脚下那个面**（向下打射线取第一个 y<3.0 的命中，跳过屋顶/檐口），
+│  │                     且那个面**不能是水面**；散步的人**沿整条散步区间扫描**（起点对不代表全程对）。
+│  │                     守的是此前**零覆盖**的一类：figure-audit 查服色/道具/取景但不查脚底，
+│  │                     layout-fingerprint 不哈希人物（noMerge）⇒ 2026-10-04 实测抓到两例 ——
+│  │                     品茗的人 y 写死 0、陷进水榭台基 0.62m（1.61m 的人只剩 1.0m 露在外面），
+│  │                     夜步的人散步区间越过游廊端点、有 2.5m 走在池面上。自带负例自检
+│  ├─ refract-guard.mjs  水面真折射门禁（11 项）：把折射贴图读出来，验「鱼真的被渲进了池底贴图」
+│  │                     且「世界 XZ → 纹素的映射方向没反」。两件事都**只能靠读像素**——
+│  │                     状态/几何/贴图尺寸全对，鱼也可能全数"落在"池底上（正交相机的
+│  │                     left/right/top/bottom 是相机空间量，而相机架在池心正上方 → 相机空间
+│  │                     y = 世界z − 3，把世界包围盒直接塞进去会让视锥只盖池南一半）
+│  ├─ refract-coverage.mjs 折射层**覆盖度**门禁（5 项）：正向清单（点名对象必须在层里，删一行标记就红）
+│  │                     + 反向扫描（凡"下探水面 >15cm 且压到池体"却不在层的逐个报出，只放行
+│  │                     **写了理由**的白名单）+ 计数下限。refract-guard 验的是"我想到要看的东西"，
+│  │                     本门验的是"还有谁该在里面"——P2-5 首版就漏了池中立峰水下 1.24m、石矶、
+│  │                     两伴石、三张驳岸石实例网格、石根草叶，状态全对、只有遍历场景才发现
+│  ├─ weather-coverage.mjs 天气名单**覆盖度**门禁（14 项）：谁该积雪 / 该打湿却没被登记。
+│  │                     判据四层 —— G0 自检（把竹竿移出雪表，G1 必须报红：探针自己证明"我能红"）、
+│  │                     G1~G4 名单与标记的**对象身份**比对（零启发式）、G5 阳性对照、
+│  │                     G6 像素行为（同一天气下**只切** uSnowCover：整幅 Δ 证明手段有效 +
+│  │                     石刻 ROI 内有像素被盖白 + 无差异时占比必须为 0 的自证）。
+│  │                     抓到的两处：竹竿 `bambooA/B` 配了 0.85（全表最高）积雪加成却不在雪表里
+│  │                     （那加成从来是死代码）、题名石刻只登记 `wet` 漏了 `snow`
+│  │                     ⚠️ 判据**不能**要求"石头明显变白"：太湖石朝上的面只占 31.6%，雪按
+│  │                     "朝上程度"混白，竖面本来就上不去雪 —— 那是物理事实，不是缺陷
+│  ├─ intro-guard.mjs   开场运镜门禁（22 项）：探针下不自动播、`?intro=1` 从 K0 起飞、
+│  │                     **飞行期间焦点被冻结**（controls.enabled=false + minDistance 放开到 0.2）、
+│  │                     走完 seg 0→2 后落点与 overview 机位吻合（实测 0.00m）、
+│  │                     让位后原地冻结（键盘 K 位移 0.0000m）＋滚轮只让位不位移。
+│  │                     ⚠️ 判"冻结"别用滚轮：滚轮本身就会触发 OrbitControls 变焦
+│  ├─ loading-guard.mjs 加载页门禁（18 项）：结构 7 件齐全、封面图 200、Ken Burns 是慢推（≥5s）、
+│  │                     流光条无限循环、首帧后 `.done` + `pointer-events:none` + 已淡出，
+│  │                     以及**进度必须真的在动**（≥3 个中间宽度、单调不减、终值 100%、≤14 次更新＝
+│  │                     10 个暖编译桶）与阶段名只取自 `WARM_STAGES`、收尾换成「即 将 开 园」。
+│  │                     ⚠️ 主线程在编译期是冻的，`page.evaluate` 轮询抓不到中间态 ——
+│  │                     必须 `addInitScript` 预挂 `MutationObserver`；
+│  │                     ⚠️ `animationDuration` 返回逗号列（"1.1s, 10s"），`parseFloat` 只读第一个
+│  ├─ warmboot-guard.mjs 分帧暖编译门禁（9 项，**自带负例**）：出现「暖机」刻度且在几何合并之后、
+│  │                     本身在真干活（≥3s）、首帧段 ≤800ms（暖 740ms / 老路径 28768ms，Iris Xe 实测）；
+│  │                     负例＝传输层把 `warmBoot()` 换成 `Promise.resolve()` 再跑一遍，
+│  │                     要求它**首帧段 >3000ms** 且「暖机」刻度消失 —— 探针自己证明判据能红；
+│  │                     另钉总时长代价（≤+35%，实测 +261ms）与 program 数膨胀（≤+6，实测 +3）。
+│  │                     ⚠️ 两个配置**各开一个全新 browser**：着色器缓存跨页面复用，
+│  │                     同一 browser 里跑两遍会变成"谁排后面谁快"（首版实测差 5.6 倍）
+│  ├─ random-guard.mjs  偶得随机场景门禁（14 项，600 抽）：三轴组合全合法（`weatherMutexReason` 为空，
+│  │                     **核心**）、非冬不出雪、时辰落在锚点 ±0.6h、相邻不重复、标签三段式且与三轴
+│  │                     一致（防"抽 A 报 B"）、四季四时段都抽得到、时段加权方向对（暮/夜 > 正午）、
+│  │                     夜里晴+雾占比高于白天。⚠️ 代码里 `nightish` **只认 `time==='night'`**，
+│  │                     把 dusk 并进"夜"会假红（首版 68% vs 69% 就是这么来的）；
+│  │                     ⚠️ 比例类判据 120 抽只有 ~2σ、600 抽才 ~6σ
+│  ├─ lampvol-guard.mjs 丁达尔体积光门禁（28 项，需 `?tier=high`）：5 盏各 1 光团 + 1 光斑、
+│  │                     几何必须是 **SphereGeometry**（退回 ConeGeometry 即红）且基半径 1
+│  │                     （否则 volR 不再等于世界半径）、光团与灯内点光源**同父级且同高**
+│  │                     （防改挂到挂点 pivot）、光斑平躺圆形、uLamp 随时段 / uRain 随天气 /
+│  │                     色温暖橙、**地面光斑那份材质也同步**；再加阳性对照（冻风 + 冻光团自身
+│  │                     湍流时钟后，只把 uLamp 归零 → 灯周变暗 6.2σ、热点落在光团格、
+│  │                     局部信号 15× 全幅＝不是全屏洗白）。⚠️ 三条踩过的坑：窗口要对准**光团球心**
+│  │                     （`lanternGroups` 存的是挂点、比灯体高 45px）；必须冻风（不冻时局部噪声
+│  │                     5.1 luma > 信号 1.45）；噪声估计要用稳健 σ 而非**极差**（极差随样本数
+│  │                     单调增长＝自己加码，4 样本 ×3 等于要求 10σ）
+│  ├─ willow-audit.mjs   柳冠俯视闭合度审计（8 扇区 × 3 环带射线覆盖率）
+│  ├─ pwa-cache.mjs      PWA 专项：缓存隔离 + 断网启动 + 四模型挂载验证
+│  ├─ pwa-cold-restart.mjs PWA 冷启动：持久化 profile 在线预热 → 关浏览器 → 断网重载
+│  ├─ _coverage-audit.mjs / _snow-diag.mjs    **只读诊断**（不入链）：名单覆盖度的人肉清单 + 雪注入取证
+│  ├─ _program-audit.mjs / _program-count.mjs **只读诊断**（不入链）：首帧 63 个 shader program 的
+│  │                     归因（cacheKey 逐 token 拆分 / usedTimes 分活孤儿 / 折射开关对照）。
+│  │                     结论见 PITFALLS §30；`compileAsync` 已实测为负优化，别再试
+│  ├─ hero-shot.mjs      特置立峰样稿：晨/午/暮 + 近景 + 隔离样张，并量测"漏透率"
+│  ├─ visual-check.mjs   视觉验收样稿：紫藤 / 荷花低视角 / 竹林 / 灯笼 / 柳树 / 芭蕉 · 静风 vs 狂风同机位
+│  ├─ shots-round8.mjs   第八轮样张：锦鲤俯视 / 收腰特写 / 立峰·题名石 / 两只停栖蜻蜓近景
+│  ├─ asset-shots.mjs    资产样张批次（`[outDir]` 可指定输出目录）
+│  ├─ boot-diag.mjs      启动延迟链**到达时刻**诊断（`deferBoot` 大件没插队时会 165s 才到位）
+│  ├─ _p02-tdz.mjs       ⚙️ 工具：把启动期 pageerror 的**完整栈**打出来（smoke 只打 message，
+│  │                     而 "Cannot access 'X' before initialization" 这类消息**不带行号**，
+│  │                     十几个模块里谁在顶层读了谁，靠猜必错 —— 拆模块时靠它定位了 5 处环）
+│  ├─ stele-block.mjs    遮挡物 + 地表剖面诊断（竖扫报首个命中体/法线/命中点，沿法线竖直下探得地表高度）
+│  ├─ stele-viewpoint.mjs 近观机位求解：300 候选 × 逐高度射线打分，选正面度最优
+│  ├─ stele-station.mjs  机位**端到端**落位验证：真调 `gotoViewpoint` 后量实际相机距离（慢 ~3min，不入链）
+│  ├─ stele-clean.mjs    净室可读性验证（关掉草地/棱面干扰，单独量刻字对比度）
+│  ├─ scene-survey.mjs   浮空/残留物普查：遍历可见网格筛"整块悬空且小"的候选（几何核对视觉模型误报用）
+│  ├─ pixel-probe.mjs    渲染后**像素**取样（字色对比度的量化判据，眼睛给不出 RGB 差值）
+│  ├─ crop-zoom.mjs      局部裁切放大：`<in.png> <out.png> [x0 y0 w h zoom]`（本机无 PIL，放大样张靠它）
+│  ├─ glb-profile.mjs    GLB 顶点高度剖面（直接解 GLB 容器读 POSITION）：定位花瓣/叶盘所在高度
+│  ├─ palette-ref.mjs    参考图调色板取样：headless canvas 解码照片，按色相分出花/叶并沿穗分带统计
+│  ├─ figure-palette.mjs 画风参考图的**服色**取样：按 HSV 色相分桶统计高饱和像素（=衣着），
+│  │                     报各桶均值/受光/背光 + 背景明度 + "衣色 vs 背景暗部"的对比预算（0~1 归一化裁剪）
+│  ├─ repack-glb.mjs     GLB 贴图离线重编码（`--apply` 先备份再覆盖 `assets/`）
+│  └─ serve.mjs          零依赖静态服务器（默认 8935）
+├─ outputs/              开发证据（**未入库**，见 .gitignore）：审计 / 分析 / 交接文档 + 迭代截图
+│  └─ _attic/2026-09-18/ 一次性诊断探针归档（**未物理删除**，搬回同名路径即复原；清单见该目录 MANIFEST.md）
+│     └─ 2026-09-20/      同上（拆模块时的一次性诊断：绑定赋值扫描 / 四类 GLB 挂载计数）
+└─ docs/                 现行文档（顶层 11 篇，带 status: active 状态头）+ archive/（历史只读，含 ROADMAP-2026）+ gate-evidence/（证据）+ 4 张配图
+                           → 现状看 docs/STATUS.md；规则看根目录 AGENTS.md（CLAUDE.md 只是指向它的薄壳）
+```
+
+## 代码地图
+
+`src/` 按**原节号**命名的 78 个模块（每个文件顶部带导航注释；`index.html` 只剩 CSS + DOM + 一行模块入口，装配在 `src/main.js`）。
+
+⚠️ 模块**没有**作用域隔离：`src/*.js` 顶层代码在 `import` 时就会跑，且模块之间**不共享词法世界** ——
+在 src 里引用内联脚本里定义的名字不会报错，只会静默 `undefined`（被 `.catch()` 吞掉就是"GLB 静默不加载"）。
+加东西前先读 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录「拆模块的两条破环通则」（原文留档于 [ROADMAP-2026.md](archive/ROADMAP-2026.md) 的「单文件拆模块」）。
+
+| 节 | 内容 |
+|---|---|
+| 0 · 配置与工具 | `CFG` 常量、可复现随机 `mulberry32`（固定种子，每次刷新形态一致）、启动失败兜底、`BOOT` / `bootMark` |
+| 0d · 上下文恢复（`src/00d-ctx.js`） | 2026-11-28：WebGL 上下文丢失/恢复协调内核（纯逻辑）。所有者 pmrem→shadow→water→post→canvas 逐类恢复、失败隔离、多次恢复不增长；逃生口 `?ctxrestore=0` 回旧接线；门禁 `context-restore-guard` |
+| 1 · 材质库 | Canvas 程序化贴图（筒瓦/青砖/草地/池底/匾额/水墨/太湖石/水波法线/**桃花瓣**）+ 天气角色注册 + 风场注入 |
+| 2 · 渲染器 / 相机 / 控制器 | GPU 档位、像素预算、超采样、OrbitControls、天空球（含长曝光星轨相位 `uStarRot`） |
+| 3 · 通用构件工厂 | 中式屋顶（起翘/脊/瓦）、斗拱、窗格四式、挂落、美人靠、墙段、匾额对联 |
+| 4 · 建筑 | 远香堂 / 水榭 / 游廊 |
+| 5 · 水体 · 桥 · 驳岸 | 池塘形状与池底、Reflector 水面、驳岸石、石拱桥、汀步 |
+| 6 · 植被 | 竹 / 柳 / 紫藤 / 芭蕉 / 荷 / 睡莲 / 莲蓬 / 水草 / 芦苇 / **桃（叶·花·果·落花）** / 涟漪池 / 锦鲤 / 太湖石峰 / **夏夜萤火虫** |
+| 7 · 地面 · 围墙 · 远山 | 草地、青砖铺地、粉墙、四层远山 |
+| 8 · 组装场景 | 全园摆放 + 人物（四分区分色 + 日程 + 步态）+ **开场运镜**（3 关键帧状态机）+ **带字幕巡游** |
+| 9 · 灯光 | 平行光 + 阴影按需更新 + 环境补光 + 半球光 + 几何校验 + 静态合并 |
+| 10 · 后处理 | MSAA 渲染目标 + GTAO + Bloom + 自研调色 + Output |
+| 12 · 环境时序系统 | 三轴预设表、组合规则、过渡、天气表现、积雪/湿润注入、雨雪粒子、UI 同步、**偶得·随机景色**、**丁达尔体积光** |
+| 11 · 循环与自适应 | 主循环、**分帧暖编译 `warmBoot`**、程序化音景、明信片 + **长曝光合成**、stats 面板（**注意：第 11 节排在文件末尾**） |
+| 11d · 音景（`src/11d-sound.js`） | 2026-11-28 从 11-loop 移出的程序化音景 `createSoundscape(deps)`：六层合成、纯函数 `plan()`、脚步/水声/风铃/雷声调度；ENV/WIND 等依赖由 11-loop 原位注入 |
+| 11e · 明信片（`src/11e-postcard.js`） | 2026-11-28 从 11-loop 移出的 `createPostcards(deps)`：普通明信片（先渲一帧再取像素）、印章装裱、长曝光堆积、四季四联；零 import，`windClock`/`waterSurface` 活绑定以取值函数注入；11-loop 保留同名导出包装 |
+| 16 · 人物（`src/16-actors.js` + 16a–16e） | 2026-12-17 硬化批：从 6 千行单文件拆出四卷，`16-actors.js` 只留调度本体（`advance` / `tickVisit` / `tickCarriage` / `tickRoute` / `tickSwingDirector` 等状态机），函数体逐字节未改；行为等价由 `actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard` 把守 |
+| 16a · 人物道具（`src/16a-actor-props.js`） | 早先拆出的茶具/笔/卷轴/草料等手持道具与 `makeDefShaper` / `fidget*` 纯函数（本批之前已在） |
+| 16b · 写意标注（`src/16b-artistic-note.js`） | `?notes=1` 导览字幕出处的文案表（本批之前已在） |
+| 16c · 姿态 IK（`src/16c-actor-ik.js`） | 2026-12-17 硬化批一：31 个顶层节点的正堂端坐手臂 IK 簇 —— `setS` 骨骼姿态写入、`handOrient` / `hallArmIK` / `fingerReset` / `armBase*Of`；跨模块写入只走 `setArmCtx` / `setSetA`，`_poseQ` / `_SB` 共享同一批对象 |
+| 16d · 材质与落位收尾（`src/16d-actor-finish.js`） | 2026-12-17 硬化批二：37 个顶层节点 —— `dyeMaterial` / `liveryMaterial` / `markLiverySkin` / `silkifyGlbMaterial` / `addMadamFinery` / `settleActor` / `repairLaborerSkin` / `sampleFloor*` / `hideProcedural` 与四张手臂姿势常量 |
+| 16e · 人物定义表（`src/16e-actor-defs.js`） | 2026-12-17 硬化批三：`DEFS_RAW`（367 行纯数据）与它独占的 `WALK_K` / `LADY_SPOT` / `GARDEN_WALK` / `GARDEN_HOURS` / `LADY_YAW` / `HOST_GREET_PTS`；只 import `14-props` 与 `16a-actor-props`，不引入新环 |
