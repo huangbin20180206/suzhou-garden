@@ -17,6 +17,17 @@
 
 ## [Unreleased]
 
+### 2026-12-18 · 硬化批次四十七：`12b-sky` `tickFireworks` 抽私有 `fireworksLaunch`（122 → 78 行，函数债 61 → 60）
+
+已经合入。目标：函数债第三笔销账。`tickFireworks` 122 行只超函数软限（120）两行，文件 793 行 ≤800 不在模块台账——同批四十五/四十六，原地抽同文件私有小工：把「到点发射」整支 `if (F.t >= F.next){ … }`（45 行）搬出成 `fireworksLaunch(F)`，`tickFireworks` 降到 78 行入限销账。
+
+- **搬了什么**：`src/12b-sky.js` 原 L682–726（`tickFireworks` 的 `else { F.t += dt; u.uT.value = F.t; if (F.t >= F.next){ … } u.uStart… }` 中 `if` 整支 45 行：彩蛋四弹齐射段 —— `F.sinceFin = 0; F.finale++`、`cx=0, cy=34, cz=-52`、`FW_GAP_REAL`/`FW_WORD_N`、四发同一发射时刻 `_fwStart[i] = F.t`、`_fwFin[i] = 1`、`F.lastCol = '彩蛋 · ' + FW_WORD`、`F.next = F.t + FW_RISE + 8.8`；普通一发段 —— `_fwCursor++`、`FW_VOL` 三轴随机、`FW_PAL` 取色、`_fwLaunch` 抛物线初速、`_fwFin[i] = 0`、`F.sinceFin++`、`F.next = F.t + 1.5 + _fwr() * 2.4` 与 `_fwr() < 0.28 && (F.next = F.t + 0.35)`）逐行抽成同文件、`fwFlash` 之后 `tickFireworks` 之前的私有 `function fireworksLaunch(F){ … }`（47 行 = 头注释 2 + 签名 1 + 45 行原体去 4 空格缩进 − 1 原 `}` 收尾 + 1 闭括号 + 1 空行）。
+- **为什么这么切**：该 `if` 支只读 `F`（`F.t/F.next/F.sinceFin/F.finale/F.shots/F.lastCol`）与模块级 `FW_*` 常量/数组、`_fw*` 槽数组、`_fwr` 随机流、`THREE.Color`；零 `return`/`break` 外跳，出口全是写 `F.*` 与 `_fwPos/_fwLaunch/_fwCol/_fwStart/_fwFin`；`u`（`F._u`）不在此支内被用。随机流 `_fwr()` 调用次序与次数逐字节未变 ⇒ 烟花布局与彩蛋字位指纹不漂。
+- **回写**：调用点改为 `      fireworksLaunch(F);   // 批四十七：原 L682–726 发射分支 45 行原样抽去同文件 fireworksLaunch(F)`；抽出体每行去 4 空格缩进（空行保持空），其余令牌与注释逐字节未改；`tickFireworks` 122 → **78 行**（acorn 实测 L722–799）；`src/12b-sky.js` 793 → **799 行**（+6，仍 ≤800）；`fireworksLaunch` 47 行（L674–720）< 120 不入账。
+- **行为等价自证**：脚本 `outputs/_diag/extract-fireworkslaunch-20261218.mjs` 写出候选 `outputs/_diag/12b-sky.candidate-cor47-20261218.js` 前做逆变换（helper 体每行 +4 空格、调用行还原回原 45 行分支、撤掉 helper 头注与签名闭括号）与备份 `outputs/_diag/12b-sky.js.before-cor47-20261218` 逐字节比对一致；`git diff --stat` 1 file changed, 51 insertions(+), 46 deletions(-)，全部落在该 helper、调用点与 `tickFireworks` 之间。
+- **台账销账**：`probe/module-size-guard.mjs` 删 `'12b-sky.js :: tickFireworks': 122`（降到限内 ⇒ 销账）；G3 超软限函数 61 → **60** 个全部在账未增；模块键零改动（4 条），模块数仍 119。
+- **数字同步**：`sw.js` 未动（`CACHE` 仍 v117）；`srcLines` 51589 → **51595**（实测 119 个 src 文件 `\n` 总数）。README / VERIFICATION / STRUCTURE 模块数不变不动；`src/00c-ux.js` `DEMO_STATS`、`docs/STATUS.md`、`docs/DEBT.md`（函数债表删 `tickFireworks` 行、表头 61→60、新增批四十七证据行）已同步（本次同步脚本逐条读盘校验锚点后再写盘，不再整段覆盖）。
+- **怎么验的**：`module-size-guard` ALL PASS（6 判据 + 8 自检；G3 60 个函数、G1 硬限 2 个不增、G2 超软限 4 个未增）；`import-audit` PASS（119 模块，零 import 变化）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint src/12b-sky.js` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` / `gate-count-sync` / `docs-sentinel` / `breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；`npm test` smoke `[smoke] ALL PASS（57 项）`。
 ### 2026-12-18 · 硬化批次四十六：`15i-stable-road` `makeStableExitRoad` 抽私有 `stableExitBed`（121 → 98 行，函数债 62 → 61）
 
 已经合入。目标：函数债第二笔销账。`makeStableExitRoad` 121 行只超函数软限（120）一行，文件 762 行 ≤800 不在模块台账——同批四十五，原地抽同文件私有小工，把第 ① 段垫层（勾缝底）IIFE 块整块搬出，`makeStableExitRoad` 降到 98 行入限销账。

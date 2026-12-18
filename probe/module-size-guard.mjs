@@ -86,7 +86,6 @@ export const FROZEN_FUNCTIONS = Object.freeze({
   '11e-postcard.js :: createPostcards': 456,
   '12-env.js :: applyEnv': 431,
   '12a-presets.js :: applyWeatherTo': 135,
-  '12b-sky.js :: tickFireworks': 122,
   '12d-lantern.js :: makeLanterns': 273,
   '12f-season.js :: installSnow': 124,
   '14-props.js :: makeStoneTableSet': 195,

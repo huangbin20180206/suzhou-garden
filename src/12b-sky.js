@@ -669,6 +669,56 @@ function fwFlash(a){                        // 绽放闪光的包络：**与"花
   if (a < 0.28) return a / 0.28;
   return Math.pow(1 - (a - 0.28) / 1.42, 1.9);
 }
+/* 烟花「到点发射」分支（彩蛋齐射 + 普通一发）—— 批四十七（2026-12-18）从 tickFireworks 原样抽出成私有函数（只用形参 F 与模块级常量 FW_ 系列、数组 _fw 系列、_fwr、THREE，零闭包；
+   抽它是因为 tickFireworks 122 行只超函数软限（120）两行，抽出后 79 行入限销账）。 */
+function fireworksLaunch(F){
+  if (F.sinceFin >= FW_FIN_EVERY){
+    /* ── 彩蛋：**四弹齐射**（四发同一个发射时刻），四发并排、一弹一字 ──
+       位置按"字形横排"给：中心 (0, 42, −46)、间隔 9.6m ⇒ 整幅字约 36m 宽、单字 7.4m 高；
+       在「看烟花」机位（约 78m 外）横跨 ±13°、字高 ≈95px ⇒ 一眼读得出是四个字。 */
+    /* ⚠️ 彩蛋的位置要按「看烟花」机位的视锥反推，不能沿用普通烟的随机空域：
+       机位 (−13,12,26)→(−6,10.5,−18)，俯仰 −1.9°、画面仰角只到 **+21.2°**。
+       第一版放 (0,42,−46)：那里是 **22.6°** ⇒ 整幅字在画面上缘之外（实测贡献只有 331px、
+       横向只剩几小段）。改到 (0,34,−52) ⇒ 字心 15.6°、字顶 19.6° ✓ 全在框内。 */
+    F.sinceFin = 0; F.finale++;
+    const cx = 0, cy = 34, cz = -52, gap = FW_GAP_REAL, nW = Math.min(FW_SHELLS, FW_WORD_N);
+    for (let i = 0; i < nW; i++){
+      const bx = cx + (i - (nW - 1) / 2) * gap;
+      _fwPos[i*3] = bx; _fwPos[i*3+1] = cy; _fwPos[i*3+2] = cz;
+      _fwLaunch[i*3] = bx * 0.72 + (_fwr() - 0.5) * 2.5;
+      _fwLaunch[i*3+1] = 2.0;
+      _fwLaunch[i*3+2] = cz + 11 + (_fwr() - 0.5) * 3;
+      const fc = new THREE.Color(FW_FIN_PAL[i % FW_FIN_PAL.length]);
+      _fwCol[i*3] = fc.r; _fwCol[i*3+1] = fc.g; _fwCol[i*3+2] = fc.b;
+      _fwStart[i] = F.t;                 // ⚠️ 四发**同一个**发射时刻 = 齐射（不是错峰）
+      _fwFin[i] = 1;
+    }
+    F.shots += nW;
+    F.lastCol = '彩蛋 · ' + FW_WORD;
+    /* 等字读完再排下一发：彩蛋寿命 = 升空 1.15 + 存活 2.7×2.4 ≈ 7.6s
+       （2026-10-07 从 5.2 加长到 8.8 —— 老黄要"燃放过程和持续时间再长一些"） */
+    F.next = F.t + FW_RISE + 8.8;
+  } else {
+    const i = _fwCursor % FW_SHELLS; _fwCursor++;
+    const bx = FW_VOL.x0 + _fwr() * (FW_VOL.x1 - FW_VOL.x0);
+    const by = FW_VOL.y0 + _fwr() * (FW_VOL.y1 - FW_VOL.y0);
+    const bz = FW_VOL.z0 + _fwr() * (FW_VOL.z1 - FW_VOL.z0);
+    const c = new THREE.Color(FW_PAL[(_fwr() * FW_PAL.length) | 0]);
+    _fwPos[i*3] = bx; _fwPos[i*3+1] = by; _fwPos[i*3+2] = bz;
+    _fwLaunch[i*3] = bx * 0.72 + (_fwr() - 0.5) * 6;
+    _fwLaunch[i*3+1] = 2.0;
+    _fwLaunch[i*3+2] = bz + 10 + (_fwr() - 0.5) * 8;
+    _fwCol[i*3] = c.r; _fwCol[i*3+1] = c.g; _fwCol[i*3+2] = c.b;
+    _fwStart[i] = F.t;
+    _fwFin[i] = 0;                       // ⚠️ 槽会被复用 ⇒ 普通发必须把彩蛋标记清掉
+    F.lastCol = '#' + c.getHexString();
+    F.shots++;
+    F.sinceFin++;
+    F.next = F.t + 1.5 + _fwr() * 2.4;   // 1.5~3.9s 一发，偶尔连放
+    _fwr() < 0.28 && (F.next = F.t + 0.35);
+  }
+}
+
 export function tickFireworks(dt){
   const F = FIREWORKS, u = F._u;
   F.on = _fwOn();
@@ -679,51 +729,7 @@ export function tickFireworks(dt){
     F.t += dt;
     u.uT.value = F.t;
     if (F.t >= F.next){
-      if (F.sinceFin >= FW_FIN_EVERY){
-        /* ── 彩蛋：**四弹齐射**（四发同一个发射时刻），四发并排、一弹一字 ──
-           位置按"字形横排"给：中心 (0, 42, −46)、间隔 9.6m ⇒ 整幅字约 36m 宽、单字 7.4m 高；
-           在「看烟花」机位（约 78m 外）横跨 ±13°、字高 ≈95px ⇒ 一眼读得出是四个字。 */
-        /* ⚠️ 彩蛋的位置要按「看烟花」机位的视锥反推，不能沿用普通烟的随机空域：
-           机位 (−13,12,26)→(−6,10.5,−18)，俯仰 −1.9°、画面仰角只到 **+21.2°**。
-           第一版放 (0,42,−46)：那里是 **22.6°** ⇒ 整幅字在画面上缘之外（实测贡献只有 331px、
-           横向只剩几小段）。改到 (0,34,−52) ⇒ 字心 15.6°、字顶 19.6° ✓ 全在框内。 */
-        F.sinceFin = 0; F.finale++;
-        const cx = 0, cy = 34, cz = -52, gap = FW_GAP_REAL, nW = Math.min(FW_SHELLS, FW_WORD_N);
-        for (let i = 0; i < nW; i++){
-          const bx = cx + (i - (nW - 1) / 2) * gap;
-          _fwPos[i*3] = bx; _fwPos[i*3+1] = cy; _fwPos[i*3+2] = cz;
-          _fwLaunch[i*3] = bx * 0.72 + (_fwr() - 0.5) * 2.5;
-          _fwLaunch[i*3+1] = 2.0;
-          _fwLaunch[i*3+2] = cz + 11 + (_fwr() - 0.5) * 3;
-          const fc = new THREE.Color(FW_FIN_PAL[i % FW_FIN_PAL.length]);
-          _fwCol[i*3] = fc.r; _fwCol[i*3+1] = fc.g; _fwCol[i*3+2] = fc.b;
-          _fwStart[i] = F.t;                 // ⚠️ 四发**同一个**发射时刻 = 齐射（不是错峰）
-          _fwFin[i] = 1;
-        }
-        F.shots += nW;
-        F.lastCol = '彩蛋 · ' + FW_WORD;
-        /* 等字读完再排下一发：彩蛋寿命 = 升空 1.15 + 存活 2.7×2.4 ≈ 7.6s
-           （2026-10-07 从 5.2 加长到 8.8 —— 老黄要"燃放过程和持续时间再长一些"） */
-        F.next = F.t + FW_RISE + 8.8;
-      } else {
-        const i = _fwCursor % FW_SHELLS; _fwCursor++;
-        const bx = FW_VOL.x0 + _fwr() * (FW_VOL.x1 - FW_VOL.x0);
-        const by = FW_VOL.y0 + _fwr() * (FW_VOL.y1 - FW_VOL.y0);
-        const bz = FW_VOL.z0 + _fwr() * (FW_VOL.z1 - FW_VOL.z0);
-        const c = new THREE.Color(FW_PAL[(_fwr() * FW_PAL.length) | 0]);
-        _fwPos[i*3] = bx; _fwPos[i*3+1] = by; _fwPos[i*3+2] = bz;
-        _fwLaunch[i*3] = bx * 0.72 + (_fwr() - 0.5) * 6;
-        _fwLaunch[i*3+1] = 2.0;
-        _fwLaunch[i*3+2] = bz + 10 + (_fwr() - 0.5) * 8;
-        _fwCol[i*3] = c.r; _fwCol[i*3+1] = c.g; _fwCol[i*3+2] = c.b;
-        _fwStart[i] = F.t;
-        _fwFin[i] = 0;                       // ⚠️ 槽会被复用 ⇒ 普通发必须把彩蛋标记清掉
-        F.lastCol = '#' + c.getHexString();
-        F.shots++;
-        F.sinceFin++;
-        F.next = F.t + 1.5 + _fwr() * 2.4;   // 1.5~3.9s 一发，偶尔连放
-        _fwr() < 0.28 && (F.next = F.t + 0.35);
-      }
+      fireworksLaunch(F);   // 批四十七：原 L682–726 发射分支 45 行原样抽去同文件 fireworksLaunch(F)
     }
     u.uStart.value = _fwStart; u.uPos.value = _fwPos;
     u.uLaunch.value = _fwLaunch; u.uCol.value = _fwCol; u.uFin.value = _fwFin;
