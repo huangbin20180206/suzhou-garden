@@ -165,6 +165,13 @@ async function run(chromium, port, { throttle, killBanana, interact }){
       });
     }
     out.shownAfterDown = shown;
+    if (shown){
+      await sleep(3000); // 2.5 秒窗口后仍必须可见，避免首次错过后再也没有入口
+      out.stillVisibleAfterWait = await page.evaluate(() => {
+        const b = document.getElementById('ld-quick');
+        return !b.hidden && b.classList.contains('show');
+      });
+    }
     out.visNow = await page.evaluate(() => {
       const b = document.getElementById('ld-quick');
       const cs = getComputedStyle(b);
@@ -255,9 +262,10 @@ async function run(chromium, port, { throttle, killBanana, interact }){
   check('E 负例2（设计约束）：被动 mousemove 不触发它',
     E.visAfterMove && E.visAfterMove.hidden === true && E.visAfterMove.show === false,
     JSON.stringify(E.visAfterMove));
-  check('E ① 首次 pointerdown 后 #ld-quick 淡入（show + 可见）',
-    E.shownAfterDown === true && E.visNow && E.visNow.hidden === false && E.visNow.opacity !== '0',
-    JSON.stringify(E.visNow));
+  check('E ① 首次 pointerdown 后 #ld-quick 淡入且等待 3 秒仍可见（不再丢失唯一入口）',
+    E.shownAfterDown === true && E.stillVisibleAfterWait === true
+      && E.visNow && E.visNow.hidden === false && E.visNow.opacity !== '0',
+    JSON.stringify({ still:E.stillVisibleAfterWait, ...E.visNow }));
   check('E ② localStorage 标记已置位', E.lsAfterClick === '1', `sg.basicEntered=${E.lsAfterClick}`);
   // ③ 暖编译真的跑过 —— 把"跳过下载"与"跳过编译"区分开
   const warmSeen = (E.txtSeq || []).some(t => /营 造 中 ·/.test(t));

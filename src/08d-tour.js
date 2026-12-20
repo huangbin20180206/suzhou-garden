@@ -12,7 +12,7 @@ import { doyOf, dateOfDoy, SITE } from './12h-solar.js';
 import { solarTermOf, bjMidnightMs } from './12j-solarterm.js';
 import { phenoChannels } from './12g-phenology.js';
 /* 第 4 批：减弱动效单例 + 自动运镜时长（零依赖模块，不新增环） */
-import { MOTION, autoFlyDur, demoSealChars, sealOrder } from './00c-ux.js';
+import { MOTION, autoFlyDur, demoSealChars, sealOrder, demoStatsLine, demoStepFilter, demoDriftOn } from './00c-ux.js';
 /* 景点显示名（机位按钮/字幕）集中在 03a-names，主堂/凉亭改名只改那一处 */
 import { SITE_NAMES as SN, SITE_LABELS, HALL_COUPLET } from './03a-names.js';
 
@@ -657,7 +657,7 @@ const _DEMO_RAW_STEPS = [
     text: '主人在堂上待客：举盏、叙话、起身、同游。这一整段是自动演出的。',
     awaitVisit: ['tea', 'sit'] },
   { cam: { pos: [8, 13.5, 6], target: [24, 8.8, -28], minDist: 3.0 },
-    season: 'summer', hour: 15.8, weather: 'clear', dwell: 7.5,
+    season: 'summer', hour: 15.8, weather: 'clear', dwell: 7.5, vista: true,
     drift: { yaw: 0.010 },
     title: '远山飞瀑 · 扁舟烟波',
     text: '越过粉墙望去，双峰飞瀑汇入大河；福船鼓帆顺流，扁舟艄公随波撑篙。' },
@@ -665,7 +665,7 @@ const _DEMO_RAW_STEPS = [
     day: { from: 5.6, to: 22.8, secs: 12 }, dwell: 2.5,
     drift: { yaw: 0.012 },
     title: '一日光阴 · 朝暮轮转',
-    text: '十二时辰浓缩成十二秒：日影扫过粉墙砖地，暮色四合时全园灯火与渔火齐亮。' },
+    text: '从拂晓到入夜浓缩成十二秒：日影扫过粉墙砖地，暮色四合时全园灯火与渔火齐亮。' },
   ...(DEMO_RAIN_CHAIN ? [
     { view: 'bridge', season: 'spring', time: 'dusk', weather: 'storm', dwell: 6.5,
       drift: { yaw: 0.010 },
@@ -712,7 +712,7 @@ const _DEMO_RAW_STEPS = [
     title: '这座园子是怎么来的',
     text: '人定方向与审美，AI 写代码、建模、调光、写测试。程序化生成，无一张现成场景图；四季、昼夜、天气、节令都是算出来的。' },
 ];
-export const DEMO_STEPS = _DEMO_RAW_STEPS.map((s, i) => s.credits ? s : { ...s, title: `${_cnIdx(i + 1)}、${s.title}` });
+export const DEMO_STEPS = demoStepFilter(_DEMO_RAW_STEPS).map((s, i) => s.credits ? s : { ...s, title: `${_cnIdx(i + 1)}、${s.title}` });
 /* ── 光阴流转的字幕：日子 → 「3月5日 · 惊蛰 · 桃始华 · 桃花初绽」──
    节气按 SITE.year（2027）的北京日期算；花事从 12g 的花历通道里读（与画面上真正长出来的是同一组数）。 */
 const PEACH_STAGE = (c) =>
@@ -896,6 +896,7 @@ export function demoEnabled(){
   try { return /[?&]demo=1(?:&|#|$)/.test(location.search); } catch { return false; }
 }
 let _demoUserDrag = false;
+const DEMO_DRIFT = demoDriftOn();
 try {
   controls?.addEventListener?.('start', () => { _demoUserDrag = true; });
   controls?.addEventListener?.('end', () => { _demoUserDrag = false; });
@@ -912,7 +913,7 @@ function demoBadge(on, text = ''){
       el.id = 'demoBadge';
       document.body.appendChild(el);
     }
-    el.innerHTML = text + '<i>←/→ 翻幕 · M 音景 · I 推演 · O 四联 · [ 长曝 · ] 步游</i>';
+    el.innerHTML = text + '<i>←/→ 翻幕 · F 观众出字 · M 音景 · I 推演 · O 四联 · [ 长曝 · ] 步游</i>';
     el.classList.add('show');
   } catch { /* 无 DOM（node 单测） */ }
 }
@@ -921,6 +922,14 @@ function demoApplyEnv(s){
   const fn = HOOKS.demoSetEnv;
   if (typeof fn === 'function') { try { fn(s); } catch { /* 环境切不动不拦演示 */ } }
 }
+/* 「观众出字」（F 键）：写完立刻跳到终章（若不在烟花站），下一发就是这几个字。 */
+HOOKS.demoJumpFinale = () => {
+  if (!DEMO.on) return;
+  const cur = DEMO_STEPS[DEMO.idx];
+  if (cur && cur.fireworks) return;
+  const fi = DEMO_STEPS.findIndex(s => s.fireworks && !s.credits);
+  if (fi >= 0){ DEMO.idx = fi; DEMO.pending = null; DEMO.awaitT = 0; demoStep(); }
+};
 HOOKS.demoJumpReveal = () => {
   if (!DEMO.on) return;
   const ri = DEMO_STEPS.findIndex(s => s.reveal);
@@ -975,6 +984,9 @@ function demoCredits(on){
       el = document.createElement('div'); el.id = 'demoCredits';
       el.innerHTML = '<b>拙政 · 远香</b><span>一座用 AI 写出来的园子</span>' +
         '<i>Three.js 程序化建模 · 四季物候 · 二十四节气 · 人物与马的自动演出 · 上百道自动检查</i>';
+      /* 2026-12-16 复核 · WOW：给中下 AI 认知的观众一个"量"的锚点（天数现算，其余为快照；?demostats=0 关） */
+      const stats = demoStatsLine(Date.now());
+      if (stats){ const q = document.createElement('q'); q.className = 'demo-stats'; q.textContent = stats; el.appendChild(q); }
       /* polish22 · WOW②：片尾钤一方朱印，印文取 `?fw=`（与烟花写的同一组字），缺省「拙政」。?demoseal=0 不钤（?seal= 已是明信片印文，不复用）。 */
       const seal = demoSealChars();
       if (seal.length){
@@ -1065,13 +1077,16 @@ export function updateDemo(dt){
   if (CAM_FLY.on) return;
   const st = DEMO_STEPS[DEMO.idx];
   /* 停站电影呼吸运镜（不触发用户交互中断；仅在无用户拖拽且非减弱动效/无头探针下轻微摆动） */
-  if (st && st.drift && st.drift.yaw && !_demoUserDrag && !MOTION.reduced && !PROBE_DRIVEN){
+  if (st && st.drift && st.drift.yaw && DEMO_DRIFT && !_demoUserDrag && !MOTION.reduced && !PROBE_DRIVEN){
     DEMO.driftPhase = (DEMO.driftPhase || 0) + dt * 0.35;
     const ang = st.drift.yaw * Math.cos(DEMO.driftPhase) * dt;
     _driftVec.copy(camera.position).sub(controls.target).applyAxisAngle(_Y_AXIS, ang);
     camera.position.copy(controls.target).add(_driftVec);
   }
   DEMO.stayT = (DEMO.stayT || 0) + dt;
+  /* 造园推演预热（2026-12-16 复核）：线框要为每份几何现建边索引、素模要编译新着色器 —— 第一次切到第 1 拍会卡一下，
+     恰好落在飞往推演机位的途中。改在开场站停稳 2 秒后、画面静止时离屏预热一次。?revealwarm=0 关。 */
+  if (DEMO.idx === 0 && DEMO.stayT >= 2.0 && DEMO_STEPS.some(x => x.reveal)) HOOKS.demoRevealPrewarm?.();
   /* 自动撒饵（观鱼站） */
   if (DEMO.bait){
     for (const b of DEMO.bait){

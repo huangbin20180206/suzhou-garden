@@ -4,7 +4,7 @@ import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
 import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE } from './00c-ux.js';
+import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity, VIEWER_OFF as VIEWER_OFF_SHARED, HINT_FORCE, fwWordSanitize, fwWordCount } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
@@ -31,7 +31,7 @@ import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-a
 import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch, updateDemo, demoMaybeAuto, demoStart, demoStop, demoToggle, DEMO, DEMO_STEPS } from './08-assemble.js';
 /* 电闪雷鸣（2026-09-30）：闪电事件/推进从 12-env 取用（另起一行 import 同一模块，
    ESM 单例 —— 只是避免改动那行很长的既有导入）。 */
-import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce } from './12-env.js';
+import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce, toggleFireworksScene } from './12-env.js';
 /* 竹帘升降：状态与动画都住在 14-props（它拿着帘条子组与卷捆的引用），
    这里只负责每帧推进；UI 侧经 HOOKS.blind 转发（同音景/明信片的既有做法）。 */
 import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } from './14-props.js';
@@ -67,6 +67,7 @@ import { createPostcards } from './11e-postcard.js';
 /* 上下文恢复协调者（2026-11-28）：零依赖纯内核；各所有者的恢复动作从 02/05/09 导入。 */
 import { createCtxRestore, ctxRestoreHere, auditTextures } from './00d-ctx.js';
 import { restoreEnvAfterContext } from './02-scene.js';
+import { setFireworksWord } from './12b-sky.js';
 import { invalidateShadowsAfterContext } from './09-lights.js';
 import { invalidateWaterAfterContext } from './05-water.js';
 /* ══════════════════════════════════════════════════════════════
@@ -829,6 +830,88 @@ function tickStandaloneReveal(dt){
   if (_revealAuto.t >= _revealAuto.dur + 2.2) stopStandaloneReveal();
 }
 HOOKS.demoRevealSet = setRevealStage;
+/* 推演预热（2026-12-16 复核）：线框材质第一次画某份几何时，three 要现建它的边索引（全园数百万三角 ⇒ CPU 一次性尖峰），
+   素模的 MeshStandard 变体（实例化 / 蒙皮 / 阴影）也要现编译。原来第一次发生在第 2 站起飞那一帧。
+   这里借 overrideMaterial 往 4×4 离屏目标各画一遍（视锥外的几何留到真用时再建），开场站停稳后调用一次。?revealwarm=0 关。 */
+let _revealWarm = false;
+const REVEAL_WARM = (() => { try { return !/[?&]revealwarm=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+HOOKS.demoRevealPrewarm = () => {
+  if (_revealWarm || PROBE_DRIVEN || !REVEAL_WARM) return;
+  _revealWarm = true;
+  if (!_revealWireMat) _revealWireMat = new THREE.MeshBasicMaterial({ color: 0x20424c, wireframe: true });
+  if (!_revealClayMat) _revealClayMat = new THREE.MeshStandardMaterial({ color: 0xeee8dc, roughness: 0.86, metalness: 0.02 });
+  const rt = new THREE.WebGLRenderTarget(4, 4);
+  const prevRT = renderer.getRenderTarget(), prevOv = scene.overrideMaterial, prevAuto = renderer.shadowMap.autoUpdate;
+  try {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(rt);
+    scene.overrideMaterial = _revealWireMat; renderer.render(scene, camera);
+    scene.overrideMaterial = _revealClayMat; renderer.render(scene, camera);
+  } catch (e) { console.warn('[推演预热] 跳过：', e); }
+  finally {
+    scene.overrideMaterial = prevOv; renderer.setRenderTarget(prevRT);
+    renderer.shadowMap.autoUpdate = prevAuto; rt.dispose();
+  }
+};
+/* 现场「观众出字」（F 键，2026-12-16 复核 · WOW）：请观众说一个词（1~4 字），讲者敲进去回车，下一发烟花就写它。
+   中下 AI 认知的观众最大的疑问是"这是不是提前录好的视频"——当场出题、当场写在天上，是最直接的反证。 */
+let _fwAskEl = null;
+function fwAskClose(){ if (_fwAskEl){ _fwAskEl.classList.remove('show'); _fwAskEl.querySelector('input').blur(); } }
+/* 先清洗并确认目标粒子可写，再切幕/开烟花；空值不应触发舞台副作用。 */
+function fwAskSubmit(raw){
+  if (fwWordCount(raw) > 4) return null;            // 超长不静默截断（输入框会提示当前字数）
+  const w = fwWordSanitize(raw);
+  if (!w) return null;
+  const accepted = setFireworksWord(w);
+  if (!accepted) return null;
+  HOOKS.demoJumpFinale?.();
+  /* 演示外（2026-12-17 复核）：原来直接 setFireworksForce(true)，白天/雨天会被 _fwOn 否决 —— 提示"下一发烟花"却什么都不放，
+     force 还一直挂着，到夜里突然开放（假成功）。改为复用面板「烟花」一键开：缺夜补夜、雨雪补晴、飞看烟花机位。
+     已经在放就不再切（toggle 在开着时会关掉）。 */
+  if (!DEMO.on && !(fireworksState && fireworksState().on)) toggleFireworksScene();
+  HOOKS.feedback?.('下一发烟花：' + accepted, 'done');
+  return accepted;
+}
+function fwAskOpen(){
+  if (PROBE_DRIVEN) return;
+  try {
+    if (!_fwAskEl){
+      _fwAskEl = document.createElement('div'); _fwAskEl.id = 'fwAsk';
+      _fwAskEl.setAttribute('role', 'dialog'); _fwAskEl.setAttribute('aria-label', '观众出字');
+      _fwAskEl.innerHTML = '<b>请现场观众出一个词</b><input maxlength="8" autocomplete="off" spellcheck="false" aria-label="烟花写的字（1~4 字）"><small>1~4 个字 · 回车放烟花 · Esc 取消</small>';
+      const inp = _fwAskEl.querySelector('input');
+      inp.addEventListener('keydown', (e) => {
+        e.stopPropagation();                       // 打字时别触发园子的快捷键（t/y/m/方向键…）
+        if (e.isComposing || e.keyCode === 229) return;   // 中文输入法候选中的回车不算
+        if (e.key === 'Escape'){ e.preventDefault(); fwAskClose(); }
+        else if (e.key === 'Enter'){
+          e.preventDefault();
+          const w = fwAskSubmit(inp.value);
+          if (w) fwAskClose();
+          else {
+            const n = fwWordCount(inp.value);
+            const msg = n > 4 ? `至多 4 个字（现在 ${n} 个）` : '请输入 1~4 个字';
+            inp.setCustomValidity(msg); HOOKS.feedback?.(msg, 'info');
+          }
+        }
+      });
+      const tip = _fwAskEl.querySelector('small');
+      inp.addEventListener('input', () => {
+        inp.setCustomValidity('');
+        const n = fwWordCount(inp.value);
+        tip.textContent = `${n}/4 字` + (n > 4 ? ' · 多了' : '') + ' · 回车放烟花 · Esc 取消';
+      });
+      inp.addEventListener('keyup', (e) => e.stopPropagation());
+      document.body.appendChild(_fwAskEl);
+    }
+    const inp = _fwAskEl.querySelector('input');
+    inp.value = '';
+    _fwAskEl.querySelector('small').textContent = '1~4 个字 · 回车放烟花 · Esc 取消';
+    _fwAskEl.classList.add('show');
+    setTimeout(() => inp.focus(), 0);
+  } catch { /* 无 DOM */ }
+}
+HOOKS.fwAsk = fwAskOpen;
 HOOKS.demoShowFrame = (kind) => {
   if (PROBE_DRIVEN) return;
   const url = kind === 'long' ? longExposureData() : seasonsPostcardData();
@@ -2138,12 +2221,11 @@ function setWarmUI(done, total){
    正确做法是**让预载段不再等**：把还在飞的资产立刻结算掉（替身随即上场），
    然后照常走完整个 warmBoot -> 首帧流程。这样点完之后用户拿到的仍是
    满配程序化场景（柳/竹/立峰/远香堂/荷池…全在），只少了 4 个高模 GLB。 */
-const QWINDOW = 2500;                 // 淡入后可交互窗口
 const QKEY = 'sg.basicEntered';        // localStorage 标记
 const basicEntered = () => { try { return localStorage.getItem(QKEY) === '1'; } catch (e){ return false; } };
 const markBasicEntered = () => { try { localStorage.setItem(QKEY, '1'); } catch (e){ /* 隐私模式 */ } };
 
-let quickArmed = false, quickTimer = 0;
+let quickArmed = false;
 /* 武装：监听**第一次主动交互**。capture + passive 挂在 window 上，
    指针落在 loading 层任何子元素上都能收到。 */
 function armQuickEntry(){
@@ -2167,11 +2249,8 @@ function showQuickEntry(){
   btn.hidden = false;
   void btn.offsetWidth;                       // 强制回流，保证 hidden->display 也吃到 transition
   btn.classList.add('show');
-  clearTimeout(quickTimer);
-  quickTimer = setTimeout(() => {
-    btn.classList.remove('show');
-    setTimeout(() => { btn.hidden = true; }, 400);
-  }, QWINDOW);
+  /* 用户已主动表示想进入后，入口保持到其选择；默认未交互时仍静默。
+     不设短时自动隐藏，避免用户错过唯一入口后长期困在加载页。 */
   btn.addEventListener('click', () => {
     btn.classList.remove('show');
     btn.hidden = true;
@@ -3157,6 +3236,9 @@ if (!PROBE_DRIVEN){
       e.preventDefault();
       if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
       else HOOKS.demoShowFrame?.('long');
+    } else if (e.key === 'f' || e.key === 'F'){
+      e.preventDefault();
+      fwAskOpen();
     } else if (e.key === ']'){
       e.preventDefault();
       HOOKS.demoToggleWalk?.();

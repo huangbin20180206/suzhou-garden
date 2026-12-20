@@ -88,6 +88,18 @@
     font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif}
   #demoCredits span{display:block;margin-top:.6em;font-size:clamp(15px,1.6vw,42px);letter-spacing:.25em;opacity:.95}
   #demoCredits i{display:block;margin-top:1.1em;font-style:normal;font-size:clamp(12px,.95vw,26px);letter-spacing:.12em;opacity:.78}
+  #demoCredits q.demo-stats{display:block;margin-top:.9em;quotes:none;font-size:clamp(13px,1.15vw,30px);letter-spacing:.16em;
+    color:#ffe7b8;opacity:.95;font-variant-numeric:tabular-nums}
+  /* 现场「观众出字」（F 键）：一行水墨输入框，回车即放 */
+  #fwAsk{position:fixed;left:50%;top:40vh;transform:translate(-50%,-50%);z-index:16;display:none;
+    padding:18px 26px 14px;border-radius:12px;background:rgba(14,17,22,.78);border:1px solid rgba(240,228,200,.3);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f2efe6;text-align:center;
+    font-family:"STKaiti","KaiTi","Kaiti SC","Songti SC","SimSun",serif;box-shadow:0 18px 60px rgba(0,0,0,.5)}
+  #fwAsk.show{display:block}
+  #fwAsk b{display:block;font-size:clamp(15px,1.3vw,28px);letter-spacing:.2em;font-weight:600;margin-bottom:10px}
+  #fwAsk input{width:6.2em;font:inherit;font-size:clamp(30px,3.6vw,80px);letter-spacing:.25em;text-align:center;
+    background:transparent;color:#ffe7b8;border:none;border-bottom:2px solid rgba(255,231,184,.6);outline:none;padding:2px 0 4px}
+  #fwAsk small{display:block;margin-top:8px;font-size:12px;opacity:.6;letter-spacing:.08em}
   /* polish22 · 片尾朱印（白文印）：片尾卡出现 1.6s 后"盖"下去 —— 先大后落、略转，像真的按了一下。 */
   #demoCredits .demo-seal{display:inline-grid;grid-template-columns:1fr;gap:.04em;margin-top:1.2em;padding:.16em;
     text-decoration:none;font-size:clamp(20px,2.3vw,60px);line-height:1;background:#b3261e;border-radius:.08em;
@@ -1269,7 +1281,7 @@
          理由（用户明确要求）：进度条上放显眼跳过按钮会**诱人跳过** ——
          精心做的"营造中"过程就白做了，而且大部分人是被"还有多久"吸引才去点的。
          所以它只在用户**自己动手**（第一次 pointerdown / wheel，不是被动移动）之后
-         才淡入一个小字入口，给 2~3 秒可交互窗口，然后自动消失不再打扰。
+         才淡入一个小字入口，并一直保留到用户选择；不会自己消失，避免加载久时错过后进不去。
          ⚠️ 不给 aria-live（它是可选操作，不是状态播报）；
          ⚠️ 标签用"基础版"而不是"跳过加载"—— 后者暗示"你在放弃什么"，
             前者暗示"还有更好的版本在后面"，用户心理负担小得多。 -->
