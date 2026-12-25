@@ -98,5 +98,7 @@ test('接线：默认由 11-loop 协调五类所有者；?ctxrestore=0 时 02/09
   const legacy = loop.slice(loop.indexOf('  } else {', loop.indexOf('const CTX_ON')), loop.indexOf("} catch (err) { console.warn('[渲染] 上下文丢失监听挂不上"));
   assert.ok(legacy.includes('e.preventDefault();') && legacy.includes('composer.setSize(innerWidth, innerHeight);'), '旧分支逐字保留');
   assert.ok(/if \(_ctxLost\) return;/.test(loop), '丢失期间帧函数不碰 GL');
-  assert.ok(loop.includes('ctxRestoreState: () => ({ on: CTX_ON, ...CTX.state() })'), '门禁读口');
+  /* 批一百零四：__GARDEN_FULL 构造搬入 11m-garden-full.js（断言不变，两卷同查） */
+  const full = read('src/11m-garden-full.js');
+  assert.ok(full.includes('ctxRestoreState: () => ({ on: ctx.CTX_ON, ...ctx.CTX.state() })'), '门禁读口');
 });

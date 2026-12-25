@@ -209,51 +209,7 @@ export function resetCamera(){
 }
 
 /* 渐变天空球（三停：地平线 → 中腰 → 天顶） */
-function makeSkyMat(top, mid, horizon, sunCol, sunDirIn){
-  return new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite:false, fog:false,
-    uniforms:{
-      uTop:{value:new THREE.Color(top)}, uMid:{value:new THREE.Color(mid)},
-      uHorizon:{value:new THREE.Color(horizon)},
-      uSunColor:{value:new THREE.Color(sunCol)}, uSunDir:{value:sunDirIn.clone().normalize()},
-      uTime:{value:0},
-      uCloudTint:{value:new THREE.Color(0xFFFBF3)},   // 云的颜色（黄昏会转暖）
-      uCloudAmount:{value:0.88},                       // 云量（阴天→1，晴→低值）
-      uStarAmount:{value:0.0},                         // 星（仅夜间）
-      /* 2026-11-23（视觉打磨批次 1，门控算法见 12a fxGates）：
-         uMilkyWay = 银河专用量（星量之上再按 diskFade 收：雾/雨/雪夜归零，星点不动）；
-         uSunGlow  = 方位余辉 / 云受光的"太阳还在地平线附近"门（白天 1，入夜 0）。 */
-      uMilkyWay:{value:0.0},
-      uSunGlow:{value:1.0},
-      /* 长曝光星轨（2026-09-21）：平时 0 = 星野静止；长曝合成时逐帧累加方位角，
-         星点随帧走成圆弧（见 11-loop 的 queueLongExposurePostcard）。 */
-      uStarRot:{value:0.0},
-      uDiskFade:{value:0.0},                           // 1 = 抹掉日轮（阴/雨/雪：天上有云，看不到日头）
-      /* 月（2026-09-19 老黄：晴夜该有月亮，随辰起落）：方向与可见度由 applyEnv 按 *时辰**
-         写入，uMoonAmount=0 即天上无月（阴/雨/雪/白天）。uMoonPhase 保留成通道：
-         1 = 满月；想换弯月只改这一个数（0.5 左右是上下弦，0.35 是月牙）。 */
-      uMoonDir:{value:new THREE.Vector3(0,1,0)},
-      uMoonAmount:{value:0.0},
-      uMoonColor:{value:new THREE.Color(0xF4F7FF)},
-      uMoonPhase:{value:1.0},
-      /* 电闪（2026-09-30 电闪雷鸣）：0=无闪；由 12-env 的 tickLightning 每帧写。
-         云层响应最强（空中电闪读得出来）、整片天幕同时泛白。 */
-      uFlash:{value:0.0},
-      /* ⚠️⚠️ 彩虹已搬出天空球（2026-10-02 第七轮）：挂在天空球上时它被四层远山
-         卡片（仰角 −10°~+21°、不透明 0.76~0.95）挡在背后 —— 默认俯视机位的整条
-         可见天带都在山后面，强度怎么调都只从山缝里漏几个灰阶（取证见
-         outputs/_diag/rb-intensity.mjs + rainbow-natural.png，多模态判"极淡"）。
-         现在虹是**独立透明层 rainbowMesh**（见下方 makeRainbowMesh），虹 renderOrder=−1
-         **小于**远山卡片 0 ⇒ 虹先画、山后画 ⇒ 读作"山前挂虹"的**反面**：虹画在山**后**。
-         ⚠️ 2026-10-06 定案：这个"山压虹"是**要的**（弧带伸进山剪影就在山脊处自然收口，
-         老黄要的"右端藏到山脚、不要硬切"就是靠它），**别去把它翻过来** —— 翻过来虹像素
-         多 12 倍、亮度越过 bloom 阈值、整幅糊成灰白（取证 outputs/_diag/rb-mask.mjs；
-         详见 07-ground 里 renderOrder 那段与 08-assemble 的「看彩虹」机位注释）。
-         近景园景（写深度的不透明网格）照常按深度挡虹。本材质只留天空本体。 */
-    },
-    vertexShader:`varying vec3 vDir;
-      void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader:`varying vec3 vDir;
+const SKY_FRAGMENT_SHADER = `varying vec3 vDir;
       uniform vec3 uTop, uMid, uHorizon, uSunColor, uSunDir;
       uniform float uTime;
       uniform vec3  uCloudTint;
@@ -465,7 +421,53 @@ function makeSkyMat(top, mid, horizon, sunCol, sunDirIn){
            都只从山缝里漏几个灰阶。现在虹是独立透明层、画在山前。 */
 
         gl_FragColor = vec4(col, 1.0);
-      }`,
+      }`;
+
+function makeSkyMat(top, mid, horizon, sunCol, sunDirIn){
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false, fog:false,
+    uniforms:{
+      uTop:{value:new THREE.Color(top)}, uMid:{value:new THREE.Color(mid)},
+      uHorizon:{value:new THREE.Color(horizon)},
+      uSunColor:{value:new THREE.Color(sunCol)}, uSunDir:{value:sunDirIn.clone().normalize()},
+      uTime:{value:0},
+      uCloudTint:{value:new THREE.Color(0xFFFBF3)},   // 云的颜色（黄昏会转暖）
+      uCloudAmount:{value:0.88},                       // 云量（阴天→1，晴→低值）
+      uStarAmount:{value:0.0},                         // 星（仅夜间）
+      /* 2026-11-23（视觉打磨批次 1，门控算法见 12a fxGates）：
+         uMilkyWay = 银河专用量（星量之上再按 diskFade 收：雾/雨/雪夜归零，星点不动）；
+         uSunGlow  = 方位余辉 / 云受光的"太阳还在地平线附近"门（白天 1，入夜 0）。 */
+      uMilkyWay:{value:0.0},
+      uSunGlow:{value:1.0},
+      /* 长曝光星轨（2026-09-21）：平时 0 = 星野静止；长曝合成时逐帧累加方位角，
+         星点随帧走成圆弧（见 11-loop 的 queueLongExposurePostcard）。 */
+      uStarRot:{value:0.0},
+      uDiskFade:{value:0.0},                           // 1 = 抹掉日轮（阴/雨/雪：天上有云，看不到日头）
+      /* 月（2026-09-19 老黄：晴夜该有月亮，随辰起落）：方向与可见度由 applyEnv 按 *时辰**
+         写入，uMoonAmount=0 即天上无月（阴/雨/雪/白天）。uMoonPhase 保留成通道：
+         1 = 满月；想换弯月只改这一个数（0.5 左右是上下弦，0.35 是月牙）。 */
+      uMoonDir:{value:new THREE.Vector3(0,1,0)},
+      uMoonAmount:{value:0.0},
+      uMoonColor:{value:new THREE.Color(0xF4F7FF)},
+      uMoonPhase:{value:1.0},
+      /* 电闪（2026-09-30 电闪雷鸣）：0=无闪；由 12-env 的 tickLightning 每帧写。
+         云层响应最强（空中电闪读得出来）、整片天幕同时泛白。 */
+      uFlash:{value:0.0},
+      /* ⚠️⚠️ 彩虹已搬出天空球（2026-10-02 第七轮）：挂在天空球上时它被四层远山
+         卡片（仰角 −10°~+21°、不透明 0.76~0.95）挡在背后 —— 默认俯视机位的整条
+         可见天带都在山后面，强度怎么调都只从山缝里漏几个灰阶（取证见
+         outputs/_diag/rb-intensity.mjs + rainbow-natural.png，多模态判"极淡"）。
+         现在虹是**独立透明层 rainbowMesh**（见下方 makeRainbowMesh），虹 renderOrder=−1
+         **小于**远山卡片 0 ⇒ 虹先画、山后画 ⇒ 读作"山前挂虹"的**反面**：虹画在山**后**。
+         ⚠️ 2026-10-06 定案：这个"山压虹"是**要的**（弧带伸进山剪影就在山脊处自然收口，
+         老黄要的"右端藏到山脚、不要硬切"就是靠它），**别去把它翻过来** —— 翻过来虹像素
+         多 12 倍、亮度越过 bloom 阈值、整幅糊成灰白（取证 outputs/_diag/rb-mask.mjs；
+         详见 07-ground 里 renderOrder 那段与 08-assemble 的「看彩虹」机位注释）。
+         近景园景（写深度的不透明网格）照常按深度挡虹。本材质只留天空本体。 */
+    },
+    vertexShader:`varying vec3 vDir;
+      void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: SKY_FRAGMENT_SHADER,
   });
 }
 export const skyMesh = new THREE.Mesh(

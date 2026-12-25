@@ -115,7 +115,7 @@ node tools/gen-module-manifest.mjs --check
 suzhou-garden/
 ├─ index.html            壳：CSS + DOM + 一行模块入口 `<script type="module" src="./src/main.js">`（场景代码全在 src/）
 ├─ src/main.js           页面唯一模块入口（2026-10-31 由 index.html 内联主模块逐行迁出）：import 装配 + 抽屉接线 + 启动兜底/看门狗
-├─ src/                  场景代码 119 个模块，按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
+├─ src/                  场景代码 135 个模块，按原节号命名（00-config … 13-preload + 14-props + 2b-wind + app）
 │                        ⚠️ 模块顶层代码在 import 时就会跑；14-props 顶层建材质/贴图时不得消耗全局随机流
 ├─ vendor.js             esbuild 打包的 three r184 + addons 本地 ESM（零 CDN，含 Draco/KTX2/Meshopt 解码器）
 ├─ sw.js                 Service Worker：代码类 network-first（改了即所见）+ 资产 cache-first（PWA 离线）

@@ -385,6 +385,7 @@ export function makeCarriage(opts = {}){
   const wood = MAT.woodDark, strap = MAT.harness;
   const detached = !!opts.detached;
   const CAB_L = 1.62, CZ = -0.06, CABIN_SCALE = 1.5;
+  const bedY = 0.72;
   const wheelZ = CZ + CAB_L / 2 - CAB_L * CABIN_SCALE / 2;
   const wheel = (sx, z) => {
     /* 参考图那种实心圆轮：深色轮盘 + 金边 + 红辐条 + 金毂 + 一圈铆钉 */
@@ -424,149 +425,7 @@ export function makeCarriage(opts = {}){
   g.userData.wheels = [wheelL, wheelR];
   const axle = mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.42, 8), wood, { name: 'carriageAxle' });
   axle.rotation.z = Math.PI / 2; axle.position.set(0, 0.55, wheelZ); g.add(axle);
-  const cabinStart = g.children.length;
-  /* ── 中式厢式车厢（2026-10-27 按用户参考图重做外观）────────────────────────────
-     参考图：红板壁 + 金框、侧面上排 4 个大窗（金框 + 菱形窗棂）、半桶形篷顶
-     （米黄篷面 + 青绿下沿 + 金边铆钉 + 两端朱红拱脸）、实心金边红辐圆轮。
-     ⚠️ 车厢原长 CAB_L 1.62m，外观延长到 1.5 倍；以前沿为锚点向后延伸，
-        车轮和车轴移至加长后的厢体中部，车夫座、乘客座和车辕位置不动。
-     ⚠️ 篷内净高：墙顶 bedY+WALL_H = 1.82，篷顶 1.82+0.50 = 2.32（局部）；
-        客人发髻局部 2.07 ⇒ 留 25cm。改墙高/座位/篷半径必须回量"发髻 vs 篷顶"。 */
-  const bedY = 0.72;
-  const CAB_W = 1.38, WALL_H = 1.10;
-  const HALF_W = CAB_W / 2, SIDE_X = CAB_W / 2 - 0.04, SIDE_LEN = CAB_L - 0.07;
-  const Y_TOP = bedY + WALL_H;                 // 1.82
-  const BAND_Y0 = bedY + 0.58, BAND_Y1 = bedY + 1.00;   // 窗带 1.30~1.72
-  const bed = mesh(box(CAB_W, 0.09, CAB_L), CAR.dark, { name: 'carriageBed', cast: true });
-  bed.position.set(0, bedY, CZ); g.add(bed);
-
-  /* 侧壁：下金裙 + 红板 + 窗带（4 窗 3 柱）+ 上红板 */
-  const bayW = (SIDE_LEN - 3 * 0.05) / 4;
-  const bayZ = [-0.66, -0.26, 0.14, 0.54];
-  const mullZ = [-0.46, -0.06, 0.34];
-  for (const sx of [-1, 1]){
-    const x = sx * SIDE_X;
-    const skirt = mesh(box(0.075, 0.075, SIDE_LEN), CAR.gold, { name: 'carriageSkirt', cast: false });
-    skirt.position.set(x, bedY + 0.0825, CZ); g.add(skirt);
-    const low = mesh(box(0.07, 0.44, SIDE_LEN), CAR.red, { name: 'carriageSideLow' });
-    low.position.set(x, bedY + 0.3375, CZ); g.add(low);
-    const topH = Y_TOP - (BAND_Y1 + 0.025);
-    const top = mesh(box(0.07, topH, SIDE_LEN), CAR.red, { name: 'carriageSideTop' });
-    top.position.set(x, (BAND_Y1 + 0.025 + Y_TOP) / 2, CZ); g.add(top);
-    for (const yy of [BAND_Y0, BAND_Y1]){
-      const rail = mesh(box(0.085, 0.05, SIDE_LEN), CAR.gold, { name: 'carriageWinRail', cast: false });
-      rail.position.set(x, yy, CZ); g.add(rail);
-    }
-    for (const mz of mullZ){
-      const m = mesh(box(0.085, BAND_Y1 - BAND_Y0, 0.05), CAR.gold, { name: 'carriageWinMull', cast: false });
-      m.position.set(x, (BAND_Y0 + BAND_Y1) / 2, mz); g.add(m);
-    }
-    /* 窗内衬（红）——窗棂后是暗红内壁，读作车厢内部 */
-    const inner = mesh(box(0.03, BAND_Y1 - BAND_Y0 - 0.02, SIDE_LEN - 0.02), CAR.red, { name: 'carriageWinInner', cast: false });
-    inner.position.set(x - sx * 0.028, (BAND_Y0 + BAND_Y1) / 2, CZ); g.add(inner);
-    /* 4 扇菱形窗棂 */
-    for (const bz of bayZ){
-      const lat = mesh(new THREE.PlaneGeometry(bayW - 0.02, BAND_Y1 - BAND_Y0 - 0.06), latticeMat(),
-        { name: 'carriageLattice', cast: false });
-      lat.position.set(x + sx * 0.006, (BAND_Y0 + BAND_Y1) / 2, bz);
-      lat.rotation.y = sx * Math.PI / 2;
-      g.add(lat);
-    }
-  }
-  /* 四角金柱 */
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]){
-    const post = mesh(box(0.09, WALL_H, 0.09), CAR.gold, { name: 'carriageCorner', cast: true });
-    post.position.set(sx * (HALF_W - 0.045), bedY + WALL_H / 2, CZ + sz * (CAB_L / 2 - 0.045));
-    g.add(post);
-  }
-  /* 后壁：红板 + 两道金线（不再外露榫头）
-     ⚠️⚠️ 2026-10-27 修"停稳后背部一片闪光"（老黄截图 1）：后壁厚 0.06、中心在
-     CZ−CAB_L/2+0.03 ⇒ **背面恰好在 z=−0.870**，而四角金柱的盒子（0.09 深、中心
-     CZ±(CAB_L/2−0.045)，即 −0.825）**背面也是 −0.870** ⇒ 两块面片完全共面，
-     深度测试逐像素打架，画面上就是一条金红交错的雪花带（相机一动就闪）。
-     做法：红板整体前移 0.014（背面 −0.856，比柱子内收 14mm，读作"芯板退在框内"），
-     金线压到 −0.869（在柱面 −0.870 之前 1mm，不再共面），并把金线宽度从 1.32 收到
-     1.14（x ±0.57）—— 柱子在 x 0.60~0.69，两者连 x 方向也不再重叠。 */
-  const back = mesh(box(CAB_W - 0.02, WALL_H - 0.02, 0.06), CAR.red, { name: 'carriageBack', cast: true });
-  back.position.set(0, bedY + WALL_H / 2, CZ - CAB_L / 2 + 0.044); g.add(back);
-  for (const yy of [bedY + 0.30, bedY + 0.86]){
-    const bar = mesh(box(CAB_W - 0.24, 0.035, 0.018), CAR.gold, { name: 'carriageBackTrim', cast: false });
-    bar.position.set(0, yy, CZ - CAB_L / 2 + 0.010); g.add(bar);
-  }
-  /* 前口：两柱 + 金横梁 + 两幅前帘 */
-  for (const sx of [-1, 1]){
-    const post = mesh(box(0.08, WALL_H, 0.08), CAR.gold, { name: 'carriageFrontPost', cast: true });
-    post.position.set(sx * (HALF_W - 0.04), bedY + WALL_H / 2, CZ + CAB_L / 2 - 0.035); g.add(post);
-  }
-  const frontBeam = mesh(box(CAB_W, 0.10, 0.08), CAR.gold, { name: 'carriageFrontBeam', cast: true });
-  frontBeam.position.set(0, Y_TOP - 0.05, CZ + CAB_L / 2 - 0.035); g.add(frontBeam);
-  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x7A2E2A, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
-  const curH = WALL_H - 0.14, curY = bedY + 0.10 + curH / 2;
-  for (const sx of [-1, 1]){
-    const curtain = mesh(box(0.58, curH, 0.015), curtainMat, { name: 'carriageCurtain', cast: false });
-    curtain.position.set(sx * 0.32, curY, CZ + CAB_L / 2 - 0.02);
-    g.add(curtain);
-  }
-  /* ── 桶形篷顶（参考图的核心）：米黄篷面 + 青绿下沿 + 金檐 + 两端朱红拱脸 ── */
-  const RX = HALF_W + 0.02, RY = 0.50, ROOF_L = CAB_L + 0.12;
-  const canopy = mesh(archSurface(RX, RY, ROOF_L, CZ, 0, Math.PI, 16), CAR.cream, { name: 'carriageCanopy', cast: true });
-  canopy.position.y = Y_TOP; g.add(canopy);
-  for (const [t0, t1] of [[0, 0.34], [Math.PI - 0.34, Math.PI]]){
-    const band = mesh(archSurface(RX + 0.015, RY + 0.015, ROOF_L, CZ, t0, t1, 4), CAR.teal, { name: 'carriageCanopyBand', cast: false });
-    band.position.y = Y_TOP; g.add(band);
-  }
-  for (const sz of [-1, 1]){
-    const zEnd = CZ + sz * (ROOF_L / 2);
-    const cap = mesh(archCap(RX, RY, 16), CAR.red, { name: 'carriageCanopyFace', cast: true });
-    cap.position.set(0, Y_TOP, zEnd); if (sz < 0) cap.rotation.y = Math.PI; g.add(cap);
-    const pts = [];
-    for (let i = 0; i <= 16; i++){ const t = Math.PI * i / 16; pts.push(new THREE.Vector3(Math.cos(t) * RX, Y_TOP + Math.sin(t) * RY, zEnd)); }
-    g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.026, 5, false),
-      CAR.gold, { name: 'carriageCanopyRim', cast: false }));
-  }
-  /* 檐口金线 + 铆钉 */
-  for (const sx of [-1, 1]){
-    const eave = mesh(box(0.05, 0.05, ROOF_L), CAR.gold, { name: 'carriageEave', cast: false });
-    eave.position.set(sx * RX, Y_TOP + 0.02, CZ); g.add(eave);
-    for (let i = 0; i < 8; i++){
-      const riv = mesh(new THREE.SphereGeometry(0.022, 8, 6), CAR.gold, { name: 'carriageRivet', cast: false });
-      riv.position.set(sx * RX * 0.993, Y_TOP + 0.06, CZ - ROOF_L / 2 + 0.10 + i * (ROOF_L - 0.20) / 7);
-      g.add(riv);
-    }
-  }
-  /* 以前厢口为锚点把厢体拉长；车夫座、辕杆与乘客座不跟着缩放。 */
-  const cabinFront = CZ + CAB_L / 2;
-  const cabin = new THREE.Group();
-  cabin.name = 'carriageCabin';
-  cabin.position.z = cabinFront;
-  cabin.scale.z = CABIN_SCALE;
-  for (const part of g.children.slice(cabinStart)){
-    g.remove(part);
-    part.position.z -= cabinFront;
-    cabin.add(part);
-  }
-  g.add(cabin);
-
-  /* 车夫座垫（参考图前部那块灰蓝布）：平垫 + 前缘一卷 */
-  {
-    const pad = mesh(box(0.96, 0.07, 0.34), CAR.grey, { name: 'carriageSeatPad', cast: true });
-    pad.position.set(0, bedY + 0.455, CZ + CAB_L / 2 + 0.18); g.add(pad);
-    const lip = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.96, 10), CAR.grey, { name: 'carriageSeatLip', cast: true });
-    lip.rotation.z = Math.PI / 2;
-    lip.position.set(0, bedY + 0.445, CZ + CAB_L / 2 + 0.36); g.add(lip);
-  }
-  // 厢内座位：保留原乘客落座位置，高 0.38，坐面进深 0.40
-  const bench = mesh(box(CAB_W - 0.14, 0.38, 0.42), MAT.wood, { name: 'carriageBench', cast: true });
-  bench.position.set(0, bedY + 0.19, -0.06 - CAB_L/2 + 0.28); g.add(bench);
-  // 车夫木座（④）：前沿横板 + 两条立柱直抵地面 + 脚踏板，够坐一人，马夫脚不悬空
-  const driverSeat = mesh(box(1.02, 0.06, 0.34), MAT.woodDark, { name: 'carriageDriverSeat', cast: true });
-  driverSeat.position.set(0, bedY + 0.42, -0.06 + CAB_L/2 + 0.18); g.add(driverSeat);
-  for (const sx of [-1, 1]){
-    const leg = mesh(box(0.07, bedY + 0.42, 0.07), MAT.woodDark, { name: 'carriageDriverLeg', cast: true });
-    leg.position.set(sx * 0.45, (bedY + 0.42) / 2, -0.06 + CAB_L/2 + 0.28); g.add(leg);
-  }
-  const footBoard = mesh(box(1.02, 0.04, 0.20), MAT.wood, { name: 'carriageFootBoard', cast: true });
-  footBoard.position.set(0, 0.18, -0.06 + CAB_L/2 + 0.32); g.add(footBoard);
+  buildCarriageCabin(g, CAB_L, CZ, CABIN_SCALE, bedY);
   /* 车辕：**单马**用"双辕"（两根杆夹住一匹马的两侧）；**两匹马并排**要用
      「**中央辕杆（pole）+ 横轭（yoke）**」—— 辕杆从两马**中间**穿过、横轭横在两马颈上，
      这才是双马套车的真实结构。
@@ -637,7 +496,157 @@ export function makeCarriage(opts = {}){
   markArtLicense(g, 'carriage');      // 写意艺术处理：西式双轮马车（见 art-license.js；只写 userData）
   return g;
 }
-
+function buildCarriageCabin(g, CAB_L, CZ, CABIN_SCALE, bedY){
+  const cabinStart = g.children.length;
+  /* ── 中式厢式车厢（2026-10-27 按用户参考图重做外观）────────────────────────────
+     参考图：红板壁 + 金框、侧面上排 4 个大窗（金框 + 菱形窗棂）、半桶形篷顶
+     （米黄篷面 + 青绿下沿 + 金边铆钉 + 两端朱红拱脸）、实心金边红辐圆轮。
+     ⚠️ 车厢原长 CAB_L 1.62m，外观延长到 1.5 倍；以前沿为锚点向后延伸，
+        车轮和车轴移至加长后的厢体中部，车夫座、乘客座和车辕位置不动。
+     ⚠️ 篷内净高：墙顶 bedY+WALL_H = 1.82，篷顶 1.82+0.50 = 2.32（局部）；
+        客人发髻局部 2.07 ⇒ 留 25cm。改墙高/座位/篷半径必须回量"发髻 vs 篷顶"。 */
+  const CAB_W = 1.38, WALL_H = 1.10;
+  const HALF_W = CAB_W / 2, SIDE_X = CAB_W / 2 - 0.04, SIDE_LEN = CAB_L - 0.07;
+  const Y_TOP = bedY + WALL_H;                 // 1.82
+  const BAND_Y0 = bedY + 0.58, BAND_Y1 = bedY + 1.00;   // 窗带 1.30~1.72
+  const bed = mesh(box(CAB_W, 0.09, CAB_L), CAR.dark, { name: 'carriageBed', cast: true });
+  bed.position.set(0, bedY, CZ); g.add(bed);
+  /* 侧壁：下金裙 + 红板 + 窗带（4 窗 3 柱）+ 上红板 */
+  buildCarriageWalls(g, CAB_L, CZ, bedY, CAB_W, WALL_H, HALF_W, SIDE_X, SIDE_LEN, Y_TOP, BAND_Y0, BAND_Y1);
+  const RX = HALF_W + 0.02, RY = 0.50, ROOF_L = CAB_L + 0.12;
+  const canopy = mesh(archSurface(RX, RY, ROOF_L, CZ, 0, Math.PI, 16), CAR.cream, { name: 'carriageCanopy', cast: true });
+  canopy.position.y = Y_TOP; g.add(canopy);
+  for (const [t0, t1] of [[0, 0.34], [Math.PI - 0.34, Math.PI]]){
+    const band = mesh(archSurface(RX + 0.015, RY + 0.015, ROOF_L, CZ, t0, t1, 4), CAR.teal, { name: 'carriageCanopyBand', cast: false });
+    band.position.y = Y_TOP; g.add(band);
+  }
+  for (const sz of [-1, 1]){
+    const zEnd = CZ + sz * (ROOF_L / 2);
+    const cap = mesh(archCap(RX, RY, 16), CAR.red, { name: 'carriageCanopyFace', cast: true });
+    cap.position.set(0, Y_TOP, zEnd); if (sz < 0) cap.rotation.y = Math.PI; g.add(cap);
+    const pts = [];
+    for (let i = 0; i <= 16; i++){ const t = Math.PI * i / 16; pts.push(new THREE.Vector3(Math.cos(t) * RX, Y_TOP + Math.sin(t) * RY, zEnd)); }
+    g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.026, 5, false),
+      CAR.gold, { name: 'carriageCanopyRim', cast: false }));
+  }
+  /* 檐口金线 + 铆钉 */
+  for (const sx of [-1, 1]){
+    const eave = mesh(box(0.05, 0.05, ROOF_L), CAR.gold, { name: 'carriageEave', cast: false });
+    eave.position.set(sx * RX, Y_TOP + 0.02, CZ); g.add(eave);
+    for (let i = 0; i < 8; i++){
+      const riv = mesh(new THREE.SphereGeometry(0.022, 8, 6), CAR.gold, { name: 'carriageRivet', cast: false });
+      riv.position.set(sx * RX * 0.993, Y_TOP + 0.06, CZ - ROOF_L / 2 + 0.10 + i * (ROOF_L - 0.20) / 7);
+      g.add(riv);
+    }
+  }
+  /* 以前厢口为锚点把厢体拉长；车夫座、辕杆与乘客座不跟着缩放。 */
+  const cabinFront = CZ + CAB_L / 2;
+  const cabin = new THREE.Group();
+  cabin.name = 'carriageCabin';
+  cabin.position.z = cabinFront;
+  cabin.scale.z = CABIN_SCALE;
+  for (const part of g.children.slice(cabinStart)){
+    g.remove(part);
+    part.position.z -= cabinFront;
+    cabin.add(part);
+  }
+  g.add(cabin);
+  /* 车夫座垫（参考图前部那块灰蓝布）：平垫 + 前缘一卷 */
+  {
+    const pad = mesh(box(0.96, 0.07, 0.34), CAR.grey, { name: 'carriageSeatPad', cast: true });
+    pad.position.set(0, bedY + 0.455, CZ + CAB_L / 2 + 0.18); g.add(pad);
+    const lip = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.96, 10), CAR.grey, { name: 'carriageSeatLip', cast: true });
+    lip.rotation.z = Math.PI / 2;
+    lip.position.set(0, bedY + 0.445, CZ + CAB_L / 2 + 0.36); g.add(lip);
+  }
+  // 厢内座位：保留原乘客落座位置，高 0.38，坐面进深 0.40
+  const bench = mesh(box(CAB_W - 0.14, 0.38, 0.42), MAT.wood, { name: 'carriageBench', cast: true });
+  bench.position.set(0, bedY + 0.19, -0.06 - CAB_L/2 + 0.28); g.add(bench);
+  // 车夫木座（④）：前沿横板 + 两条立柱直抵地面 + 脚踏板，够坐一人，马夫脚不悬空
+  const driverSeat = mesh(box(1.02, 0.06, 0.34), MAT.woodDark, { name: 'carriageDriverSeat', cast: true });
+  driverSeat.position.set(0, bedY + 0.42, -0.06 + CAB_L/2 + 0.18); g.add(driverSeat);
+  for (const sx of [-1, 1]){
+    const leg = mesh(box(0.07, bedY + 0.42, 0.07), MAT.woodDark, { name: 'carriageDriverLeg', cast: true });
+    leg.position.set(sx * 0.45, (bedY + 0.42) / 2, -0.06 + CAB_L/2 + 0.28); g.add(leg);
+  }
+  const footBoard = mesh(box(1.02, 0.04, 0.20), MAT.wood, { name: 'carriageFootBoard', cast: true });
+  footBoard.position.set(0, 0.18, -0.06 + CAB_L/2 + 0.32); g.add(footBoard);
+  /* 车辕：**单马**用"双辕"（两根杆夹住一匹马的两侧）；**两匹马并排**要用
+     「**中央辕杆（pole）+ 横轭（yoke）**」—— 辕杆从两马**中间**穿过、横轭横在两马颈上，
+     这才是双马套车的真实结构。
+     ⚠️⚠️ 2026-10-10 四轮定案：原来给"套两匹马"的车也做了双辕，而双辕的横向位置恰好落在
+        两匹马的**身体中线**上 ⇒ 辕杆直接从马身里穿过去（出图判读"看不到辕木、辕/轮插在马身上"
+        —— 其实是**结构用错**，不是位置偏）。 */
+}
+function buildCarriageWalls(g, CAB_L, CZ, bedY, CAB_W, WALL_H, HALF_W, SIDE_X, SIDE_LEN, Y_TOP, BAND_Y0, BAND_Y1){
+  const bayW = (SIDE_LEN - 3 * 0.05) / 4;
+  const bayZ = [-0.66, -0.26, 0.14, 0.54];
+  const mullZ = [-0.46, -0.06, 0.34];
+  for (const sx of [-1, 1]){
+    const x = sx * SIDE_X;
+    const skirt = mesh(box(0.075, 0.075, SIDE_LEN), CAR.gold, { name: 'carriageSkirt', cast: false });
+    skirt.position.set(x, bedY + 0.0825, CZ); g.add(skirt);
+    const low = mesh(box(0.07, 0.44, SIDE_LEN), CAR.red, { name: 'carriageSideLow' });
+    low.position.set(x, bedY + 0.3375, CZ); g.add(low);
+    const topH = Y_TOP - (BAND_Y1 + 0.025);
+    const top = mesh(box(0.07, topH, SIDE_LEN), CAR.red, { name: 'carriageSideTop' });
+    top.position.set(x, (BAND_Y1 + 0.025 + Y_TOP) / 2, CZ); g.add(top);
+    for (const yy of [BAND_Y0, BAND_Y1]){
+      const rail = mesh(box(0.085, 0.05, SIDE_LEN), CAR.gold, { name: 'carriageWinRail', cast: false });
+      rail.position.set(x, yy, CZ); g.add(rail);
+    }
+    for (const mz of mullZ){
+      const m = mesh(box(0.085, BAND_Y1 - BAND_Y0, 0.05), CAR.gold, { name: 'carriageWinMull', cast: false });
+      m.position.set(x, (BAND_Y0 + BAND_Y1) / 2, mz); g.add(m);
+    }
+    /* 窗内衬（红）——窗棂后是暗红内壁，读作车厢内部 */
+    const inner = mesh(box(0.03, BAND_Y1 - BAND_Y0 - 0.02, SIDE_LEN - 0.02), CAR.red, { name: 'carriageWinInner', cast: false });
+    inner.position.set(x - sx * 0.028, (BAND_Y0 + BAND_Y1) / 2, CZ); g.add(inner);
+    /* 4 扇菱形窗棂 */
+    for (const bz of bayZ){
+      const lat = mesh(new THREE.PlaneGeometry(bayW - 0.02, BAND_Y1 - BAND_Y0 - 0.06), latticeMat(),
+        { name: 'carriageLattice', cast: false });
+      lat.position.set(x + sx * 0.006, (BAND_Y0 + BAND_Y1) / 2, bz);
+      lat.rotation.y = sx * Math.PI / 2;
+      g.add(lat);
+    }
+  }
+  /* 四角金柱 */
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]){
+    const post = mesh(box(0.09, WALL_H, 0.09), CAR.gold, { name: 'carriageCorner', cast: true });
+    post.position.set(sx * (HALF_W - 0.045), bedY + WALL_H / 2, CZ + sz * (CAB_L / 2 - 0.045));
+    g.add(post);
+  }
+  /* 后壁：红板 + 两道金线（不再外露榫头）
+     ⚠️⚠️ 2026-10-27 修"停稳后背部一片闪光"（老黄截图 1）：后壁厚 0.06、中心在
+     CZ−CAB_L/2+0.03 ⇒ **背面恰好在 z=−0.870**，而四角金柱的盒子（0.09 深、中心
+     CZ±(CAB_L/2−0.045)，即 −0.825）**背面也是 −0.870** ⇒ 两块面片完全共面，
+     深度测试逐像素打架，画面上就是一条金红交错的雪花带（相机一动就闪）。
+     做法：红板整体前移 0.014（背面 −0.856，比柱子内收 14mm，读作"芯板退在框内"），
+     金线压到 −0.869（在柱面 −0.870 之前 1mm，不再共面），并把金线宽度从 1.32 收到
+     1.14（x ±0.57）—— 柱子在 x 0.60~0.69，两者连 x 方向也不再重叠。 */
+  const back = mesh(box(CAB_W - 0.02, WALL_H - 0.02, 0.06), CAR.red, { name: 'carriageBack', cast: true });
+  back.position.set(0, bedY + WALL_H / 2, CZ - CAB_L / 2 + 0.044); g.add(back);
+  for (const yy of [bedY + 0.30, bedY + 0.86]){
+    const bar = mesh(box(CAB_W - 0.24, 0.035, 0.018), CAR.gold, { name: 'carriageBackTrim', cast: false });
+    bar.position.set(0, yy, CZ - CAB_L / 2 + 0.010); g.add(bar);
+  }
+  /* 前口：两柱 + 金横梁 + 两幅前帘 */
+  for (const sx of [-1, 1]){
+    const post = mesh(box(0.08, WALL_H, 0.08), CAR.gold, { name: 'carriageFrontPost', cast: true });
+    post.position.set(sx * (HALF_W - 0.04), bedY + WALL_H / 2, CZ + CAB_L / 2 - 0.035); g.add(post);
+  }
+  const frontBeam = mesh(box(CAB_W, 0.10, 0.08), CAR.gold, { name: 'carriageFrontBeam', cast: true });
+  frontBeam.position.set(0, Y_TOP - 0.05, CZ + CAB_L / 2 - 0.035); g.add(frontBeam);
+  const curtainMat = new THREE.MeshStandardMaterial({ color: 0x7A2E2A, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
+  const curH = WALL_H - 0.14, curY = bedY + 0.10 + curH / 2;
+  for (const sx of [-1, 1]){
+    const curtain = mesh(box(0.58, curH, 0.015), curtainMat, { name: 'carriageCurtain', cast: false });
+    curtain.position.set(sx * 0.32, curY, CZ + CAB_L / 2 - 0.02);
+    g.add(curtain);
+  }
+  /* ── 桶形篷顶（参考图的核心）：米黄篷面 + 青绿下沿 + 金檐 + 两端朱红拱脸 ── */
+}
 /* ⚠️⚠️ 私有流必须自己包一层区间映射：`mulberry32(seed)` 返回的是**裸的 `()=>[0,1)`**，
    带 (min,max) 签名的是 00-config 的 `rr`（= `(a,b)=>a+rnd()*(b-a)`），不是它本身。
    2026-10-16 实测踩到：把 `mulberry32(...)` 直接当 `(a,b)` 调，参数被**静默忽略**、

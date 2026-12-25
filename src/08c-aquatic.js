@@ -30,9 +30,7 @@ import {setSmallBirdMesh, N_GRASS_BIRD, perchingDragonflies, DF_PATROL, geese, g
 import { MACAW_SPOTS, MACAWS, MACAW_COUNT, MACAW_WING, macawWantPerch, updateMacaws, macawSpots, macawState } from './08f-macaw.js';
 /* 写意艺术处理登记（金刚鹦鹉：展示保留、标注为艺术处理，替代候选见 src/art-license.js） */
 import { markArtLicense } from './art-license.js';
-
 export let koiGroup;   // W3 上提：初值吃全局流，赋值见 buildAquatic()
-
 /* 蜻蜓：池塘与南侧草皮上空游弋。
    航迹中心刻意分散布置 —— 若用纯随机，5 只容易挤在同一小片区域 */
 export const dragonflies = [];
@@ -44,7 +42,6 @@ export const dragonflies = [];
    LR / lrr 是有状态闭包（mulberry32(20260922)），在新模块里仍叫 LR / lrr、只以别名 LOTUS_RNG / AQUATIC_LRR 导出，这里 import 时 as 回原名，是同一函数对象 ⇒ 预抽顺序一位不动。 */
 import { PERCH_LIFT, perchShowOK, setPerchShowOK, updatePerchingDragonflies, GLB_LOTUS_STEM_H, swimTurtles, swimDucks, makePerchingDragonfly, lotusSpots, LOTUS_RNG as LR, AQUATIC_LRR as lrr, SWIM_TURTLE_DRAW, DUCK_KIND, DUCK_DRAW, DUCK_ORBITS } from './08h-aquatic-fauna.js';
 export { PERCH_LIFT, perchShowOK, setPerchShowOK, updatePerchingDragonflies, GLB_LOTUS_STEM_H, swimTurtles, swimDucks };
-
 
 /* 台基两侧的八株芭蕉（buildAquatic 里按此表逐株建）。上提为导出常量（2026-12-07）：
    11-loop 拿它连同 15f GARDEN_BANANA 拼成叶鼓（雨打芭蕉）的声源表，坐标只此一份、不抄数字。
@@ -59,12 +56,11 @@ export const TERRACE_BANANAS = Object.freeze([
   { x: -18.6, z: -3.2, h: 2.8, s: 0.95, ry: 5.2 },
   { x:  19.0, z: -4.6, h: 2.8, s: 0.95, ry: 2.6 },
 ].map(b => Object.freeze(b)));
-
 /* ══ 求值期构建（由 08-assemble 在原 266 行位置调用）══════════════════════════════
    ⚠️ 本函数体内语句的顺序 = 全局随机流的消耗顺序 —— 不得调整、合并、拆分或提前。
    ⚠️ 顶层那两个 let 在本函数内赋值，理由见文件头。
    ⚠️ 本函数体不重缩进：与 08-assemble 原文逐字节相同，便于回溯与 diff。 */
-export function buildAquatic(){
+function buildAquaticFauna(){
 // 睡莲叶（程序化）+ 锦鲤 + 水草
 /* ⚠️ 这里原来 nLotus = 0 —— 我们自己那套**带完整花梗**的荷花一直关着，
    池面上的粉色花全靠 GLB 模型自带（而 GLB 是单网格+贴图，花在不在杆上不由我们决定；
@@ -114,6 +110,8 @@ GOOSE.nextForm = gRnd() * 6 + 3;
 /* 装配完立刻开第一波（起点 x=∓95 在画外 ⇒ 首帧看不到，用户第一次见到的是
    "一队雁从画面左侧飞进来"，而不是从头顶凭空出现）。 */
 gooseStartWave();
+}
+function buildAquaticSmallBirds(){
 /* 两个 InstancedMesh（全体小鸟各 1 个 draw call；颜色走 instanceColor） */
 const birdMesh = (() => {
   /* ⚠️ **必须开 vertexColors**（2026-10-01）：羽色分区做在几何的顶点色上
@@ -195,6 +193,9 @@ makePerchingDragonfly(0);
 makePerchingDragonfly(1);
 world.add(makeWaterGrass(-13.2, 6.4, 54, 2.6));
 world.add(makeWaterGrass(11.5, -3.2, 44, 2.2));
+}
+
+function buildAquaticLotusStates(){
 for (let i = 0; i < 12; i++){
   void rr(0, TAU); void Math.sqrt(rnd()); void rr(0.84, 1.06); void rr(0, TAU);   // 等量燃烧
   const a = lrr(0, TAU), rad = Math.sqrt(LR()) * 5.6;
@@ -263,25 +264,8 @@ loadAssetOnce('assets/lotus-pod.glb',   1.60, (src) => attachLotusState('lotusPo
 const pondPads = makePondPads(lotusSpots);
 world.add(pondPads);
 bindLotusDrops(pondPads);
+}
 
-/* ── 叶盘自动分层（2026-10-26 老黄："这一片荷叶是不是有穿模问题"）──────────────
-   现象：池里 70 多片叶盘叠着，高度差只有 1~2cm，而叶盘是**浅碟**（碟沿上翘
-   0.045×缩放，最大 7cm）⇒ 相邻两片的边沿必然切进对方的面，近景就是"穿模"。
-   做法：装配完对**所有** MAT.lily 的实例做一遍确定性分层 —— 按 y 从低到高遍历，
-   遇到"水平重叠且高度差 < 两片碟沿之和"的，把这一片抬到对方之上（+4mm 余量）。
-   ⚠️ 纯几何后处理：不新增/删除实例、不吃任何随机数（铁律 1），只改实例矩阵的 y。
-   ⚠️ 会改 layout-fingerprint 的实例矩阵 ⇒ 跑完要重出基线。
-   ⚠️⚠️ 2026-11-07 老黄（夏季实拍三处穿模）—— **本函数的判定基准一直是错的**：
-     `im.getMatrixAt()` 给的是**实例局部坐标**，而两张叶盘网格挂在两个不同的组下：
-       · makeAquatic(-2.5, 2.2, …) → 组偏移 (-2.5, +2.2)，36 片
-       · makePondPads(lotusSpots)  → 组偏移 (0, 0)，36 片
-     旧版把两组的局部坐标放进同一个数组里比距离 ⇒ 等于把 36 片整体平移 (-2.5, +2.2)
-     再和另 36 片比。实测（outputs/_diag 复算，世界 vs 局部两种口径）：
-       局部口径（旧）= 3 对交叠、最深 0.018m —— "看起来很干净"，所以两年没被发现；
-       世界口径（真）= **25 对交叠、最深 0.107m**，其中 **22 对是跨组的**。
-     修法：decompose 出局部位置后立刻 `applyMatrix4(im.matrixWorld)` 换成世界坐标，
-     后面所有距离判定都按世界走；回写时把世界坐标逆变换回局部（组只有平移，
-     用 matrixWorld 的逆即可，仍然是纯确定性、零随机数）。 */
 function separateLilyPads(){
   const RIM = 0.045, PAD_R = 0.62;
   /* 两步：① 按 y 从低到高，水平重叠且高度差 < 两片碟沿之和就往上抬（最多 4 层、上限水面+0.42m），
@@ -390,37 +374,8 @@ function separateLilyPads(){
   }
   for (const im of meshes) im.instanceMatrix.needsUpdate = true;
 }
-separateLilyPads();
 
-/* ── boulder-hero 预取（2026-10-14 · 试水单死锁修复，Chief 实测裁定）──────────
-   ⚠️ 2026-11-12：**默认档不再预取**（省 5.21MB 首次下载，实测冷启动 −16s）。
-   背景：2026-10-30 起主峰默认走**程序化**（`?heroSrc=glb` 才用这个 GLB），
-   两份预载清单当时已同步撤下（见 08-assemble 的「源选择」注释 / 13-preload），
-   **唯独这里这行预取没撤** ⇒ 每次开园都白下 5.21MB，占首次下载量 37%。
-
-   下面的死锁说明仍然有效，只是**现在只对 `?heroSrc=glb` 那条路径成立**：
-   预载清单（13-preload）在**模块求值期**把资产计入预算，warmBoot（11-loop）等
-   全部 settle 或 180s 超时才放行；而 boulder 的 fetch 只住在 deferred
-   heroStones（deferBootFirst，首帧之后才跑）里 ⇒ warmBoot 不放行 ⇒ 首帧不出 ⇒
-   heroStones 不跑 ⇒ fetch 不发起 ⇒ settle 不到 ⇒ 循环等到 180s 才按失败结算。
-   修法（保留）：走 glb 档时**模块期先预取一份**（空回调），等摆位分支跑同 key 时
-   命中 assetCache 同步落位 —— 与 Macaw 同机制、同一条先到先得。
-
-   ⚠️ 判定必须与 08-assemble 的 `heroSrc` **同一条口径**（`?heroSrc=glb` 才为 glb），
-      两处不一致就会出现"预取了但不用"或"用了但没预取（死锁）"。 */
-{
-  let wantGlb = false;
-  try { wantGlb = new URLSearchParams(location.search).get('heroSrc') === 'glb'; } catch {}
-  if (wantGlb) loadAssetOnce('assets/boulder-hero.glb', 4.49, () => {});
-}
-/* 石灯笼（2026-10-14）：与 boulder 同一条规矩 —— 预载清单在**模块求值期**计数，
-   若 fetch 只住在 deferred 批里就会 warmBoot 死锁（boulder 已踩过一次）。 */
-loadAssetOnce('assets/stone-lantern.glb', 1.05, () => {});
-/* 石狮一对（2026-10-18）：与石灯笼同一条规矩 —— 预载清单在模块求值期计数，
-   fetch 只住在 deferred 批里会 warmBoot 死锁，故模块期先预取。 */
-loadAssetOnce('assets/stone-lion-male.glb', 1.08, () => {});
-loadAssetOnce('assets/stone-lion-female.glb', 1.08, () => {});
-
+function buildAquaticMacaw(){
 loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {
   /* ⚠️⚠️ 2026-10-20：**鸟数与落点数解耦** —— 落点集 4 个、鸟 3 只。
      旧写法是"每个落点造一只鸟"（for (const s of MACAW_SPOTS)）⇒ 落点一多，鸟就变多
@@ -524,10 +479,10 @@ loadAssetOnce('assets/Macaw.glb', 0.50, (src) => {
   }
   onAssetAttached();               // 迟到资产立刻拿到当前季节状态
 });
+}
 
+function buildAquaticTurtle(){
 // 芭蕉（台基两侧，成丛）—— 高假茎 + 顶部叶片
-/* 表已上提为模块常量 TERRACE_BANANAS（2026-12-07 · 叶鼓声源表要读同一份坐标）；
-   逐项顺序与数值未改 ⇒ makeBananaPlant 调用序列、全局随机流消耗与原内联数组逐次相同。 */
 TERRACE_BANANAS.forEach(b => world.add(makeBananaPlant(b.x, b.z, b.h, b.s, b.fruit, b.ry)));
 
 // 乌龟：石上晒背（假山卧石、驳岸石顶）
@@ -561,6 +516,9 @@ loadAssetOnce('assets/Turtle.glb', 0.46, (src)=>{
   }
   onAssetAttached();
 });
+}
+
+function buildAquaticDucks(){
 {
   const duckMat = new THREE.MeshStandardMaterial({
     color: 0xFFFFFF, roughness: 0.74, metalness: 0.0, envMapIntensity: 0.85,
@@ -591,6 +549,64 @@ loadAssetOnce('assets/Turtle.glb', 0.46, (src)=>{
     swimDucks.push(h);
   });
 }
+}
+
+export function buildAquatic(){
+  buildAquaticFauna();
+  buildAquaticSmallBirds();
+  buildAquaticLotusStates();/* ── 叶盘自动分层（2026-10-26 老黄："这一片荷叶是不是有穿模问题"）──────────────
+   现象：池里 70 多片叶盘叠着，高度差只有 1~2cm，而叶盘是**浅碟**（碟沿上翘
+   0.045×缩放，最大 7cm）⇒ 相邻两片的边沿必然切进对方的面，近景就是"穿模"。
+   做法：装配完对**所有** MAT.lily 的实例做一遍确定性分层 —— 按 y 从低到高遍历，
+   遇到"水平重叠且高度差 < 两片碟沿之和"的，把这一片抬到对方之上（+4mm 余量）。
+   ⚠️ 纯几何后处理：不新增/删除实例、不吃任何随机数（铁律 1），只改实例矩阵的 y。
+   ⚠️ 会改 layout-fingerprint 的实例矩阵 ⇒ 跑完要重出基线。
+   ⚠️⚠️ 2026-11-07 老黄（夏季实拍三处穿模）—— **本函数的判定基准一直是错的**：
+     `im.getMatrixAt()` 给的是**实例局部坐标**，而两张叶盘网格挂在两个不同的组下：
+       · makeAquatic(-2.5, 2.2, …) → 组偏移 (-2.5, +2.2)，36 片
+       · makePondPads(lotusSpots)  → 组偏移 (0, 0)，36 片
+     旧版把两组的局部坐标放进同一个数组里比距离 ⇒ 等于把 36 片整体平移 (-2.5, +2.2)
+     再和另 36 片比。实测（outputs/_diag 复算，世界 vs 局部两种口径）：
+       局部口径（旧）= 3 对交叠、最深 0.018m —— "看起来很干净"，所以两年没被发现；
+       世界口径（真）= **25 对交叠、最深 0.107m**，其中 **22 对是跨组的**。
+     修法：decompose 出局部位置后立刻 `applyMatrix4(im.matrixWorld)` 换成世界坐标，
+     后面所有距离判定都按世界走；回写时把世界坐标逆变换回局部（组只有平移，
+     用 matrixWorld 的逆即可，仍然是纯确定性、零随机数）。 */
+separateLilyPads();
+
+/* ── boulder-hero 预取（2026-10-14 · 试水单死锁修复，Chief 实测裁定）──────────
+   ⚠️ 2026-11-12：**默认档不再预取**（省 5.21MB 首次下载，实测冷启动 −16s）。
+   背景：2026-10-30 起主峰默认走**程序化**（`?heroSrc=glb` 才用这个 GLB），
+   两份预载清单当时已同步撤下（见 08-assemble 的「源选择」注释 / 13-preload），
+   **唯独这里这行预取没撤** ⇒ 每次开园都白下 5.21MB，占首次下载量 37%。
+
+   下面的死锁说明仍然有效，只是**现在只对 `?heroSrc=glb` 那条路径成立**：
+   预载清单（13-preload）在**模块求值期**把资产计入预算，warmBoot（11-loop）等
+   全部 settle 或 180s 超时才放行；而 boulder 的 fetch 只住在 deferred
+   heroStones（deferBootFirst，首帧之后才跑）里 ⇒ warmBoot 不放行 ⇒ 首帧不出 ⇒
+   heroStones 不跑 ⇒ fetch 不发起 ⇒ settle 不到 ⇒ 循环等到 180s 才按失败结算。
+   修法（保留）：走 glb 档时**模块期先预取一份**（空回调），等摆位分支跑同 key 时
+   命中 assetCache 同步落位 —— 与 Macaw 同机制、同一条先到先得。
+
+   ⚠️ 判定必须与 08-assemble 的 `heroSrc` **同一条口径**（`?heroSrc=glb` 才为 glb），
+      两处不一致就会出现"预取了但不用"或"用了但没预取（死锁）"。 */
+{
+  let wantGlb = false;
+  try { wantGlb = new URLSearchParams(location.search).get('heroSrc') === 'glb'; } catch {}
+  if (wantGlb) loadAssetOnce('assets/boulder-hero.glb', 4.49, () => {});
+}
+/* 石灯笼（2026-10-14）：与 boulder 同一条规矩 —— 预载清单在**模块求值期**计数，
+   若 fetch 只住在 deferred 批里就会 warmBoot 死锁（boulder 已踩过一次）。 */
+loadAssetOnce('assets/stone-lantern.glb', 1.05, () => {});
+/* 石狮一对（2026-10-18）：与石灯笼同一条规矩 —— 预载清单在模块求值期计数，
+   fetch 只住在 deferred 批里会 warmBoot 死锁，故模块期先预取。 */
+loadAssetOnce('assets/stone-lion-male.glb', 1.08, () => {});
+loadAssetOnce('assets/stone-lion-female.glb', 1.08, () => {});
+
+  buildAquaticMacaw();
+  buildAquaticTurtle();
+  buildAquaticDucks();
+
 }
 
 /* 批七十三：叶盘避让 ⓪「驳岸石避让」—— 原 separateLilyPads 内联段（原 L309–363，55 行：设计注释 + _rockMeshes 收集 + 逐片 5 圈共 53 个竖直向下射线测石头顶高出盘面多少 + 一次抬到石头之上）逐行搬出、逐令牌未改。

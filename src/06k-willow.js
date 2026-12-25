@@ -26,6 +26,443 @@ export function makeWillowCurtainGeo(){
    真实垂柳的帘是"一簇簇从拱枝垂下来"，不是从伞面均匀挂线（旧版被用户判为拖把头的根源：
    条稀、叶孤、无内外体积）。instanceColor 内暗外亮，树冠才有层次。
    MAT.willow 现只登记不再挂几何（骨架全走 MAT.bark），保留给未来裸枝表现用。 */
+function willowBranches(g, H, trunkAt){
+  /* 拱形主枝：**低位多级分叉**（验收一轮发现从干顶一点放射读作"灯柱/八爪鱼"）——
+     3~4 根自干中低位（0.42~0.62H）斜出的大枝 + 4~6 根高位枝（0.72~0.92H）。
+     真实垂柳正是低位分叉、宽大于高的拱冠。半径 0.042 支撑叶幕视觉重量。 */
+  const brCurves = [];
+  const nBranch = 7 + ((rnd()*4)|0);       // 7~10 根
+  for (let i = 0; i < nBranch; i++){
+    const a = (i/nBranch)*TAU + rr(-0.35,0.35);
+    const reach = i < 4 ? rr(1.9, 3.0) : rr(1.2, 2.4);   // 低位枝更长更外张
+    const y0 = H * (i < 4 ? rr(0.42, 0.62) : rr(0.72, 0.92));
+    const tipY = H * rr(0.50, 0.70);
+    const brCurve = new THREE.CatmullRomCurve3([
+      /* ⚠️ **起点必须落在主干的真实轴上**（2026-10-01 冬季缺陷）：
+         原来是 `rr(-0.2,0.2), y0, rr(-0.2,0.2)` —— 写死在**竖直轴**上，
+         而主干是左右摆动的曲线（横向偏 ±0.25~0.4m）⇒ 顶部枝的根悬在主干旁边
+         （老黄："柳树顶部树枝有大量和主干不相连的情况"）。
+         现在取 trunkAt(y0)（主干在 y0 高度的真实中心），再叠 **±0.06m** 的抖动
+         （原是 ±0.2m，太大了会自己甩出主干外）。⚠️ rr 的**次数与顺序必须不变** ——
+         仍在这里抽 2 次，只是范围改小（铁律 1 只看次数与顺序，不看参数值）。 */
+      (() => {
+        const tb = trunkAt(y0);
+        return new THREE.Vector3(tb.x + rr(-0.06,0.06), tb.y, tb.z + rr(-0.06,0.06));
+      })(),
+      new THREE.Vector3(Math.cos(a)*reach*0.45, y0 + H*rr(0.10, 0.22), Math.sin(a)*reach*0.45),
+      new THREE.Vector3(Math.cos(a)*reach*0.8, tipY + H*rr(0.04, 0.10), Math.sin(a)*reach*0.8),
+      new THREE.Vector3(Math.cos(a)*reach, tipY, Math.sin(a)*reach),
+    ]);
+    brCurves.push(brCurve);
+    g.add(mesh(new THREE.TubeGeometry(brCurve, 12, 0.042 * rr(0.85, 1.15), 6, false), MAT.willowBark, { name:'willowBranch' }));
+  }
+
+  // 冠层肋枝（第八轮验收指令③：破半球加强）—— 第七轮 ±15%/±10° 在 4m 观察距离下
+  // 起伏不可辨（验收实测）。第八轮：肋长独立 ×0.8~1.25、终端方位 ±20°、
+  // 肋根俯角用 droop 指数 1.2~1.9 区分"早垂/晚垂"—— 圆度偏差必须肉眼可辨。
+  const crownRibs = [];
+  const nRib = 30;
+  for (let i = 0; i < nRib; i++){
+    const a = (i / nRib) * TAU + rr(-0.24, 0.24);
+    const reach = 2.05 * rr(0.80, 1.12);                // 肋长截短（第十轮：端部超出叶缘 ≤0.05R）
+    const droop = rr(0.30, 0.62);                       // 最低 0.30H：裸梢收回叶幕内（第九轮俯视"带刺半球"）
+    const droopPow = rr(1.1, 1.7);                      // 肋根俯角：指数小=早垂，大=晚垂
+    const y0 = H * rr(0.85, 1.13);                      // 拱顶高度 ±15%
+    const tipBend = rr(-0.35, 0.35);                    // 终端方位 ±20°
+    const wob = rr(-0.18, 0.18);                         // 中段径向摆动
+    const pts = [];
+    for (let k = 0; k <= 6; k++){
+      const t = k / 6;
+      const r = reach * (0.18 + 0.82 * Math.sin(t * Math.PI * 0.5)) * (1 + wob * t);
+      const y = y0 - H * droop * Math.pow(t, droopPow);
+      const aa = a + tipBend * t * t;
+      /* ⚠️ **第 0 点原先落在半径 0.18*reach ≈ 0.37m 处，而主干半径只有 0.185m**
+         —— 根本没碰到主干，30 根肋有近一半 y0 还超过主干顶 0.94H ⇒ 全部悬空
+         （老黄："柳树顶部树枝有大量和主干不相连的情况，也变成悬空的状态"）。
+         第 0 点改成**主干在该高度的真实中心点** ⇒ 肋从主干里长出来；
+         y0 超过主干顶时 trunkAt 会夹到 0.94H ⇒ 肋从**树顶**长出来，不会悬在树上方。
+         ⚠️ 只改第 0 点，1..6 点原样保留 ⇒ 冠形（那几轮调出来的垂梢节奏）不变。 */
+      const p0 = k === 0 ? (() => { const c = trunkAt(y0); return new THREE.Vector3(c.x, c.y, c.z); })()
+                         : new THREE.Vector3(Math.cos(aa) * r, y, Math.sin(aa) * r);
+      pts.push(p0);
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    crownRibs.push(curve);
+    g.add(mesh(new THREE.TubeGeometry(curve, 12, 0.019, 5, false), MAT.willowBark, { name:'willowCrownRib', cast:false }));
+  }
+  return { brCurves, crownRibs };
+}
+
+function willowCurtainDome(H, state){
+  const { addCurtain, addTuft, crownRibs } = state;
+    /* ②c 顶冠叶球（指令⑤：短帘长度×1.5 向下衔接，"辐条+串珠"变封闭壳层）——
+       干顶汇交区糊一团高密度帘，放射线的汇聚点消失在叶团里 */
+    for (let i = 0; i < 140; i++){
+      const a = jr() * TAU;
+      const rad = Math.sqrt(jr()) * 1.0;
+      addCurtain(Math.cos(a) * rad, H * (0.86 + jr() * 0.22), Math.sin(a) * rad,
+                 rr(0.45, 1.35), rr(0.9, 1.5));
+    }
+    /* ②d 顶幕横毯 —— 2800 枚是"撒盐必连毯"的过补版本（第十二轮性能回归：
+       2800→1600 枚，够封闭冠顶、省 1.2 万 tri/树 + 对应片元过绘制）。
+       第十七轮（冠顶俯视闭合度）：① rad 上限 2.30→2.58 外延到冠缘（R=2.9 减余量，
+       原来 2.6~3.1 最外圈无覆盖、方向性破洞随机落点 → 单树外环 49%~99% 方差巨大）
+       ② dir.y ±0.28→+0.18~0.78 偏上仰躺：俯视投影是"面"不是"侧立窄条"，
+       从顶上把冠缘盖死（实测单树外环极差 20.5pt → 收敛）。 */
+    for (let i = 0; i < 1600; i++){
+      const a = jr() * TAU, a2 = jr() * TAU;
+      const rad = 0.30 + Math.sqrt(jr()) * 2.58;
+      const yDome = (1.04 - (rad / 2.5) * 0.42) * H;
+      addTuft(Math.cos(a)*rad + rr(-0.12,0.12), yDome * rr(0.93, 1.02), Math.sin(a)*rad + rr(-0.12,0.12),
+              rr(0.40, 1.05), rr(1.0, 1.6),
+              { x: Math.cos(a2), y: rr(0.18, 0.78), z: Math.sin(a2) });
+    }
+    /* ②d+ 外缘肋段强制带叶（第十轮指令②）：0.85R 以外的肋端不再靠天，
+       每根肋尖 4 枚横向大 tuft 骑上枝背（第十一轮上移 +0.03~0.14）。
+       第十七轮：dir.y ±0.3→+0.05~0.70 偏上仰躺，肋尖在俯视下是覆盖面而非侧立窄条。 */
+    for (const rib of crownRibs){
+      for (let j = 0; j < 4; j++){
+        const t = 0.85 + j * 0.05 + rr(-0.02, 0.02);
+        const pt = rib.getPoint(Math.min(1, t));
+        const a2 = jr() * TAU;
+        addTuft(pt.x + rr(-0.08, 0.08), pt.y + rr(0.03, 0.14), pt.z + rr(-0.08, 0.08),
+                rr(0.5, 1.0), rr(1.1, 1.6), { x: Math.cos(a2), y: rr(0.05, 0.70), z: Math.sin(a2) });
+      }
+    }
+}
+
+function willowCurtainLongs(H, state){
+  const { curtains, addCurtain, addCluster, brCurves, crownRibs } = state;
+    /* ③ 长垂帘：簇心高斯散布，外缘拂水内里分层 */
+    for (const br of brCurves){
+      const nC = 3 + ((rnd()*2)|0);                        // 每枝 3~4 个簇心
+      for (let c = 0; c < nC; c++){
+        const t = 0.35 + 0.65 * ((c + rnd()) / nC);
+        const pt = br.getPoint(t);
+        const outer = Math.min(1, Math.hypot(pt.x, pt.z) / 3.0);
+        addCluster(pt.x, pt.y - 0.05, pt.z, 18 + ((rnd()*14)|0), 0.36,
+                   0.9 + outer * 0.5, 1.8 + outer * 2.6);
+      }
+    }
+    for (const rib of crownRibs){
+      const pt = rib.getPoint(0.80 + rr(0, 0.15));
+      const outer = Math.min(1, Math.hypot(pt.x, pt.z) / 3.0);
+      addCluster(pt.x, pt.y, pt.z, 12 + ((rnd()*8)|0), 0.30,
+                 1.1 + outer * 0.5, 2.2 + outer * 2.2);
+    }
+    /* ③b 帘间次帘（第八轮验收指令④：倍增至 ~200、锚点**强制落在主帘间隙中点**）——
+       随机抽两根相距 0.3~0.8m 的主帘，在二者中点插半长次帘（45~70%）。
+       "任意 0.5×0.5m 投影格内帘数 ≥3"由 ⑦ 审计输出实测值。 */
+    {
+      const longs = curtains.filter(s => s.len > 1.2 && !s.dir);
+      let planted = 0;
+      for (let tries = 0; tries < 4000 && planted < 200 && longs.length > 1; tries++){
+        const s1 = longs[(jr() * longs.length) | 0];
+        const s2 = longs[(jr() * longs.length) | 0];
+        const dist = Math.hypot(s1.x - s2.x, s1.y - s2.y, s1.z - s2.z);
+        if (dist < 0.3 || dist > 0.8) continue;
+        addCurtain((s1.x + s2.x) / 2 + rr(-0.06, 0.06), (s1.y + s2.y) / 2 + rr(-0.08, 0.08),
+                   (s1.z + s2.z) / 2 + rr(-0.06, 0.06),
+                   (s1.len + s2.len) * 0.5 * rr(0.45, 0.70), rr(0.9, 1.5));
+        planted++;
+      }
+    }
+}
+
+function willowCurtainFill(H, state){
+  const { curtains, addCurtain, addTuft, addCluster } = state;
+    /* ②e 象限均密（第十轮指令③：反馈式闭环）—— 补到达标即停，不赌固定量：
+       最多 5 轮，每轮对上层冠 8 扇区计数，低于均值 70% 的扇区补 80 枚横向 tuft。
+       第十七轮：rad 上限 2.2→2.55 外延 + dir.y +0.12~0.70 偏上（俯视覆盖面）。 */
+    for (let pass = 0; pass < 5; pass++){
+      const counts = new Array(8).fill(0);
+      for (const s of curtains){
+        if (s.y < H * 0.60) continue;
+        const sec = Math.floor(((Math.atan2(s.z, s.x) + TAU) % TAU) / (TAU / 8));
+        counts[sec]++;
+      }
+      const mean = counts.reduce((x, b) => x + b, 0) / 8;
+      const deficient = [];
+      for (let sec = 0; sec < 8; sec++) if (counts[sec] < mean * 0.7) deficient.push(sec);
+      if (!deficient.length) break;
+      for (const sec of deficient){
+        const az0 = sec * (TAU / 8);
+        for (let i = 0; i < 80; i++){
+          const az = az0 + jr() * (TAU / 8);
+          const rad = 0.4 + Math.sqrt(jr()) * 2.55;
+          const yDome = (1.00 - (rad / 2.5) * 0.40) * H;
+          const a2 = jr() * TAU;
+          addTuft(Math.cos(az)*rad, yDome * rr(0.90, 1.0), Math.sin(az)*rad,
+                  rr(0.40, 0.95), rr(0.95, 1.45), { x: Math.cos(a2), y: rr(0.12, 0.70), z: Math.sin(a2) });
+        }
+      }
+    }
+    /* ②f 外环确定性补种（第十七轮：②d/②e 的随机簇单树上仍有方向性大洞 ——
+       均匀半径分布 = 外圈面积大密度低，聚类随机 → 树1/树3 外环曾 59~78%、极差 ~28。
+       按方位×半径确定性布点：28 方位 × 3 半径 × 每点 2 枚偏上 tuft + 微抖动，
+       外环 2.3~3.0m 带宽被确定性铺满（细分实测 [2.85-3.1] 段原覆盖率 17~42%，
+       是唯一系统性空区 —— 原 ②f 只到 2.8）；dir.y 偏上 0.3~0.8 俯视覆盖面。 */
+    for (let ai = 0; ai < 28; ai++){
+      const az = (ai / 28) * TAU + rr(-0.04, 0.04);
+      for (const r0 of [2.35, 2.72, 2.95]){
+        const rad = r0 + rr(-0.06, 0.06);
+        const yDome = (1.04 - (rad / 2.5) * 0.42) * H;
+        for (let j = 0; j < 2; j++){
+          const a2 = jr() * TAU;
+          addTuft(Math.cos(az) * rad, yDome * rr(0.93, 1.0), Math.sin(az) * rad,
+                  rr(0.55, 1.0), rr(1.2, 1.7), { x: Math.cos(a2), y: rr(0.30, 0.80), z: Math.sin(a2) });
+        }
+      }
+    }
+    willowCurtainLongs(H, state);
+    /* ④ 网格补洞：0.45m 格扫冠包络（心高缘低的椭冠），空格按半径升概率补短帘 ——
+       "左密右疏"是随机过程的方向性破洞，占位补洞是确定性兜底 */
+    {
+      const cell = 0.45, R = 2.9, occ = new Set();
+      for (const s of curtains) occ.add(Math.round(s.x/cell)+'|'+Math.round(s.y/cell)+'|'+Math.round(s.z/cell));
+      const nC = Math.ceil(R / cell);
+      for (let xi = -nC; xi <= nC; xi++){
+        for (let zi = -nC; zi <= nC; zi++){
+          const rad = Math.hypot(xi*cell, zi*cell);
+          if (rad > R || rad < 0.35) continue;
+          const yTop = H * (1.00 - (rad / R) * 0.40);
+          const yBot = Math.max(0.5, H * (0.52 - (rad / R) * 0.12));
+          for (let yi = Math.ceil(yBot/cell); yi <= Math.floor(yTop/cell); yi++){
+            const key = xi+'|'+yi+'|'+zi;
+            if (occ.has(key)) continue;
+            occ.add(key);
+            if (jr() < 0.62 + 0.33 * (rad / R)){
+              addCurtain(xi*cell + rr(-0.12,0.12), yi*cell, zi*cell + rr(-0.12,0.12),
+                         rr(0.5, 1.5) * rr(0.8, 1.25), rr(0.9, 1.5));
+            }
+          }
+        }
+      }
+    }
+    /* ⑤ 碎叶云（验收"只动一刀就动这刀"）：梳齿感的根源是"线密隙宽"——
+       长帘之间是干净的天空缝。用超短宽碎帘（0.25~0.65m、w 1.2~1.8）纯随机撒进
+       冠包络：不打格子、不挂枝，就是空间里的叶团噪声。同时救三件事：
+       覆盖观感（缝被填）、破洞观感（拳级洞被糊）、顶部骨架遮挡（顶心区密度加倍）。 */
+    {   // 碎叶云（第十二轮性能回归：950~1300 → 420~620，够糊缝，省 7k tri/树）
+      const R = 2.9, nChip = 420 + ((rnd()*200)|0);
+      for (let i = 0; i < nChip; i++){
+        const a = jr() * TAU;
+        const rad = Math.sqrt(jr()) * R;
+        const yTop = H * (1.00 - (rad / R) * 0.40) + (rad < R * 0.55 ? H * 0.10 : 0);   // 顶心区穹面抬高
+        const yBot = Math.max(0.55, H * (0.50 - (rad / R) * 0.12));
+        addCurtain(Math.cos(a)*rad + rr(-0.1,0.1), yBot + jr()*(yTop - yBot), Math.sin(a)*rad + rr(-0.1,0.1),
+                   rr(0.25, 0.65), rr(1.2, 1.8));
+      }
+    }
+    /* ⑤b 定点补洞（指令③：交叉射线复验）—— 单侧射线会漏"侧面看才透"的洞：
+       每个方位再从 ±30° 各打一遍；补栽簇径下限提到 0.6m 量级（spread 0.45+）。 */
+    {
+      const cellH = 0.35, occ = new Set();
+      const k3 = (x, y, z) => Math.round(x/cellH) + '|' + Math.round(y/cellH) + '|' + Math.round(z/cellH);
+      for (const s of curtains) occ.add(k3(s.x, s.y, s.z));
+      const near = (x, y, z) => {
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
+          if (occ.has(k3(x + dx*cellH, y + dy*cellH, z + dz*cellH))) return true;
+        return false;
+      };
+      for (let ai = 0; ai < 10; ai++){
+        for (const off of [0, -0.52, 0.52]){              // ±30° 交叉
+          const az = (ai / 10) * TAU + off + rr(-0.06, 0.06);
+          const ca = Math.cos(az), sa = Math.sin(az);
+          for (const hF of [0.40, 0.60, 0.80]){
+            const y = H * hF;
+            let streak = 0, sx0 = 0, sz0 = 0;
+            for (let r = 3.2; r > 0.3; r -= 0.25){
+              const x = ca * r, z = sa * r;
+              if (near(x, y, z)){ streak = 0; continue; }
+              if (streak === 0){ sx0 = x; sz0 = z; }
+              streak++;
+              if (streak * 0.25 >= 0.80){
+                const mx = (sx0 + x) / 2, mz = (sz0 + z) / 2;
+                addCluster(mx, y, mz, 3 + ((rnd()*3)|0), 0.45, 0.7, 1.9);
+                for (let q = 0; q < 4; q++) occ.add(k3(mx + rr(-0.25,0.25), y, mz + rr(-0.25,0.25)));
+                streak = 0;
+              }
+            }
+          }
+        }
+      }
+    }
+}
+
+function willowCurtainPlacement(H, brCurves, crownRibs){
+    // ── 叶幕五件套：短枝雾 + 冠顶沿弧封盖 + 长垂帘簇 + 网格补洞 + 散兵帘 ──
+    /* 第三轮取证量化：覆盖 50%、冠顶 1/3 仍 <20% 且"伞骨无伞面"、右半冠 20-30% 稀疏。
+       第四轮按验收优先级：①冠顶沿**弧线全长**挂长帘（挂点骑在弧上、垂长 ≥ 冠高/3，
+       把骨架盖进叶幕——上轮裙帘挂在弧心下方被骨架自身挡住，投影不可见）
+       ②0.45m 网格扫冠包络补空格（消"左密右疏"方向性破洞）③内外色差拉到 ~30% 明度差。 */
+    const curtains = [];
+    const gauss = () => (jr() + jr() + jr()) / 1.5 - 1;   // 中央聚集
+    /* 帘长全局参差 ×0.85~1.15（叠加轮廓 ±40% —— 第八轮验收指令⑤：消除"梳齿的整齐感"） */
+    const addCurtain = (x, y, z, len, w) => {
+      const edge = Math.min(1, Math.hypot(x, z) / 2.6);
+      const L = len * (edge > 0.72 ? rr(0.62, 1.42) : 1) * rr(0.85, 1.15);
+      curtains.push({ x, y, z, len: Math.min(L, Math.max(0.35, y - 0.30)), w, rot: jr() * TAU });
+    };
+    /* 全向叶簇基建（第八轮验收指令①的换法核心）：帘几何只会"往下挂"，挂帘盖不住
+       挂点上方的弧背 —— 连续七轮的教训。tuft 记一个全向单位向量，实例化时把帘的
+       -Y 轴映射到该方向：同一个 12 tri 几何既当垂帘、又当"长在枝上朝哪都有的叶簇"。 */
+    const randDir = () => {
+      const u = jr() * 2 - 1, a2 = jr() * TAU;
+      const s2 = Math.sqrt(Math.max(0, 1 - u * u));
+      return { x: s2 * Math.cos(a2), y: u, z: s2 * Math.sin(a2) };
+    };
+    const addTuft = (x, y, z, len, w, d) => {
+      curtains.push({ x, y, z, len: Math.min(len, Math.max(0.30, y - 0.30)), w, dir: d, rot: jr() * TAU });
+    };
+    const addCluster = (cx, cy, cz, n, spread, lenMin, lenMax) => {
+      for (let i = 0; i < n; i++){
+        addCurtain(cx + gauss()*spread, cy + gauss()*spread*0.4, cz + gauss()*spread,
+                   (lenMin + jr()*(lenMax-lenMin)) * rr(0.72, 1.32),   // 强方差：下摆参差
+                   rr(1.0, 1.7));                                               // 宽帘：覆盖主力
+      }
+    };
+    /* ① 短枝雾：主枝/冠枝全长密铺（第十一轮：锚点偏上——枝背优先，俯视盖枝线） */
+    for (const br of brCurves){
+      const nT = 26 + ((rnd()*14)|0);
+      for (let k = 0; k < nT; k++){
+        const pt = br.getPoint(0.10 + 0.90 * ((k + rnd()) / nT));
+        addCurtain(pt.x + rr(-0.15,0.15), pt.y + rr(-0.06, 0.14), pt.z + rr(-0.15,0.15),
+                   rr(0.25, 1.1) * rr(0.8, 1.25), rr(0.7, 1.1));
+      }
+    }
+    /* ② 冠顶封盖：沿冠肋**弧线全长**挂长帘 —— 挂点骑在弧上（y 加 0~0.09 微抬），
+       垂长 ≥ 冠高/3，骨架从此被叶幕从上往下盖住 */
+    for (const rib of crownRibs){
+      const nCover = Math.max(6, Math.round(rib.getLength() / 0.33));
+      for (let k = 0; k < nCover; k++){
+        const t = Math.min(0.97, Math.max(0.06, 0.10 + 0.80 * (k / (nCover - 1)) + rr(-0.02, 0.02)));
+        const pt = rib.getPoint(t);
+        addCurtain(pt.x + rr(-0.10,0.10), pt.y + rr(0.0, 0.09), pt.z + rr(-0.10,0.10),
+                   Math.max(1.8, H / 2) * rr(0.75, 1.15), rr(0.9, 1.4));   // ×1.5：盖"赤道环带"（指令⑤）
+      }
+      /* 肋缘加厚（指令②）：冠肋外端一圈**全向外向**叶簇 —— "露箍"是轮廓弧线直接朝天，
+         外向 tuft 挂在肋尖外侧 +0.04~0.30m，把箍包进肉里 */
+      const tip = rib.getPoint(0.96);
+      const tipR = Math.hypot(tip.x, tip.z);
+      if (tipR > 1.5){
+        for (let j = 0; j < 5; j++){
+          const aa = Math.atan2(tip.z, tip.x) + rr(-0.4, 0.4);
+          const outR = tipR + rr(0.04, 0.30);
+          const d = randDir();
+          addTuft(Math.cos(aa) * outR, tip.y + rr(0.0, 0.15), Math.sin(aa) * outR,
+                  rr(0.5, 1.1), rr(1.0, 1.5),
+                  { x: d.x * 0.5 + Math.cos(aa) * 0.75, y: d.y, z: d.z * 0.5 + Math.sin(aa) * 0.75 });
+        }
+      }
+    }
+    /* ②b 肋上长毛（第八轮验收指令①：换掉连续七轮"从肋上挂帘"的结构性错路）——
+       沿冠肋/主枝每 ~0.18m 绑一撮**全向**叶簇（2~4 枚、随机方向含朝上），
+       肋线自身连续遮挡拉满：从侧、从顶、从下看，弧都包在"肉"里。 */
+    for (const rib of crownRibs){
+      const nF = Math.max(12, Math.round(rib.getLength() / 0.18));
+      for (let k = 0; k <= nF; k++){
+        const pt = rib.getPoint(0.03 + 0.94 * (k / nF));
+        const nPer = 2 + ((rnd()*3)|0);
+        for (let j = 0; j < nPer; j++){
+          /* 第十一轮：锚点上移枝背（+0.02~0.16）—— 第十轮自动验收定位病灶
+             "叶挂得偏低、枝条上表面俯视裸露"：叶卡盖住枝顶投影，棕线直接消失。 */
+          addTuft(pt.x + rr(-0.05, 0.05), pt.y + rr(0.02, 0.16), pt.z + rr(-0.05, 0.05),
+                  rr(0.40, 1.0), rr(0.8, 1.2), randDir());
+        }
+      }
+    }
+    for (const br of brCurves){
+      const nF = Math.max(12, Math.round(br.getLength() / 0.24));
+      for (let k = 0; k <= nF; k++){
+        const pt = br.getPoint(0.05 + 0.92 * (k / nF));
+        const nPer = 2 + ((rnd()*2)|0);
+        for (let j = 0; j < nPer; j++){
+          addTuft(pt.x + rr(-0.06, 0.06), pt.y + rr(0.02, 0.14), pt.z + rr(-0.06, 0.06),
+                  rr(0.45, 1.0), rr(0.8, 1.25), randDir());
+        }
+      }
+    }
+    const curtainOps = { curtains, addCurtain, addTuft, addCluster, randDir, brCurves, crownRibs };
+    willowCurtainDome(H, curtainOps);
+    willowCurtainFill(H, curtainOps);
+    // ⑥ 散兵帘：~18% 散在簇外
+    const scatterN = Math.round(curtains.length * 0.18);
+    for (let i = 0; i < scatterN; i++){
+      const br = brCurves[(rnd()*brCurves.length)|0];
+      const pt = br.getPoint(rr(0.25, 1.0));
+      addCurtain(pt.x + rr(-0.55,0.55), pt.y + rr(-0.3,0.1), pt.z + rr(-0.55,0.55),
+                 rr(0.5, 3.8) * rr(0.7, 1.3), rr(0.8, 1.4));
+    }
+  return curtains;
+}
+
+function willowCanopyAudit(g, H, curtains){
+    /* ⑦ 顶帘审计（第八轮验收指令②：先证存在再谈参数）——
+       顶区帘数/长度实测 + 0.5m 投影格统计（俯视 XZ / 侧视 XY），挂在组上供探针取证。 */
+    {
+      const tops = curtains.filter(s => s.y > H * 0.82);
+      let minL = 1e9, sumL = 0;
+      for (const s of tops){ if (s.len < minL) minL = s.len; sumL += s.len; }
+      const projStat = (fx, fy) => {
+        const map = new Map();
+        for (const s of curtains){
+          const key = (Math.round(s[fx] * 2) * 0.5) + '|' + (Math.round(s[fy] * 2) * 0.5);
+          map.set(key, (map.get(key) || 0) + 1);
+        }
+        let cells = 0, ok = 0;
+        for (const v of map.values()){ cells++; if (v >= 3) ok++; }
+        return { cells, ge3pct: +(100 * ok / Math.max(1, cells)).toFixed(1) };
+      };
+      g.userData.willowAudit = {
+        total: curtains.length,
+        tufts: curtains.filter(s => s.dir).length,
+        top: { n: tops.length, minLen: +minL.toFixed(2), meanLen: +(sumL / Math.max(1, tops.length)).toFixed(2) },
+        projTop: projStat('x', 'z'),      // 俯视（XZ 平面）0.5m 格
+        projSide: projStat('x', 'y'),    // 侧视（XY 平面）0.5m 格
+      };
+    }
+}
+
+function willowCurtainInstances(g, H, curtains){
+    // 垂帘实例化 + instanceColor：内暗外亮拉到 ~30% 明度差（k 曲线加幂，外缘更亮）
+    /* 洗牌（第十二轮关键修复）：季节通道按 count 缩减只会保留实例数组**前缀**——
+     构建顺序是"内部枝雾在前、外层垂帘在后"，不洗牌的话春/冬先丢光外层垂帘，
+     留下的全是内部密雾层，"稀疏"永远读不出来（第十二轮春柳"密实暗块"的根因）。
+     洗匀后按比例缩减 = 全冠均匀变稀 ✓ */
+  for (let i = curtains.length - 1; i > 0; i--){
+    const j = (jr() * (i + 1)) | 0;
+    const t = curtains[i]; curtains[i] = curtains[j]; curtains[j] = t;
+  }
+  const curtainGeo = makeWillowCurtainGeo();
+    const cInst = new THREE.InstancedMesh(curtainGeo, MAT.willowLeaf, curtains.length);
+    cInst.castShadow = false;
+    cInst.userData.seasonWillowLeaf = true;   // 季节通道收"叶"：冬季整幅叶幕收尽，裸枝过冬
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sv = new THREE.Vector3();
+    const col = new THREE.Color(), inner = new THREE.Color(0x7a9a50), outer = new THREE.Color(0xe2efa0);
+    const _down = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _qr = new THREE.Quaternion();
+    curtains.forEach((s, i)=>{
+      p.set(s.x, s.y, s.z);
+      if (s.dir){
+        /* tuft：把帘的 -Y（垂挂轴）映射到全向 d，再绕自身长轴滚转 s.rot ——
+           同一几何"朝哪长"的都有，肋线从任意视角都被叶包住 */
+        _d.set(s.dir.x, s.dir.y, s.dir.z).normalize();
+        q.setFromUnitVectors(_down, _d);
+        q.multiply(_qr.setFromAxisAngle(_up, s.rot));
+      } else {
+        q.setFromEuler(new THREE.Euler(rr(-0.08,0.08), s.rot, rr(-0.08,0.08)));
+      }
+      sv.set(s.w, s.len, s.w);
+      m.compose(p, q, sv); cInst.setMatrixAt(i, m);
+      const k = Math.pow(Math.min(1, Math.hypot(s.x, s.z) / 3.0), 1.25);
+      col.copy(inner).lerp(outer, k).offsetHSL(rr(-0.03, 0.03), rr(-0.03, 0.05), rr(-0.06, 0.06));
+      cInst.setColorAt(i, col);
+    });
+    cInst.instanceMatrix.needsUpdate = true;
+    if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
+    g.add(cInst);
+}
+
 export function makeWillow(x, z, scale = 1){
   const g = new THREE.Group();
   g.position.set(x, 0, z);
@@ -125,419 +562,16 @@ export function makeWillow(x, z, scale = 1){
     }
   }
 
-  /* 拱形主枝：**低位多级分叉**（验收一轮发现从干顶一点放射读作"灯柱/八爪鱼"）——
-     3~4 根自干中低位（0.42~0.62H）斜出的大枝 + 4~6 根高位枝（0.72~0.92H）。
-     真实垂柳正是低位分叉、宽大于高的拱冠。半径 0.042 支撑叶幕视觉重量。 */
-  const brCurves = [];
-  const nBranch = 7 + ((rnd()*4)|0);       // 7~10 根
-  for (let i = 0; i < nBranch; i++){
-    const a = (i/nBranch)*TAU + rr(-0.35,0.35);
-    const reach = i < 4 ? rr(1.9, 3.0) : rr(1.2, 2.4);   // 低位枝更长更外张
-    const y0 = H * (i < 4 ? rr(0.42, 0.62) : rr(0.72, 0.92));
-    const tipY = H * rr(0.50, 0.70);
-    const brCurve = new THREE.CatmullRomCurve3([
-      /* ⚠️ **起点必须落在主干的真实轴上**（2026-10-01 冬季缺陷）：
-         原来是 `rr(-0.2,0.2), y0, rr(-0.2,0.2)` —— 写死在**竖直轴**上，
-         而主干是左右摆动的曲线（横向偏 ±0.25~0.4m）⇒ 顶部枝的根悬在主干旁边
-         （老黄："柳树顶部树枝有大量和主干不相连的情况"）。
-         现在取 trunkAt(y0)（主干在 y0 高度的真实中心），再叠 **±0.06m** 的抖动
-         （原是 ±0.2m，太大了会自己甩出主干外）。⚠️ rr 的**次数与顺序必须不变** ——
-         仍在这里抽 2 次，只是范围改小（铁律 1 只看次数与顺序，不看参数值）。 */
-      (() => {
-        const tb = trunkAt(y0);
-        return new THREE.Vector3(tb.x + rr(-0.06,0.06), tb.y, tb.z + rr(-0.06,0.06));
-      })(),
-      new THREE.Vector3(Math.cos(a)*reach*0.45, y0 + H*rr(0.10, 0.22), Math.sin(a)*reach*0.45),
-      new THREE.Vector3(Math.cos(a)*reach*0.8, tipY + H*rr(0.04, 0.10), Math.sin(a)*reach*0.8),
-      new THREE.Vector3(Math.cos(a)*reach, tipY, Math.sin(a)*reach),
-    ]);
-    brCurves.push(brCurve);
-    g.add(mesh(new THREE.TubeGeometry(brCurve, 12, 0.042 * rr(0.85, 1.15), 6, false), MAT.willowBark, { name:'willowBranch' }));
-  }
+  const { brCurves, crownRibs } = willowBranches(g, H, trunkAt);
+  willowCanopy(g, H, brCurves, crownRibs);
+  return g;
+}
 
-  // 冠层肋枝（第八轮验收指令③：破半球加强）—— 第七轮 ±15%/±10° 在 4m 观察距离下
-  // 起伏不可辨（验收实测）。第八轮：肋长独立 ×0.8~1.25、终端方位 ±20°、
-  // 肋根俯角用 droop 指数 1.2~1.9 区分"早垂/晚垂"—— 圆度偏差必须肉眼可辨。
-  const crownRibs = [];
-  const nRib = 30;
-  for (let i = 0; i < nRib; i++){
-    const a = (i / nRib) * TAU + rr(-0.24, 0.24);
-    const reach = 2.05 * rr(0.80, 1.12);                // 肋长截短（第十轮：端部超出叶缘 ≤0.05R）
-    const droop = rr(0.30, 0.62);                       // 最低 0.30H：裸梢收回叶幕内（第九轮俯视"带刺半球"）
-    const droopPow = rr(1.1, 1.7);                      // 肋根俯角：指数小=早垂，大=晚垂
-    const y0 = H * rr(0.85, 1.13);                      // 拱顶高度 ±15%
-    const tipBend = rr(-0.35, 0.35);                    // 终端方位 ±20°
-    const wob = rr(-0.18, 0.18);                         // 中段径向摆动
-    const pts = [];
-    for (let k = 0; k <= 6; k++){
-      const t = k / 6;
-      const r = reach * (0.18 + 0.82 * Math.sin(t * Math.PI * 0.5)) * (1 + wob * t);
-      const y = y0 - H * droop * Math.pow(t, droopPow);
-      const aa = a + tipBend * t * t;
-      /* ⚠️ **第 0 点原先落在半径 0.18*reach ≈ 0.37m 处，而主干半径只有 0.185m**
-         —— 根本没碰到主干，30 根肋有近一半 y0 还超过主干顶 0.94H ⇒ 全部悬空
-         （老黄："柳树顶部树枝有大量和主干不相连的情况，也变成悬空的状态"）。
-         第 0 点改成**主干在该高度的真实中心点** ⇒ 肋从主干里长出来；
-         y0 超过主干顶时 trunkAt 会夹到 0.94H ⇒ 肋从**树顶**长出来，不会悬在树上方。
-         ⚠️ 只改第 0 点，1..6 点原样保留 ⇒ 冠形（那几轮调出来的垂梢节奏）不变。 */
-      const p0 = k === 0 ? (() => { const c = trunkAt(y0); return new THREE.Vector3(c.x, c.y, c.z); })()
-                         : new THREE.Vector3(Math.cos(aa) * r, y, Math.sin(aa) * r);
-      pts.push(p0);
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    crownRibs.push(curve);
-    g.add(mesh(new THREE.TubeGeometry(curve, 12, 0.019, 5, false), MAT.willowBark, { name:'willowCrownRib', cast:false }));
-  }
-
-    // ── 叶幕五件套：短枝雾 + 冠顶沿弧封盖 + 长垂帘簇 + 网格补洞 + 散兵帘 ──
-    /* 第三轮取证量化：覆盖 50%、冠顶 1/3 仍 <20% 且"伞骨无伞面"、右半冠 20-30% 稀疏。
-       第四轮按验收优先级：①冠顶沿**弧线全长**挂长帘（挂点骑在弧上、垂长 ≥ 冠高/3，
-       把骨架盖进叶幕——上轮裙帘挂在弧心下方被骨架自身挡住，投影不可见）
-       ②0.45m 网格扫冠包络补空格（消"左密右疏"方向性破洞）③内外色差拉到 ~30% 明度差。 */
-    const curtains = [];
-    const gauss = () => (jr() + jr() + jr()) / 1.5 - 1;   // 中央聚集
-    /* 帘长全局参差 ×0.85~1.15（叠加轮廓 ±40% —— 第八轮验收指令⑤：消除"梳齿的整齐感"） */
-    const addCurtain = (x, y, z, len, w) => {
-      const edge = Math.min(1, Math.hypot(x, z) / 2.6);
-      const L = len * (edge > 0.72 ? rr(0.62, 1.42) : 1) * rr(0.85, 1.15);
-      curtains.push({ x, y, z, len: Math.min(L, Math.max(0.35, y - 0.30)), w, rot: jr() * TAU });
-    };
-    /* 全向叶簇基建（第八轮验收指令①的换法核心）：帘几何只会"往下挂"，挂帘盖不住
-       挂点上方的弧背 —— 连续七轮的教训。tuft 记一个全向单位向量，实例化时把帘的
-       -Y 轴映射到该方向：同一个 12 tri 几何既当垂帘、又当"长在枝上朝哪都有的叶簇"。 */
-    const randDir = () => {
-      const u = jr() * 2 - 1, a2 = jr() * TAU;
-      const s2 = Math.sqrt(Math.max(0, 1 - u * u));
-      return { x: s2 * Math.cos(a2), y: u, z: s2 * Math.sin(a2) };
-    };
-    const addTuft = (x, y, z, len, w, d) => {
-      curtains.push({ x, y, z, len: Math.min(len, Math.max(0.30, y - 0.30)), w, dir: d, rot: jr() * TAU });
-    };
-    const addCluster = (cx, cy, cz, n, spread, lenMin, lenMax) => {
-      for (let i = 0; i < n; i++){
-        addCurtain(cx + gauss()*spread, cy + gauss()*spread*0.4, cz + gauss()*spread,
-                   (lenMin + jr()*(lenMax-lenMin)) * rr(0.72, 1.32),   // 强方差：下摆参差
-                   rr(1.0, 1.7));                                               // 宽帘：覆盖主力
-      }
-    };
-    /* ① 短枝雾：主枝/冠枝全长密铺（第十一轮：锚点偏上——枝背优先，俯视盖枝线） */
-    for (const br of brCurves){
-      const nT = 26 + ((rnd()*14)|0);
-      for (let k = 0; k < nT; k++){
-        const pt = br.getPoint(0.10 + 0.90 * ((k + rnd()) / nT));
-        addCurtain(pt.x + rr(-0.15,0.15), pt.y + rr(-0.06, 0.14), pt.z + rr(-0.15,0.15),
-                   rr(0.25, 1.1) * rr(0.8, 1.25), rr(0.7, 1.1));
-      }
-    }
-    /* ② 冠顶封盖：沿冠肋**弧线全长**挂长帘 —— 挂点骑在弧上（y 加 0~0.09 微抬），
-       垂长 ≥ 冠高/3，骨架从此被叶幕从上往下盖住 */
-    for (const rib of crownRibs){
-      const nCover = Math.max(6, Math.round(rib.getLength() / 0.33));
-      for (let k = 0; k < nCover; k++){
-        const t = Math.min(0.97, Math.max(0.06, 0.10 + 0.80 * (k / (nCover - 1)) + rr(-0.02, 0.02)));
-        const pt = rib.getPoint(t);
-        addCurtain(pt.x + rr(-0.10,0.10), pt.y + rr(0.0, 0.09), pt.z + rr(-0.10,0.10),
-                   Math.max(1.8, H / 2) * rr(0.75, 1.15), rr(0.9, 1.4));   // ×1.5：盖"赤道环带"（指令⑤）
-      }
-      /* 肋缘加厚（指令②）：冠肋外端一圈**全向外向**叶簇 —— "露箍"是轮廓弧线直接朝天，
-         外向 tuft 挂在肋尖外侧 +0.04~0.30m，把箍包进肉里 */
-      const tip = rib.getPoint(0.96);
-      const tipR = Math.hypot(tip.x, tip.z);
-      if (tipR > 1.5){
-        for (let j = 0; j < 5; j++){
-          const aa = Math.atan2(tip.z, tip.x) + rr(-0.4, 0.4);
-          const outR = tipR + rr(0.04, 0.30);
-          const d = randDir();
-          addTuft(Math.cos(aa) * outR, tip.y + rr(0.0, 0.15), Math.sin(aa) * outR,
-                  rr(0.5, 1.1), rr(1.0, 1.5),
-                  { x: d.x * 0.5 + Math.cos(aa) * 0.75, y: d.y, z: d.z * 0.5 + Math.sin(aa) * 0.75 });
-        }
-      }
-    }
-    /* ②b 肋上长毛（第八轮验收指令①：换掉连续七轮"从肋上挂帘"的结构性错路）——
-       沿冠肋/主枝每 ~0.18m 绑一撮**全向**叶簇（2~4 枚、随机方向含朝上），
-       肋线自身连续遮挡拉满：从侧、从顶、从下看，弧都包在"肉"里。 */
-    for (const rib of crownRibs){
-      const nF = Math.max(12, Math.round(rib.getLength() / 0.18));
-      for (let k = 0; k <= nF; k++){
-        const pt = rib.getPoint(0.03 + 0.94 * (k / nF));
-        const nPer = 2 + ((rnd()*3)|0);
-        for (let j = 0; j < nPer; j++){
-          /* 第十一轮：锚点上移枝背（+0.02~0.16）—— 第十轮自动验收定位病灶
-             "叶挂得偏低、枝条上表面俯视裸露"：叶卡盖住枝顶投影，棕线直接消失。 */
-          addTuft(pt.x + rr(-0.05, 0.05), pt.y + rr(0.02, 0.16), pt.z + rr(-0.05, 0.05),
-                  rr(0.40, 1.0), rr(0.8, 1.2), randDir());
-        }
-      }
-    }
-    for (const br of brCurves){
-      const nF = Math.max(12, Math.round(br.getLength() / 0.24));
-      for (let k = 0; k <= nF; k++){
-        const pt = br.getPoint(0.05 + 0.92 * (k / nF));
-        const nPer = 2 + ((rnd()*2)|0);
-        for (let j = 0; j < nPer; j++){
-          addTuft(pt.x + rr(-0.06, 0.06), pt.y + rr(0.02, 0.14), pt.z + rr(-0.06, 0.06),
-                  rr(0.45, 1.0), rr(0.8, 1.25), randDir());
-        }
-      }
-    }
-    /* ②c 顶冠叶球（指令⑤：短帘长度×1.5 向下衔接，"辐条+串珠"变封闭壳层）——
-       干顶汇交区糊一团高密度帘，放射线的汇聚点消失在叶团里 */
-    for (let i = 0; i < 140; i++){
-      const a = jr() * TAU;
-      const rad = Math.sqrt(jr()) * 1.0;
-      addCurtain(Math.cos(a) * rad, H * (0.86 + jr() * 0.22), Math.sin(a) * rad,
-                 rr(0.45, 1.35), rr(0.9, 1.5));
-    }
-    /* ②d 顶幕横毯 —— 2800 枚是"撒盐必连毯"的过补版本（第十二轮性能回归：
-       2800→1600 枚，够封闭冠顶、省 1.2 万 tri/树 + 对应片元过绘制）。
-       第十七轮（冠顶俯视闭合度）：① rad 上限 2.30→2.58 外延到冠缘（R=2.9 减余量，
-       原来 2.6~3.1 最外圈无覆盖、方向性破洞随机落点 → 单树外环 49%~99% 方差巨大）
-       ② dir.y ±0.28→+0.18~0.78 偏上仰躺：俯视投影是"面"不是"侧立窄条"，
-       从顶上把冠缘盖死（实测单树外环极差 20.5pt → 收敛）。 */
-    for (let i = 0; i < 1600; i++){
-      const a = jr() * TAU, a2 = jr() * TAU;
-      const rad = 0.30 + Math.sqrt(jr()) * 2.58;
-      const yDome = (1.04 - (rad / 2.5) * 0.42) * H;
-      addTuft(Math.cos(a)*rad + rr(-0.12,0.12), yDome * rr(0.93, 1.02), Math.sin(a)*rad + rr(-0.12,0.12),
-              rr(0.40, 1.05), rr(1.0, 1.6),
-              { x: Math.cos(a2), y: rr(0.18, 0.78), z: Math.sin(a2) });
-    }
-    /* ②d+ 外缘肋段强制带叶（第十轮指令②）：0.85R 以外的肋端不再靠天，
-       每根肋尖 4 枚横向大 tuft 骑上枝背（第十一轮上移 +0.03~0.14）。
-       第十七轮：dir.y ±0.3→+0.05~0.70 偏上仰躺，肋尖在俯视下是覆盖面而非侧立窄条。 */
-    for (const rib of crownRibs){
-      for (let j = 0; j < 4; j++){
-        const t = 0.85 + j * 0.05 + rr(-0.02, 0.02);
-        const pt = rib.getPoint(Math.min(1, t));
-        const a2 = jr() * TAU;
-        addTuft(pt.x + rr(-0.08, 0.08), pt.y + rr(0.03, 0.14), pt.z + rr(-0.08, 0.08),
-                rr(0.5, 1.0), rr(1.1, 1.6), { x: Math.cos(a2), y: rr(0.05, 0.70), z: Math.sin(a2) });
-      }
-    }
-    /* ②e 象限均密（第十轮指令③：反馈式闭环）—— 补到达标即停，不赌固定量：
-       最多 5 轮，每轮对上层冠 8 扇区计数，低于均值 70% 的扇区补 80 枚横向 tuft。
-       第十七轮：rad 上限 2.2→2.55 外延 + dir.y +0.12~0.70 偏上（俯视覆盖面）。 */
-    for (let pass = 0; pass < 5; pass++){
-      const counts = new Array(8).fill(0);
-      for (const s of curtains){
-        if (s.y < H * 0.60) continue;
-        const sec = Math.floor(((Math.atan2(s.z, s.x) + TAU) % TAU) / (TAU / 8));
-        counts[sec]++;
-      }
-      const mean = counts.reduce((x, b) => x + b, 0) / 8;
-      const deficient = [];
-      for (let sec = 0; sec < 8; sec++) if (counts[sec] < mean * 0.7) deficient.push(sec);
-      if (!deficient.length) break;
-      for (const sec of deficient){
-        const az0 = sec * (TAU / 8);
-        for (let i = 0; i < 80; i++){
-          const az = az0 + jr() * (TAU / 8);
-          const rad = 0.4 + Math.sqrt(jr()) * 2.55;
-          const yDome = (1.00 - (rad / 2.5) * 0.40) * H;
-          const a2 = jr() * TAU;
-          addTuft(Math.cos(az)*rad, yDome * rr(0.90, 1.0), Math.sin(az)*rad,
-                  rr(0.40, 0.95), rr(0.95, 1.45), { x: Math.cos(a2), y: rr(0.12, 0.70), z: Math.sin(a2) });
-        }
-      }
-    }
-    /* ②f 外环确定性补种（第十七轮：②d/②e 的随机簇单树上仍有方向性大洞 ——
-       均匀半径分布 = 外圈面积大密度低，聚类随机 → 树1/树3 外环曾 59~78%、极差 ~28。
-       按方位×半径确定性布点：28 方位 × 3 半径 × 每点 2 枚偏上 tuft + 微抖动，
-       外环 2.3~3.0m 带宽被确定性铺满（细分实测 [2.85-3.1] 段原覆盖率 17~42%，
-       是唯一系统性空区 —— 原 ②f 只到 2.8）；dir.y 偏上 0.3~0.8 俯视覆盖面。 */
-    for (let ai = 0; ai < 28; ai++){
-      const az = (ai / 28) * TAU + rr(-0.04, 0.04);
-      for (const r0 of [2.35, 2.72, 2.95]){
-        const rad = r0 + rr(-0.06, 0.06);
-        const yDome = (1.04 - (rad / 2.5) * 0.42) * H;
-        for (let j = 0; j < 2; j++){
-          const a2 = jr() * TAU;
-          addTuft(Math.cos(az) * rad, yDome * rr(0.93, 1.0), Math.sin(az) * rad,
-                  rr(0.55, 1.0), rr(1.2, 1.7), { x: Math.cos(a2), y: rr(0.30, 0.80), z: Math.sin(a2) });
-        }
-      }
-    }
-    /* ③ 长垂帘：簇心高斯散布，外缘拂水内里分层 */
-    for (const br of brCurves){
-      const nC = 3 + ((rnd()*2)|0);                        // 每枝 3~4 个簇心
-      for (let c = 0; c < nC; c++){
-        const t = 0.35 + 0.65 * ((c + rnd()) / nC);
-        const pt = br.getPoint(t);
-        const outer = Math.min(1, Math.hypot(pt.x, pt.z) / 3.0);
-        addCluster(pt.x, pt.y - 0.05, pt.z, 18 + ((rnd()*14)|0), 0.36,
-                   0.9 + outer * 0.5, 1.8 + outer * 2.6);
-      }
-    }
-    for (const rib of crownRibs){
-      const pt = rib.getPoint(0.80 + rr(0, 0.15));
-      const outer = Math.min(1, Math.hypot(pt.x, pt.z) / 3.0);
-      addCluster(pt.x, pt.y, pt.z, 12 + ((rnd()*8)|0), 0.30,
-                 1.1 + outer * 0.5, 2.2 + outer * 2.2);
-    }
-    /* ③b 帘间次帘（第八轮验收指令④：倍增至 ~200、锚点**强制落在主帘间隙中点**）——
-       随机抽两根相距 0.3~0.8m 的主帘，在二者中点插半长次帘（45~70%）。
-       "任意 0.5×0.5m 投影格内帘数 ≥3"由 ⑦ 审计输出实测值。 */
-    {
-      const longs = curtains.filter(s => s.len > 1.2 && !s.dir);
-      let planted = 0;
-      for (let tries = 0; tries < 4000 && planted < 200 && longs.length > 1; tries++){
-        const s1 = longs[(jr() * longs.length) | 0];
-        const s2 = longs[(jr() * longs.length) | 0];
-        const dist = Math.hypot(s1.x - s2.x, s1.y - s2.y, s1.z - s2.z);
-        if (dist < 0.3 || dist > 0.8) continue;
-        addCurtain((s1.x + s2.x) / 2 + rr(-0.06, 0.06), (s1.y + s2.y) / 2 + rr(-0.08, 0.08),
-                   (s1.z + s2.z) / 2 + rr(-0.06, 0.06),
-                   (s1.len + s2.len) * 0.5 * rr(0.45, 0.70), rr(0.9, 1.5));
-        planted++;
-      }
-    }
-    /* ④ 网格补洞：0.45m 格扫冠包络（心高缘低的椭冠），空格按半径升概率补短帘 ——
-       "左密右疏"是随机过程的方向性破洞，占位补洞是确定性兜底 */
-    {
-      const cell = 0.45, R = 2.9, occ = new Set();
-      for (const s of curtains) occ.add(Math.round(s.x/cell)+'|'+Math.round(s.y/cell)+'|'+Math.round(s.z/cell));
-      const nC = Math.ceil(R / cell);
-      for (let xi = -nC; xi <= nC; xi++){
-        for (let zi = -nC; zi <= nC; zi++){
-          const rad = Math.hypot(xi*cell, zi*cell);
-          if (rad > R || rad < 0.35) continue;
-          const yTop = H * (1.00 - (rad / R) * 0.40);
-          const yBot = Math.max(0.5, H * (0.52 - (rad / R) * 0.12));
-          for (let yi = Math.ceil(yBot/cell); yi <= Math.floor(yTop/cell); yi++){
-            const key = xi+'|'+yi+'|'+zi;
-            if (occ.has(key)) continue;
-            occ.add(key);
-            if (jr() < 0.62 + 0.33 * (rad / R)){
-              addCurtain(xi*cell + rr(-0.12,0.12), yi*cell, zi*cell + rr(-0.12,0.12),
-                         rr(0.5, 1.5) * rr(0.8, 1.25), rr(0.9, 1.5));
-            }
-          }
-        }
-      }
-    }
-    /* ⑤ 碎叶云（验收"只动一刀就动这刀"）：梳齿感的根源是"线密隙宽"——
-       长帘之间是干净的天空缝。用超短宽碎帘（0.25~0.65m、w 1.2~1.8）纯随机撒进
-       冠包络：不打格子、不挂枝，就是空间里的叶团噪声。同时救三件事：
-       覆盖观感（缝被填）、破洞观感（拳级洞被糊）、顶部骨架遮挡（顶心区密度加倍）。 */
-    {   // 碎叶云（第十二轮性能回归：950~1300 → 420~620，够糊缝，省 7k tri/树）
-      const R = 2.9, nChip = 420 + ((rnd()*200)|0);
-      for (let i = 0; i < nChip; i++){
-        const a = jr() * TAU;
-        const rad = Math.sqrt(jr()) * R;
-        const yTop = H * (1.00 - (rad / R) * 0.40) + (rad < R * 0.55 ? H * 0.10 : 0);   // 顶心区穹面抬高
-        const yBot = Math.max(0.55, H * (0.50 - (rad / R) * 0.12));
-        addCurtain(Math.cos(a)*rad + rr(-0.1,0.1), yBot + jr()*(yTop - yBot), Math.sin(a)*rad + rr(-0.1,0.1),
-                   rr(0.25, 0.65), rr(1.2, 1.8));
-      }
-    }
-    /* ⑤b 定点补洞（指令③：交叉射线复验）—— 单侧射线会漏"侧面看才透"的洞：
-       每个方位再从 ±30° 各打一遍；补栽簇径下限提到 0.6m 量级（spread 0.45+）。 */
-    {
-      const cellH = 0.35, occ = new Set();
-      const k3 = (x, y, z) => Math.round(x/cellH) + '|' + Math.round(y/cellH) + '|' + Math.round(z/cellH);
-      for (const s of curtains) occ.add(k3(s.x, s.y, s.z));
-      const near = (x, y, z) => {
-        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
-          if (occ.has(k3(x + dx*cellH, y + dy*cellH, z + dz*cellH))) return true;
-        return false;
-      };
-      for (let ai = 0; ai < 10; ai++){
-        for (const off of [0, -0.52, 0.52]){              // ±30° 交叉
-          const az = (ai / 10) * TAU + off + rr(-0.06, 0.06);
-          const ca = Math.cos(az), sa = Math.sin(az);
-          for (const hF of [0.40, 0.60, 0.80]){
-            const y = H * hF;
-            let streak = 0, sx0 = 0, sz0 = 0;
-            for (let r = 3.2; r > 0.3; r -= 0.25){
-              const x = ca * r, z = sa * r;
-              if (near(x, y, z)){ streak = 0; continue; }
-              if (streak === 0){ sx0 = x; sz0 = z; }
-              streak++;
-              if (streak * 0.25 >= 0.80){
-                const mx = (sx0 + x) / 2, mz = (sz0 + z) / 2;
-                addCluster(mx, y, mz, 3 + ((rnd()*3)|0), 0.45, 0.7, 1.9);
-                for (let q = 0; q < 4; q++) occ.add(k3(mx + rr(-0.25,0.25), y, mz + rr(-0.25,0.25)));
-                streak = 0;
-              }
-            }
-          }
-        }
-      }
-    }
-    // ⑥ 散兵帘：~18% 散在簇外
-    const scatterN = Math.round(curtains.length * 0.18);
-    for (let i = 0; i < scatterN; i++){
-      const br = brCurves[(rnd()*brCurves.length)|0];
-      const pt = br.getPoint(rr(0.25, 1.0));
-      addCurtain(pt.x + rr(-0.55,0.55), pt.y + rr(-0.3,0.1), pt.z + rr(-0.55,0.55),
-                 rr(0.5, 3.8) * rr(0.7, 1.3), rr(0.8, 1.4));
-    }
-
-    /* ⑦ 顶帘审计（第八轮验收指令②：先证存在再谈参数）——
-       顶区帘数/长度实测 + 0.5m 投影格统计（俯视 XZ / 侧视 XY），挂在组上供探针取证。 */
-    {
-      const tops = curtains.filter(s => s.y > H * 0.82);
-      let minL = 1e9, sumL = 0;
-      for (const s of tops){ if (s.len < minL) minL = s.len; sumL += s.len; }
-      const projStat = (fx, fy) => {
-        const map = new Map();
-        for (const s of curtains){
-          const key = (Math.round(s[fx] * 2) * 0.5) + '|' + (Math.round(s[fy] * 2) * 0.5);
-          map.set(key, (map.get(key) || 0) + 1);
-        }
-        let cells = 0, ok = 0;
-        for (const v of map.values()){ cells++; if (v >= 3) ok++; }
-        return { cells, ge3pct: +(100 * ok / Math.max(1, cells)).toFixed(1) };
-      };
-      g.userData.willowAudit = {
-        total: curtains.length,
-        tufts: curtains.filter(s => s.dir).length,
-        top: { n: tops.length, minLen: +minL.toFixed(2), meanLen: +(sumL / Math.max(1, tops.length)).toFixed(2) },
-        projTop: projStat('x', 'z'),      // 俯视（XZ 平面）0.5m 格
-        projSide: projStat('x', 'y'),    // 侧视（XY 平面）0.5m 格
-      };
-    }
-
-    // 垂帘实例化 + instanceColor：内暗外亮拉到 ~30% 明度差（k 曲线加幂，外缘更亮）
-    /* 洗牌（第十二轮关键修复）：季节通道按 count 缩减只会保留实例数组**前缀**——
-     构建顺序是"内部枝雾在前、外层垂帘在后"，不洗牌的话春/冬先丢光外层垂帘，
-     留下的全是内部密雾层，"稀疏"永远读不出来（第十二轮春柳"密实暗块"的根因）。
-     洗匀后按比例缩减 = 全冠均匀变稀 ✓ */
-  for (let i = curtains.length - 1; i > 0; i--){
-    const j = (jr() * (i + 1)) | 0;
-    const t = curtains[i]; curtains[i] = curtains[j]; curtains[j] = t;
-  }
-  const curtainGeo = makeWillowCurtainGeo();
-    const cInst = new THREE.InstancedMesh(curtainGeo, MAT.willowLeaf, curtains.length);
-    cInst.castShadow = false;
-    cInst.userData.seasonWillowLeaf = true;   // 季节通道收"叶"：冬季整幅叶幕收尽，裸枝过冬
-    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sv = new THREE.Vector3();
-    const col = new THREE.Color(), inner = new THREE.Color(0x7a9a50), outer = new THREE.Color(0xe2efa0);
-    const _down = new THREE.Vector3(0, -1, 0), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _qr = new THREE.Quaternion();
-    curtains.forEach((s, i)=>{
-      p.set(s.x, s.y, s.z);
-      if (s.dir){
-        /* tuft：把帘的 -Y（垂挂轴）映射到全向 d，再绕自身长轴滚转 s.rot ——
-           同一几何"朝哪长"的都有，肋线从任意视角都被叶包住 */
-        _d.set(s.dir.x, s.dir.y, s.dir.z).normalize();
-        q.setFromUnitVectors(_down, _d);
-        q.multiply(_qr.setFromAxisAngle(_up, s.rot));
-      } else {
-        q.setFromEuler(new THREE.Euler(rr(-0.08,0.08), s.rot, rr(-0.08,0.08)));
-      }
-      sv.set(s.w, s.len, s.w);
-      m.compose(p, q, sv); cInst.setMatrixAt(i, m);
-      const k = Math.pow(Math.min(1, Math.hypot(s.x, s.z) / 3.0), 1.25);
-      col.copy(inner).lerp(outer, k).offsetHSL(rr(-0.03, 0.03), rr(-0.03, 0.05), rr(-0.06, 0.06));
-      cInst.setColorAt(i, col);
-    });
-    cInst.instanceMatrix.needsUpdate = true;
-    if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
-    g.add(cInst);
-
-    return g;
-  }
+function willowCanopy(g, H, brCurves, crownRibs){
+  const curtains = willowCurtainPlacement(H, brCurves, crownRibs);
+  willowCanopyAudit(g, H, curtains);
+  willowCurtainInstances(g, H, curtains);
+}
 
 /* ── 桃花（重建 · 2026-09-22 二轮）────────────────
    桃是落叶观花小乔木，四季生命周期由 12-env 的季节显隐通道驱动：
@@ -641,8 +675,3 @@ export function tubeRadiusRamp(geo, path, tubularSegments, radialSegments, radiu
   geo.computeVertexNormals();
   return geo;
 }
-/* 变速管（2026-10-09 导出给 15-stable.js 复用）：把 TubeGeometry 的每圈缩放到目标半径 ——
-   马/牛的躯干、脖颈、腿都是"沿曲线变径的管"，正是它做的事。
-   ⚠️ 它有一个**必须沿用**的实现细节：圈心用 `path.getPointAt(i/n)`（弧长参数化，
-      与 TubeGeometry 生成顶点时同一个函数），改用 getPoint() 会让圈心偏离中轴、
-      径向缩放变成"把整圈拍回轴上"（树干当年就是这么塌成刀片的）。 */

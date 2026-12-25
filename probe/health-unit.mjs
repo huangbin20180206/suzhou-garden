@@ -64,7 +64,9 @@ test('?health= 解析', () => {
 
 test('接线：11-loop 全量与生产快照都挂 health；健康段零网络', () => {
   const src = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
-  assert.match(src, /health: healthSnapshot,\s+\/\/ B3（2026-11-29）运行时健康摘要/);
+  /* 批一百零四：__GARDEN_FULL 构造搬入 11m-garden-full.js（断言不变，两卷同查） */
+  const fullSrc = fs.readFileSync(new URL('../src/11m-garden-full.js', import.meta.url), 'utf8');
+  assert.match(fullSrc, /health: ctx\.healthSnapshot,\s+\/\/ B3（2026-11-29）运行时健康摘要/);
   assert.match(src, /health: healthSnapshot,\s+\/\/ B3（2026-11-29）只读/);
   assert.match(src, /HEALTH\.frame\(rawDt \* 1000\)/);
   const i = src.indexOf('══ 运行时健康摘要'), j = src.indexOf('function healthSnapshot');

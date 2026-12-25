@@ -383,24 +383,7 @@ export function loadStableHorses(stableGroup){
         for (const n of TINKER_ANIM_BONES) if (bones[n]) rest[n] = bones[n].quaternion.clone();
         const missing = TINKER_ANIM_BONES.filter(n => !bones[n]);
         if (missing.length && !_tinkerWarned){ _tinkerWarned = true; console.warn('[马·Tinker] 缺骨骼：' + missing.join(',')); }
-        /* 换装：摘掉程序化替身，挂上真马（与旧路径同一套 holder 语义）
-           ⚠️ 2026-10-19：摘掉之后**必须把替身的几何/材质从显卡里退掉** ——
-           `remove()` 只是从场景图断开，geometry/material 仍被 renderer 的资源表持有、
-           直到 dispose 才释放。实测（outputs/_diag/_tmp-geos-growth.mjs，同一 boot 稳态）：
-             · 场景内唯一几何 803，而 renderer.memory.geometries = 968 ⇒ **165 个是游离残留**；
-             · 对照组（bd69f63 无真马，不换装）geometries = 707 且与场景内数量一致。
-           6 匹替身各 ~28 个零件 ⇒ 正好对上 165。这 165 个一直占显存、也让
-           smoke 的「几何数量健康」判据从 803 抬高到 968（上限 950 ⇒ 红）。
-           注意只 dispose 替身：真马刚 parse 出来的几何还要用，别碰。 */
-        const disposedGeo = new Set(), disposedMat = new Set();
-        slot.holders.forEach(h => {
-          slot.group.remove(h);
-          h.traverse(o => {
-            if (o.geometry && !disposedGeo.has(o.geometry)){ disposedGeo.add(o.geometry); o.geometry.dispose(); }
-            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-            for (const m of ms){ if (!disposedMat.has(m)){ disposedMat.add(m); m.dispose(); } }
-          });
-        });
+        tinkerRetireHolders(slot);   // 批七十四：原 L386–403 的「换装：摘掉程序化替身并释放其 geometry/material」段（9 行设计注释 + 9 行代码）原样抽去同文件顶层私有 tinkerRetireHolders，原位调用
         root.userData.horse = true;
         slot.group.add(root);
         slot.holders = [root];
@@ -424,6 +407,40 @@ export function loadStableHorses(stableGroup){
         });
         slot.life = HORSE_LIFE[HORSE_LIFE.length - 1];   // 同 Rodin 路径：行驶时按槽位取
         if (!horseBreathMesh.parent) scene.add(horseBreathMesh);
+        tinkerLongTail(root, bones, baseMat);   // 批七十四：原 L427–556 的长尾束段（15 行设计注释 + 115 行代码：藏尾巴、反补正/后挪 14cm、尾色、tailTube 变径管、70 根错根毛帘、合并退回单件、挂 tail001）原样抽去同文件顶层私有 tinkerLongTail，原位调用
+      }
+      /* 阴影图快照过期：换马后必须重渲一次（否则地上还是替身的腿影） */
+      markCasterBoxDirty();
+      renderer.shadowMap.needsUpdate = true;
+      console.log('[马·Tinker] ' + slots.length + ' 匹已装配（骨骼 ' + (HORSE_LIFE[0] ? Object.keys(HORSE_LIFE[0].anim.bones).length : 0) + ' 根/匹）');
+    })();
+  }).catch((e) => {
+    console.warn('[马·Tinker] 资产失败，保留程序化替身：', e);
+  });
+  return slots;
+}
+
+        /* 换装：摘掉程序化替身，挂上真马（与旧路径同一套 holder 语义）
+           ⚠️ 2026-10-19：摘掉之后**必须把替身的几何/材质从显卡里退掉** ——
+           `remove()` 只是从场景图断开，geometry/material 仍被 renderer 的资源表持有、
+           直到 dispose 才释放。实测（outputs/_diag/_tmp-geos-growth.mjs，同一 boot 稳态）：
+             · 场景内唯一几何 803，而 renderer.memory.geometries = 968 ⇒ **165 个是游离残留**；
+             · 对照组（bd69f63 无真马，不换装）geometries = 707 且与场景内数量一致。
+           6 匹替身各 ~28 个零件 ⇒ 正好对上 165。这 165 个一直占显存、也让
+           smoke 的「几何数量健康」判据从 803 抬高到 968（上限 950 ⇒ 红）。
+           注意只 dispose 替身：真马刚 parse 出来的几何还要用，别碰。 */
+function tinkerRetireHolders(slot){
+        const disposedGeo = new Set(), disposedMat = new Set();
+        slot.holders.forEach(h => {
+          slot.group.remove(h);
+          h.traverse(o => {
+            if (o.geometry && !disposedGeo.has(o.geometry)){ disposedGeo.add(o.geometry); o.geometry.dispose(); }
+            const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+            for (const m of ms){ if (!disposedMat.has(m)){ disposedMat.add(m); m.dispose(); } }
+          });
+        });
+}
+
         /* ── 长尾束（2026-10-20 · 老黄："马尾巴不是兔子尾巴或者狗尾巴"）──────────────
            实测（probe/_tmp-tinker-tailbones.py，Blender 5.2 导入 tinker-raw.glb）：
              导出件自带 Tail 网格只有 105 顶点、世界尺寸 0.073×0.115×**0.212m**，
@@ -439,6 +456,7 @@ export function loadStableHorses(stableGroup){
              ① 尾根**埋进臀内 4cm** 再往外长；② 主干**向下垂**（真马尾近垂直）；
              ③ 主干粗、散毛贴拢 ⇒ 读作"一束"，不是几根带子。
            ⚠️ 用私有流 _sr()（与替身尾巴同一套确定性做法），不碰全局 rnd ⇒ 布局指纹不漂。 */
+function tinkerLongTail(root, bones, baseMat){
         const tailMesh = root.getObjectByName('Tail');
         if (tailMesh) tailMesh.visible = false;      // 藏掉 0.21m 的"兔子尾巴"
         {
@@ -554,16 +572,6 @@ export function loadStableHorses(stableGroup){
             console.warn('[马·Tinker] 找不到尾骨（tail001），未加长尾');
           }
         }
-      }
-      /* 阴影图快照过期：换马后必须重渲一次（否则地上还是替身的腿影） */
-      markCasterBoxDirty();
-      renderer.shadowMap.needsUpdate = true;
-      console.log('[马·Tinker] ' + slots.length + ' 匹已装配（骨骼 ' + (HORSE_LIFE[0] ? Object.keys(HORSE_LIFE[0].anim.bones).length : 0) + ' 根/匹）');
-    })();
-  }).catch((e) => {
-    console.warn('[马·Tinker] 资产失败，保留程序化替身：', e);
-  });
-  return slots;
 }
 
 /* ── 一匹马 ─────────────────────────────────────────────────────────────────

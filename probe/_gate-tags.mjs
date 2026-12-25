@@ -97,7 +97,7 @@ export const GATE_TAGS = {
   'probe/postcard-season-guard.mjs': P(), 'probe/peach-guard.mjs': P(), 'probe/wisteria-color.mjs': P(),
   'probe/stone-audit.mjs': P(), 'probe/stele-legibility.mjs': P(), 'probe/figure-audit.mjs': P(),
   'probe/refract-guard.mjs': P(), 'probe/weather-coverage.mjs': P(), 'probe/lampvol-guard.mjs': P(),
-  'probe/layout-fingerprint.mjs': P(),        // 本机录制基线（S 弯茎后待重录）
+  'probe/layout-fingerprint.mjs': P(),        // 本机录制基线（2026-12-24 复核，与 T0 逐位一致）
   'probe/nearview-clarity-guard.mjs': P(), 'probe/volumetric-fog-guard.mjs': P(),
   'probe/thunder-guard.mjs': P(), 'probe/afterrain-guard.mjs': P(), 'probe/sky-layer-guard.mjs': P(),
   'probe/macaw-wing-guard.mjs': P(), 'probe/fireworks-guard.mjs': P(), 'probe/meteor-guard.mjs': P(),

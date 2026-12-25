@@ -1,4 +1,4 @@
-<!-- status: active · last-verified: 2026-12-18 · owner: Hark -->
+<!-- status: active · last-verified: 2026-12-24 · owner: Hark -->
 
 # 债务看板 · DEBT
 
@@ -21,50 +21,13 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 - **口径**：模块行数 = `\n` 个数（与 `gate-count-sync` 的 srcLines 同口径）；函数长度 = 结束行 − 起始行 + 1（含签名行）。匿名函数按同文件出现顺序记 `(anon#N)`，在它前面插新的大匿名函数会改序号 ⇒ 门会报"新债"，届时人工核对台账。
 - **不是洁癖**：体量是"敢改"的天花板。拆模块时真正的风险不是行数，而是**行为漂移**与**顶层求值顺序**，所以每次纯搬家都要过行为等价证据（人物：`actor-replay-unit` 逐帧基线 + `runtime-edge-unit` / `visit-edge-unit` / `visit-carriage-guard`），拆法见 [ENGINEERING-NOTES.md](ENGINEERING-NOTES.md) 附录。
 
-## 模块债（> 800 行，共 4 个）
+## 模块债（> 800 行，共 0 个）
 
-| 模块 | 行数 | 档位 | 处置 |
-|---|---:|---|---|
-| `11-loop.js` | 2523 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
-| `16-actors.js` | 1314 | 软限（>800） | 批四十 2526 → 1314 行 ≤1500 硬限销账；仍 >800 属软限台账，只许降不许升 |
-| `16s-actor-stage.js` | 1244 | 软限（>800） | 2026-12-18 批四十新模块（新超软限入账）；只许降不许升 |
-| `12-env.js` | 1879 | 硬限（>1500） | 到期 2027-03-31 前拆到 ≤1500 行；只许降不许升 |
+（批一百零二 `11k-frame-stages` → 批一百零三 `12n-env-math` → 批一百零四/一百零五 `11l/11m/12o/12p/12q/11n` → 批一百零六至一百零八 `11p-postcard-preview` / `11q-pond-pointer` / `11r-koi-tune` 把 `11-loop.js` 从 2523 行降到 736 行、`12-env.js` 1879→797 行；模块台账已清零，`probe/module-size-guard.mjs` G1/G2/G4 全 0）
 
-## 函数债（> 120 行，共 31 个）
+## 函数债（> 120 行，共 0 个）
 
-| 函数 | 行数 | 所在模块 |
-|---|---:|---|
-| `advance` | 965 | `16-actors.js` |
-| `frameWork` | 781 | `11-loop.js` |
-| `makePeachTree` | 773 | `06o-peach-tree.js` |
-| `buildAquatic` | 683 | `08c-aquatic.js` |
-| `tickVisit` | 611 | `16s-actor-stage.js` |
-| `makeStable` | 537 | `15e-stable.js` |
-| `createSoundscape` | 518 | `11d-sound.js` |
-| `makeWillow` | 512 | `06k-willow.js` |
-| `makeStableRoad` | 511 | `15i-stable-road.js` |
-| `makeYuanxiangHall` | 488 | `04-buildings.js` |
-| `createPostcards` | 456 | `11e-postcard.js` |
-| `makeTaihuHeroGeo` | 438 | `06h-hero-stone.js` |
-| `makeFlowerGarden` | 438 | `15f-flower-garden.js` |
-| `applyEnv` | 431 | `12-env.js` |
-| `makeScholar` | 422 | `08m-figure-makers.js` |
-| `heroStones` | 353 | `08i-hero-stale.js` |
-| `makeChineseRoof` | 317 | `03-factory.js` |
-| `updateMacaws` | 291 | `08f-macaw.js` |
-| `tickCarriage` | 278 | `16s-actor-stage.js` |
-| `makeLanterns` | 273 | `12d-lantern.js` |
-| `makeSeatedScholar` | 270 | `08b-figures.js` |
-| `createWalk` | 269 | `11a-walk.js` |
-| `makeSkyMat` | 259 | `02-scene.js` |
-| `makeCarriage` | 257 | `15d-carriage.js` |
-| `loadActor` | 256 | `16h-actor-load.js` |
-| `loadStableHorses` | 255 | `15c-horse-life.js` |
-| `(anon#1)` | 246 | `16h-actor-load.js` |
-| `(anon#18)` | 236 | `15c-horse-life.js` |
-| `(anon#19)` | 233 | `15c-horse-life.js` |
-| `(anon#7)` | 158 | `11j-quality.js` |
-| `initSceneBar` | 158 | `11c-ux.js` |
+（批一百零二 `frameWork` 781→76 入限；批一百零六至一百零八新拆模块的全部函数均 ≤120 行，函数债保持 0）
 
 ## 行为等价证据（2026-12-17 硬化批）
 
@@ -143,6 +106,17 @@ node probe/module-size-guard.mjs --ledger   # 按当前磁盘重新生成台账�
 | 批七十一 | `src/main.js`（**原地抽函数**，不新增模块：`(function initDrawerUI() { … })();`（原 L23–170，148 行，guard 键 `main.js :: initDrawerUI`）里的「窄屏分组折叠」整段（原 L83–167，共 85 行：L83–98 四条硬约束注释 + `FOLD_OFF`（自执行箭头：try 内以正则试 `location.search` 的 `fold=0` 查询参数（`?fold=0` 逃生开关），catch 回落 false） + `isNarrow` 箭头（`?touch=1/0` 显式覆盖 + `matchMedia('(max-width:768px), (hover:none)')`）+ `rowsOfGroup`/`allGroups` 箭头 + `let foldGroup = 'env'` + `function applyFold()` + `function syncFoldNav()` + `document.addEventListener('click', (e) => { … }, true)` 捕获阶段切组 + `addEventListener('resize', …)` + 初次 `applyFold();` + `new MutationObserver(…).observe(envEl, { attributes: true, attributeFilter: ['class'] })`）原缩进逐行搬成同文件模块顶层私有 `function initDrawerFold(envEl, isOpen){ … }`（新 L88–178，acorn 87 行 = 签名 1 + 原 85 行体原缩进未改 + 闭括号；另 L88–91 四行块注释；置于 IIFE 闭括号 `})();` 之后空一行、`// 浮动入口…` 注释之前）；唯一调用点原 L83 改为单行 `initDrawerFold(envEl, isOpen);` 带批七十一注释，仍在原位置（`setOpen(false);` 与 `})();` 之前）；只读形参 `envEl`（抽屉面板节点）与 `isOpen`（是否展开），其余全为浏览器全局；函数声明提升故定义前调用合法） | 拆前：`initDrawerUI` **148 行**（原 L23–170，超限 28 行）→ 拆后：`initDrawerFold` **87 行**（L88–178，<120 不入账）；`initDrawerUI` **64 行**（新 L23–86，入限销账）；`src/main.js` nl 221 → **229**（末行有换行不变；入口文件不属模块体量台账）；自由标识符体检（acorn，属性名排除、形参/var/let/const/嵌套箭头形参计入局部）：仅 `location`、`matchMedia`、`document`、`addEventListener`、`MutationObserver`；helpers 声明计数：变量 5（FOLD_OFF/isNarrow/rowsOfGroup/allGroups/foldGroup）+ 函数 2（applyFold/syncFoldNav）全部在 helper 内、IIFE 内归零；IIFE 形态仍为无实参的 `CallExpression(FunctionExpression initDrawerUI)`；零 `Math.random`、零 import/export 变化；`index.html`/CSS/`sw.js` 未动；自证：`outputs/_diag/extract-drawerfold-20261218.mjs` 正→逆与备份 `outputs/_diag/main.js.before-cor71-20261218` 逐字节一致，`git diff --stat` 最终 6 个文件见下，`src/main.js` 本体 11 insertions/3 deletions | 台账：`probe/module-size-guard.mjs` 删 `'main.js :: initDrawerUI': 148,` 一行；G3 超软限 35 → **34** 个函数全部在账未增（函数债 35→34）；模块键零改动（4 条：11-loop 2523 / 12-env 1879 / 16-actors 1314 / 16s-actor-stage 1244）；模块数仍 119、`CACHE` 仍 v117；`srcLines` 51909 → **51917**（实测 119 个 src 文件换行总数）；`check` 入口行数读数 `src/main.js 229 行` | 门禁与证据：`module-size-guard` ALL PASS（G3 34 个）；`import-audit` PASS（119 模块）；`npm run -s check` PASS（入口 main.js 229 行、119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass、`gate-count-sync` ALL PASS、`docs-sentinel` ALL PASS、`breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；smoke `[smoke] ALL PASS（57 项）`；日志在 `outputs/_diag/*-batch71-20261218.log`。 |
 | 批七十二 | `src/08g-walk-cam.js`（**原地抽函数**，不新增模块：`export function buildViewpoints(heroPos){ … }` 内 `const built = (()=>{ … })();` 的箭头（原 L356–562，207 行，guard 键 `(anon#8)`）的 `return [ … ]` 机位数组里，原 L394–502 共 109 行的连续静态站群（hall 远香堂 / pavilion 凉亭 / overview 全园 / plumRed 红梅 / plumYellow 腊梅 / osmanthus 桂花 / stable 马厩 / stableNear 厩内 / flowerGarden 花圃 / meteor 流星雨 / rainbow 看彩虹 / fireworks 看烟花，含各自的设计注释）保持原缩进逐行搬成同文件模块顶层私有 `function viewpointGardenStations(){ return [ … ]; }`（新 L461–573，acorn 113 行 = L456–460 五行头注释 + `return [` + 原 109 行体原缩进未改 + `];` + 闭括号），置于 `buildViewpoints` 闭括号之后空一行、`gotoViewpoint` 之后；`return [ … ]` 中 `stele` 条目之后插一行 `...viewpointGardenStations(),` 原位展开（`hero` / `stele` 仍由 heroPos 派生，`koi / plaque / bridge / lantern / heroPeak` 六条原样留下）；12 条纯静态数据只用 THREE / SN / SITE_LABELS / CAM_HOME，不读 heroPos 派生的 hp/out/side/dist/camY/aimY） | 拆前：`buildViewpoints` **211 行**（原 L355–565）与其内 IIFE 箭头 **207 行**（原 L356–562，两键同处一体，一起超限）→ 拆后：`viewpointGardenStations` **113 行**（L461–573，<120 不入账）；`buildViewpoints` **103 行**（新 L355–457，入限销账）、IIFE 箭头 **99 行**（新 L356–454，入限销账）；`src/08g-walk-cam.js` 573 → **582 行**（末行有换行不变；≤800 不进模块台账）；自由标识符体检（acorn）：仅 `SN`、`THREE`、`CAM_HOME`；helper 返回数组恰 12 个对象字面量 id 序列 hall…fireworks、顶层数组 8 个元素 hero, stele, ...viewpointGardenStations, koi, plaque, bridge, lantern, heroPeak；零 Math.random、零 import/export 变化；自证：`outputs/_diag/extract-viewpointgarden-20261218.mjs` 正→逆与备份 `outputs/_diag/08g-walk-cam.js.before-cor72-20261218` 逐字节一致，`git diff --stat` 2 files changed, 70 insertions(+), 63 deletions(-)，`module-size-guard --debt` 已不列两键 | 台账：`probe/module-size-guard.mjs` 删 `'08g-walk-cam.js :: buildViewpoints': 211,` 与 `'08g-walk-cam.js :: (anon#8)': 207,` 两行（同一处拆分两键一起销）；G3 超软限 34 → **32** 个函数全部在账未增（函数债 34→32）；模块键零改动（4 条：11-loop 2523 / 12-env 1879 / 16-actors 1314 / 16s-actor-stage 1244）；模块数仍 119、`CACHE` 仍 v117；`srcLines` 51917 → **51807**（实测 `src/*.js` 换行总数；批七十一提交后快照 51917 与 HEAD 实测 51798 的差来自批七十一只抬了快照未按换行重测，本批按实测回填） | 门禁与证据：`module-size-guard` ALL PASS（G3 32 个）；`import-audit` PASS（119 模块）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass、`gate-count-sync` ALL PASS、`docs-sentinel` ALL PASS、`breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；smoke `[smoke] ALL PASS（57 项）`；日志在 `outputs/_diag/*-batch72-20261218.log`。 |
 | 批七十三 | `src/08c-aquatic.js`（**原地抽函数**，不新增模块：`export function buildAquatic(){ … }`（原 L67–696，630 行）内部的嵌套函数 `separateLilyPads`（原 L285–494，210 行，guard 键 `separateLilyPads`）里，紧邻的两段确定性避让后处理保持原缩进逐行搬成同文件模块顶层私有函数，置于 `buildAquatic` 闭括号之后空一行、`bakeMacawWingWeights` 注释之前：① 原 L309–363 共 55 行的「⓪ 驳岸石避让」段（`_rockMeshes` 收集 MAT.riverStone 实例 + 每片 5 圈共 53 个竖直向下射线把叶盘抬到石头之上、上限 0.55m）→ `function lilyPadsRockClear(pads, RIM){ … }`（新 L599–655，acorn 57 行 = 3 行头注释 + 签名 + 原 55 行体 + 闭括号）；② 原 L364–412 共 49 行的「⓪b 荷花花梗避让」段（`_stems` 收集非实例的 lotusStem mesh + `STEM_R=0.040` / `GAP=0.02` + 至多 3 轮把中心距不足的叶盘沿连线水平推开）→ `function lilyPadsStemClear(pads){ … }`（新 L659–709，acorn 51 行 = 2 行头注释 + 签名 + 原 49 行体 + 闭括号）；原位置各留一行调用 `lilyPadsRockClear(pads, RIM);` / `lilyPadsStemClear(pads);`；两段只吃形参 `pads`（逐片就地改记录）与 `RIM`，余只读模块级 world / MAT / THREE / TAU，纯几何、零随机数、不增删实例、不碰实例矩阵；自由标识符体检（acorn）：前者仅 world / MAT / THREE / TAU / Math，后者仅 world / MAT / THREE / Math） | 拆前：外层 `buildAquatic` **630 行**（原 L67–696，guard 键冻结值 683）、内嵌 `separateLilyPads` **210 行**（原 L285–494，超限销账目标） → 拆后：`lilyPadsRockClear` **57 行**（L599–655）、`lilyPadsStemClear` **51 行**（L659–709，均 <120 不入账）；`separateLilyPads` **108 行**（新 L285–392，入限销账）、`buildAquatic` **528 行**（新 L67–594，键与 DEBT 行保留不动、冻结值不增）；`src/08c-aquatic.js` 771 → **784 行**（末行有换行不变；≤800 不进模块台账）；零 Math.random、零 import/export 变化；自证：`outputs/_diag/extract-lilyavoid-20261218.mjs` 正→逆与备份 `outputs/_diag/08c-aquatic.js.before-cor73-20261218` 逐字节一致，`git diff --stat` 2 files changed, 117 insertions(+), 104 deletions(-)，`module-size-guard --debt` 已不列 `separateLilyPads` | 台账：`probe/module-size-guard.mjs` 只删 `'08c-aquatic.js :: separateLilyPads': 210,` 一行（`buildAquatic` 键保留）；G3 超软限 32 → **31** 个函数全部在账未增（函数债 32→31）；模块键零改动（4 条：11-loop 2523 / 12-env 1879 / 16-actors 1314 / 16s-actor-stage 1244）；模块数仍 119、`CACHE` 仍 v117；`srcLines` 51807 → **51820**（实测 `src/*.js` 换行总数，本批 +13） | 门禁与证据：`module-size-guard` ALL PASS（G3 31 个）；`import-audit` PASS（119 模块）；`npm run -s check` PASS（119 模块，no-undef 121 编译单元 0 错，PWA 壳 v117）；`npx eslint .` exit 0；`unit:core` 390 / `unit:light` 245 / `unit:actor` 17 全 pass；`gate-tags-unit` 12 pass、`gate-count-sync` ALL PASS、`docs-sentinel` ALL PASS、`breakpoint-sync` ALL PASS；`npm run -s audit` exit 0；smoke `[smoke] ALL PASS（57 项）`；日志在 `outputs/_diag/*-batch73-20261218.log`。 |
+| 批七十四 | `src/15c-horse-life.js`（Tinker 路径内原有的替身几何/材质释放段与程序化长尾构建段，分别抽为 `tinkerRetireHolders(slot)` / `tinkerLongTail(root, bones, baseMat)`；调用位置与顺序不变，模块/import/export 不变） | `loadStableHorses` 与两个内层回调降至函数软限内，新 helper 均 <120 行；`module-size-guard` 销 3 个旧键，G3 函数债 31→28；Tinker 专项 6 匹马均挂上长尾、零页面/控制台错误 | 通过 |
+| 批七十五 | `src/11c-ux.js`（把 `initSceneBar` 内连续的场景按钮/分隔线/快捷按钮装配段抽成 `appendSceneControls(body, sceneBtns, applyCuratedScene, envEl, syncQuick, toggleShortcuts)`；返回 `walkQuick` / `soundQuick` / `setZen` 给原调用方，DOM 顺序与回调保持不变） | `initSceneBar` 158→118 行；`module-size-guard` 销旧键，G3 函数债 28→27；`narrow-occlusion-guard` 8 项、`pageerror-guard` 18 项通过 | 通过 |
+| 批七十六 | `src/11j-quality.js`（把 QOS 的按钮同步、阴影/分辨率应用、免疫开关和画质档位切换抽到私有 `makeQosControls`；QOS 原有 API 与调用顺序保留） | QOS 内匿名函数冻结项降至限内并销账；G3 函数债 26→25；`desktop-quality-guard` 13 项与 `aa-progressive-guard` 50 项通过 | 通过 |
+| 批七十七 | `src/15d-carriage.js`（把厢体、窗壁、篷顶与座位装配从 `makeCarriage` 抽成 `buildCarriageCabin` / `buildCarriageWalls`；原装配位置与调用顺序不变，设计注释保留） | `makeCarriage` 257→116 行；两个 helper 为 82 / 69 行；移除旧冻结项，G3 函数债 25→24。`module-size-guard`、`npm run check` 和 `visit-carriage-guard` 34 项通过；相位门改为跨 16-actors / 16s-actor-stage 两个真实代码位置检查 | 通过 |
+| 批九十四 | `src/15e-stable.js`：`makeStable` 拆成厩身、厩内马位、院场车马、杂物、草皮与行驶注册 helper；栅栏仍留主函数。`makeStable` 537→61 行，7 helper 均 <120；函数债 9→8。`npm run check`、module-size-guard、stable-regression 14 项、visit-carriage 34 项通过。 | 通过 |
+| 批九十五 | `src/06h-hero-stone.js`：随机形体参数、咬缺/洞、SDF、顶点色烘焙、法线方向校验、苔痕/孔缘 SSS、最大连通体清理抽为同文件私有 helper；同一 `rndH` 顺序传递。`makeTaihuHeroGeo` 438→限内；函数债 8→7。`npm run check`、module-size-guard、stone-audit 16 项与 smoke 57 项通过。 | 通过 |
+| 批九十六 | `src/08m-figure-makers.js`：站姿人物 `makeScholar` 内袍/领、袖、披帛、头颈、日程道具、动作枢轴抽为六个 helper；挂接与呼吸随机流顺序保持原位。`makeScholar` 422→限内；函数债 7→6。`npm run check`、module-size-guard、figure-audit 40 项、figure-foot-guard 8 项、smoke 57 项通过。 | 通过 |
+| 批九十七 | `src/08i-hero-stale.js`：石矶/主峰源选择、伴石、石根草叶、题名石落位/纹理/几何与机位回填拆为私有 helper；程序化与 GLB 分支、异步回填时机保持不变。`heroStones` 353→限内；函数债 6→5。`npm run check`、module-size-guard、stone-audit 16 项与 stele-legibility 8 项通过。 | 通过 |
+| 批九十八 | `src/11d-sound.js`：AudioContext 初始化、鸟蛙/叶鼓/点水/风铃/脚步、池距声场、调度与雷声分成私有 factory；开关手势的惰性建 Context、一次回调绑定、动态 yaw 与随机消费时点不变。`createSoundscape` 518→限内；函数债 5→4。sound-module-unit 7 项、sound-guard 37 项、smoke 57 项通过。 | 通过 |
+| 批九十九 | `src/16s-actor-stage.js`：`tickVisit` 按维护/前置/到访阶段拆为 helper；前置副作用与命中后停止语义不变。`tickVisit` 611→限内；冻结模块值 1244→1240，函数债 4→3。`actor-replay-unit` 10 项、`actor-tick-unit` 11 项、`visit-carriage-guard` 34 项通过。 | 通过 |
+| 批一百 | `src/06o-peach-tree.js`：桃/梅树构建阶段按原顺序搬入 `06o-peach-builders.js`；本地随机流、实例数组身份和网格添加次序不变。`makePeachTree` 773→限内，函数债 3→2。桃形态 26、桃季节 12、梅树 17 项与布局指纹（140 网格、0 差异）通过，基线未改。 | 通过 |
 
 > 证据日志在 `outputs/_diag/`（本地产物，不入库）。逐帧基线与数字哨兵没有被放宽或重录。
 

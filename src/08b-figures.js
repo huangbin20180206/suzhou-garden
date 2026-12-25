@@ -508,7 +508,6 @@ export function makeChildScholar({ x = 0, z = 0, y, yaw = 0, s = 1, skin = 'moss
    实际两童是**背对先生**的，与注释"面朝先生"正好相反 —— 这种错不报错、不崩，只能看图发现。
    同样 7.5~12 时段出现、暴雨/风雪隐藏 —— 复用 D_SCHEDULES[0] 的 slot。 */
 /* 书童构建已并入 buildFigures（见上）：此处只留位，不重复建场。 */
-
 /* ══ 坐姿人物（2026-10-05 · 计划书 §6「人」批第一件，与 14-props 的 #1 石桌石凳棋盘配套）══
    ⚠️ 为什么不复用 makeScholar：站姿的袍身是一根**落地回转体**（y 0→1.31），而坐下的
    三处都不在这根回转体上 —— ① 腰从 0.82 降到 0.51、② 大腿**水平前伸**、③ 小腿在膝前
@@ -522,103 +521,7 @@ export function makeChildScholar({ x = 0, z = 0, y, yaw = 0, s = 1, skin = 'moss
      读成"坐在一个圆锥里"；留出凳子下半截，"坐在鼓凳上"才成立。 */
 const SEAT_H = 0.452;        // 石凳坐面高（= 14-props stoolProf 顶面）
 const SEAT_SUP = 0.058;      // 坐骨压在坐面之上的量（屁股不该浮在凳面上）
-/* 被 08-assemble 的座位/抚琴延迟装配块 import（原 3350/3366 行），故 export；其余工厂保持不导出。 */
-export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go', skin = 'indigo' } = {}){
-  const root = new THREE.Group();
-  root.position.set(x, y === undefined ? groundHeight(x, z) : y, z);
-  root.userData.baseY = root.position.y;     // 同站姿：11-loop 每帧会写 position.y
-  root.rotation.y = yaw;
-  root.rotation.z = 0.015;                   // 坐姿的重心微偏比站姿（0.03）小
-  root.scale.setScalar(s);
-  const g = new THREE.Group();               // 躯干层：只它吃椭圆截面缩放（头不跟着压扁）
-  g.scale.set(FIG_EW, 1, FIG_ED);
-  root.add(g);
-  /* 腿/垂布层：⚠️ **只吃横向加宽、不吃前后压扁** —— 大腿与小腿的长度是它们自己的形状，
-     再乘一次 FIG_ED(0.82) 会让前伸量凭空短 18%（要按压缩比反算 z 才能对上桌子，太脆）。 */
-  const gl = new THREE.Group();
-  gl.scale.set(FIG_EW, 1, 1);
-  root.add(gl);
-  const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
-  const ink      = figSilk(P.robe, 0.92);
-  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });
-  const hair     = figMat(FIG_HAIR, 0.90);
-  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });
-  /* 半写实（2026-10-06）：同站姿 —— 织纹挂接（白底乘色，color 不动）；头用成人脸。 */
-  ink.map = figClothTexture('robe');       ink.needsUpdate = true;
-  inkLight.map = figClothTexture('trim');  inkLight.needsUpdate = true;
-  sashMat.map = figClothTexture('sash');   sashMat.needsUpdate = true;
-
-  /* 关键高度：全部由坐面推出 + 与站姿同源的两段长度
-       腰 HIP_Y = 0.510 · 肩 SHO_Y = 0.880 · 颈顶 NECK_Y = 1.000 · 头心 1.135 */
-  const HIP_Y = SEAT_H + SEAT_SUP, SHO_Y = HIP_Y + 0.370, NECK_Y = SHO_Y + 0.120;
-
-  const prof = [
-    new THREE.Vector2(0.001, 0.392),          // 裙底（悬在凳腰之上，露出鼓凳下半截）
-    new THREE.Vector2(0.214, 0.408),
-    new THREE.Vector2(0.228, 0.455),
-    new THREE.Vector2(0.206, 0.492),
-    new THREE.Vector2(0.164, HIP_Y),          // 0.510 腰（同站姿 0.150 略放）
-    new THREE.Vector2(0.172, HIP_Y + 0.220),  // 0.730 胸
-    new THREE.Vector2(0.186, SHO_Y),          // 0.880 肩（同站姿 0.186）
-    new THREE.Vector2(0.062, NECK_Y - 0.030), // 0.970 颈
-    new THREE.Vector2(0.001, NECK_Y),         // 1.000
-  ];
-  const robe = mesh(new THREE.LatheGeometry(prof, 18), ink, { name:'seatRobe' });
-  g.add(robe);
-
-  /* 大腿团：水平前伸。半径 0.128、中心线 0.446~0.470 ⇒ 顶面 0.598 < 桌面下沿 0.62，
-     即"膝能伸到桌沿下"而不顶穿桌面（石桌桌面是 y 0.62~0.72 的圆盘，见 14-props）。 */
-  gl.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.470, -0.015),
-    new THREE.Vector3(0, 0.458, 0.135),
-    new THREE.Vector3(0, 0.446, 0.285),
-  ]), 8, 0.128, 8, false), ink, { name:'seatThigh' }));
-  /* 膝前垂布：从膝落到地面（坐姿剪影的"竖笔"），上端接大腿、下端略后收。
-     z 取 0.295：与大腿前缘（0.285+0.128=0.413）搭上，不留缝。 */
-  const shin = mesh(new THREE.CylinderGeometry(0.126, 0.104, 0.455, 12), ink, { name:'seatShin' });
-  shin.position.set(0, 0.228, 0.295);
-  gl.add(shin);
-
-  /* 腰带（坐姿的腰比站姿低 0.31，必须跟着走；半径按 y=0.585 处的袍半径 0.167 外放 9mm）
-     ⚠️ 腰带/衣缘/交领的**网格名沿用 `scholar*`**（不是 `seat*`）：
-     probe/figure-audit.mjs 按 `/^(scholar|child)(Sash|Lapel|Hem)$/` 数件数，
-     改名会让它报"腰带不存在 / 交领 0 条 / 下摆衣缘 0 个"——**判据滞后于产品**那一类假红。
-     语义上也成立：坐姿穿的就是同一套直裰（腰带/衣缘/交领），只是身子坐下了。 */
-  const sashBand = mesh(new THREE.CylinderGeometry(0.174, 0.178, 0.060, 16, 1, true), sashMat, { name:'scholarSash' });
-  sashBand.position.y = 0.585;
-  g.add(sashBand);
-  const sashKnot = mesh(new THREE.SphereGeometry(0.036, 8, 7), sashMat, { name:'scholarSashKnot' });
-  sashKnot.position.set(0, 0.585, 0.150);
-  sashKnot.scale.set(1.1, 0.8, 0.65);
-  g.add(sashKnot);
-  /* 下摆衣缘：给坐姿的裙底一条终止线（同站姿"花瓶轮廓"的那道缘，位置改到裙底 0.428） */
-  const hem = mesh(new THREE.CylinderGeometry(0.232, 0.222, 0.048, 18, 1, true), inkLight, { name:'scholarHem' });
-  hem.position.y = 0.428;
-  g.add(hem);
-  /* 立领（与站姿同款，位置 = 肩 + 0.06） */
-  const collar = mesh(new THREE.CylinderGeometry(0.066, 0.072, 0.075, 10), ink, { name:'seatCollar' });
-  collar.position.y = SHO_Y + 0.060;
-  g.add(collar);
-  const collarEdge = mesh(new THREE.CylinderGeometry(0.0665, 0.0665, 0.012, 10), inkLight, { name:'seatCollarEdge' });
-  collarEdge.position.y = SHO_Y + 0.092;
-  g.add(collarEdge);
-  /* 后领中缝：只画到腰背（坐姿的下摆在后腰断开，往下是凳子） */
-  const seam = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, SHO_Y + 0.080, -0.075),
-    new THREE.Vector3(0, SHO_Y, -0.196),
-    new THREE.Vector3(0, HIP_Y + 0.220, -0.182),
-    new THREE.Vector3(0, HIP_Y, -0.164),
-  ]), 12, 0.011, 5), inkLight, { name:'seatSeam' });
-  g.add(seam);
-  /* 交领：点列 = 站姿那组整体下移 0.31（腰以上同形） */
-  for (const side of [-1, 1]){
-    const pts = [[0.050, 0.925], [0.030, 0.790], [0.005, 0.640], [-0.028, 0.568]];
-    const lapel = new THREE.CatmullRomCurve3(pts.map(([ax, y]) => {
-      const x = side * ax, r = profR(prof, y) + 0.012;
-      return new THREE.Vector3(x, y, Math.sqrt(Math.max(r * r - x * x, 0.0004)));
-    }));
-    g.add(mesh(new THREE.TubeGeometry(lapel, 12, 0.016, 5, false), inkLight, { name:'scholarLapel' }));
-  }
+function buildSeatedSleeves(g, pose, ink, inkLight){
   /* 双袖：坐姿的手位与**道具高度绑死**（同站姿"姿态决定手在哪里"这条纪律）——
      · 'go'  对弈：右手落到**桌面**上（桌面 y 0.72 / 盘面 0.763，见 14-props 石桌），
                  左手搭在自己的大腿上（大腿顶面 0.574）
@@ -689,6 +592,8 @@ export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go'
       new THREE.Vector3(side * ux, uy, uz).normalize());
     g.add(cuff);
   }
+}
+function buildSeatedHead(root, pose, hair, NECK_Y){
   /* 头 + 发髻 + 簪（与站姿同一套尺寸/构件；坐姿低头角度按姿态给：
      对弈要盯着盘面 ⇒ 0.40；抚琴盯着弦 ⇒ 0.30；其余 0.24 同站姿）
      头球用脸贴图（2026-10-06 半写实，同站姿：16×13 分段 + figFaceMatA）。 */
@@ -727,6 +632,9 @@ export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go'
   const seatNeck = mesh(new THREE.CylinderGeometry(0.052, 0.060, 0.14, 10), figSkinMat, { name:'seatNeck' });
   seatNeck.position.y = 1.02;
   root.add(seatNeck);
+  return { headG, seatNeck };
+}
+function wireSeatedFigureRig(root, g, headG, seatNeck, HIP_Y){
   /* ══ 动作层（2026-10-21）：坐姿也要能动 ─────────────────────────────────────
      · figSpine：髋部枢轴（HIP_Y=0.510）。躯干袍 g + 头 + 颈进去；腿层 gl **留在 root**
        （大腿/小腿不在脊柱上，跟着一起转就变成"人整个往前倒"）。
@@ -782,6 +690,103 @@ export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go'
     }
     root.userData.arms = arms;
   }
+}
+/* 被 08-assemble 的座位/抚琴延迟装配块 import，故 export；其余工厂保持不导出。 */
+export function makeSeatedScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'go', skin = 'indigo' } = {}){
+  const root = new THREE.Group();
+  root.position.set(x, y === undefined ? groundHeight(x, z) : y, z);
+  root.userData.baseY = root.position.y;     // 同站姿：11-loop 每帧会写 position.y
+  root.rotation.y = yaw;
+  root.rotation.z = 0.015;                   // 坐姿的重心微偏比站姿（0.03）小
+  root.scale.setScalar(s);
+  const g = new THREE.Group();               // 躯干层：只它吃椭圆截面缩放（头不跟着压扁）
+  g.scale.set(FIG_EW, 1, FIG_ED);
+  root.add(g);
+  /* 腿/垂布层：⚠️ **只吃横向加宽、不吃前后压扁** —— 大腿与小腿的长度是它们自己的形状，
+     再乘一次 FIG_ED(0.82) 会让前伸量凭空短 18%（要按压缩比反算 z 才能对上桌子，太脆）。 */
+  const gl = new THREE.Group();
+  gl.scale.set(FIG_EW, 1, 1);
+  root.add(gl);
+  const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
+  const ink      = figSilk(P.robe, 0.92);
+  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });
+  const hair     = figMat(FIG_HAIR, 0.90);
+  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });
+  /* 半写实（2026-10-06）：同站姿 —— 织纹挂接（白底乘色，color 不动）；头用成人脸。 */
+  ink.map = figClothTexture('robe');       ink.needsUpdate = true;
+  inkLight.map = figClothTexture('trim');  inkLight.needsUpdate = true;
+  sashMat.map = figClothTexture('sash');   sashMat.needsUpdate = true;
+  /* 关键高度：全部由坐面推出 + 与站姿同源的两段长度
+       腰 HIP_Y = 0.510 · 肩 SHO_Y = 0.880 · 颈顶 NECK_Y = 1.000 · 头心 1.135 */
+  const HIP_Y = SEAT_H + SEAT_SUP, SHO_Y = HIP_Y + 0.370, NECK_Y = SHO_Y + 0.120;
+  const prof = [
+    new THREE.Vector2(0.001, 0.392),          // 裙底（悬在凳腰之上，露出鼓凳下半截）
+    new THREE.Vector2(0.214, 0.408),
+    new THREE.Vector2(0.228, 0.455),
+    new THREE.Vector2(0.206, 0.492),
+    new THREE.Vector2(0.164, HIP_Y),          // 0.510 腰（同站姿 0.150 略放）
+    new THREE.Vector2(0.172, HIP_Y + 0.220),  // 0.730 胸
+    new THREE.Vector2(0.186, SHO_Y),          // 0.880 肩（同站姿 0.186）
+    new THREE.Vector2(0.062, NECK_Y - 0.030), // 0.970 颈
+    new THREE.Vector2(0.001, NECK_Y),         // 1.000
+  ];
+  const robe = mesh(new THREE.LatheGeometry(prof, 18), ink, { name:'seatRobe' });
+  g.add(robe);
+  /* 大腿团：水平前伸。半径 0.128、中心线 0.446~0.470 ⇒ 顶面 0.598 < 桌面下沿 0.62，
+     即"膝能伸到桌沿下"而不顶穿桌面（石桌桌面是 y 0.62~0.72 的圆盘，见 14-props）。 */
+  gl.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.470, -0.015),
+    new THREE.Vector3(0, 0.458, 0.135),
+    new THREE.Vector3(0, 0.446, 0.285),
+  ]), 8, 0.128, 8, false), ink, { name:'seatThigh' }));
+  /* 膝前垂布：从膝落到地面（坐姿剪影的"竖笔"），上端接大腿、下端略后收。
+     z 取 0.295：与大腿前缘（0.285+0.128=0.413）搭上，不留缝。 */
+  const shin = mesh(new THREE.CylinderGeometry(0.126, 0.104, 0.455, 12), ink, { name:'seatShin' });
+  shin.position.set(0, 0.228, 0.295);
+  gl.add(shin);
+  /* 腰带（坐姿的腰比站姿低 0.31，必须跟着走；半径按 y=0.585 处的袍半径 0.167 外放 9mm）
+     ⚠️ 腰带/衣缘/交领的**网格名沿用 `scholar*`**（不是 `seat*`）：
+     probe/figure-audit.mjs 按 `/^(scholar|child)(Sash|Lapel|Hem)$/` 数件数，
+     改名会让它报"腰带不存在 / 交领 0 条 / 下摆衣缘 0 个"——**判据滞后于产品**那一类假红。
+     语义上也成立：坐姿穿的就是同一套直裰（腰带/衣缘/交领），只是身子坐下了。 */
+  const sashBand = mesh(new THREE.CylinderGeometry(0.174, 0.178, 0.060, 16, 1, true), sashMat, { name:'scholarSash' });
+  sashBand.position.y = 0.585;
+  g.add(sashBand);
+  const sashKnot = mesh(new THREE.SphereGeometry(0.036, 8, 7), sashMat, { name:'scholarSashKnot' });
+  sashKnot.position.set(0, 0.585, 0.150);
+  sashKnot.scale.set(1.1, 0.8, 0.65);
+  g.add(sashKnot);
+  /* 下摆衣缘：给坐姿的裙底一条终止线（同站姿"花瓶轮廓"的那道缘，位置改到裙底 0.428） */
+  const hem = mesh(new THREE.CylinderGeometry(0.232, 0.222, 0.048, 18, 1, true), inkLight, { name:'scholarHem' });
+  hem.position.y = 0.428;
+  g.add(hem);
+  /* 立领（与站姿同款，位置 = 肩 + 0.06） */
+  const collar = mesh(new THREE.CylinderGeometry(0.066, 0.072, 0.075, 10), ink, { name:'seatCollar' });
+  collar.position.y = SHO_Y + 0.060;
+  g.add(collar);
+  const collarEdge = mesh(new THREE.CylinderGeometry(0.0665, 0.0665, 0.012, 10), inkLight, { name:'seatCollarEdge' });
+  collarEdge.position.y = SHO_Y + 0.092;
+  g.add(collarEdge);
+  /* 后领中缝：只画到腰背（坐姿的下摆在后腰断开，往下是凳子） */
+  const seam = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, SHO_Y + 0.080, -0.075),
+    new THREE.Vector3(0, SHO_Y, -0.196),
+    new THREE.Vector3(0, HIP_Y + 0.220, -0.182),
+    new THREE.Vector3(0, HIP_Y, -0.164),
+  ]), 12, 0.011, 5), inkLight, { name:'seatSeam' });
+  g.add(seam);
+  /* 交领：点列 = 站姿那组整体下移 0.31（腰以上同形） */
+  for (const side of [-1, 1]){
+    const pts = [[0.050, 0.925], [0.030, 0.790], [0.005, 0.640], [-0.028, 0.568]];
+    const lapel = new THREE.CatmullRomCurve3(pts.map(([ax, y]) => {
+      const x = side * ax, r = profR(prof, y) + 0.012;
+      return new THREE.Vector3(x, y, Math.sqrt(Math.max(r * r - x * x, 0.0004)));
+    }));
+    g.add(mesh(new THREE.TubeGeometry(lapel, 12, 0.016, 5, false), inkLight, { name:'scholarLapel' }));
+  }
+  buildSeatedSleeves(g, pose, ink, inkLight);
+  const { headG, seatNeck } = buildSeatedHead(root, pose, hair, NECK_Y);
+  wireSeatedFigureRig(root, g, headG, seatNeck, HIP_Y);
   root.userData.breathPhase = jr() * TAU;
   root.userData.robe = robe;
   /* ⚠️ 坐姿的"接地面"不是脚底（= baseY），而是**坐面**：人物原点在凳心、正下方就是石凳，

@@ -17,6 +17,195 @@
 
 ## [Unreleased]
 
+### 2026-12-25 · 硬化批次一百零六至一百零八：`11p`/`11q`/`11r` 三卷搬出，`11-loop` 736 行、模块债与函数债清零
+
+把 `11-loop.js` 剩余三段原样搬出（逐行原文，依赖经 getter ctx 注入）：① `11p-postcard-preview.js`（大屏留影浮层 `showFramePreview`/`hideFramePreview` + `createPostcards` 实例与包装 + 演示动线 `HOOKS.demo*` 全部登记）；② `11q-pond-pointer.js`（点击水面投石问路 + 拖拽划水 pointer 链，`createTapTracker` 与 `_pondTap/_pondRay`）；③ `11r-koi-tune.js`（`KOI_BREACH`/`KOI_CRUISE_MUL`/`KOI_BODY_PIVOT`/`TURTLE_WAKE*` 常量与 `setKoiBreachConfig/setTurtleWake/resetTurtleWakeStats` 权威开关）。`11-loop.js` 972→736 行（≤800）；`11n-boot-warm.js` 的暖机/首屏分段改为模块级导出 + `setBootCtx`（`initBootWarm` 440 行入限）。`probe/module-size-guard.mjs` 的 `11-loop` 台账条目销账（模块债 2→0、函数债 0）。
+- **台账**：删 `'11-loop.js': 1825` 冻结条目；`sw.js` MODULES 132→135 件、`CACHE` v125→v126；`srcLines` 52753→52847；README/STATUS/STRUCTURE/VERIFICATION 模块数 135。
+- **测试同步**：`runtime-edge-unit` 的 `showQuickEntry` 片段改读 `11n`；`audit-selftest` 负例 A/B 改指 `11n` 的 preload 导入行；`postcard-module-unit` ③ 两卷同查（11-loop / 11p）并认 getter 形式；`11k` 的 `TURTLE_WAKE*` 改从 `11r` 导入。
+- **验证**：`npm run check`、`import-audit`（135 模块）、`module-size-guard`（ALL PASS，G1/G2/G3/G4 全 0）、`audit-selftest`、`verify-all --kind=node` ALL GATES PASS、`unit:core` 390、`unit:light` 245、`unit:actor` 17、`npm test` smoke 57 项 ALL PASS、`gate-count-sync` / `docs-sentinel` ALL PASS。
+
+### 2026-12-25 · 硬化批次一百零三：`12-env` 五阶段抽入 `12n-env-math.js`（1879→1435，硬限销账）
+
+把 `applyEnvUiTheme`、`applyEnvLightDirection`、`applyEnvLighting`、`applyEnvSkyAndGrade`、`applyEnvSeasonWeather` 五个阶段原样抽成 `12n-env-math.js` 的导出函数；共享只读向量/常量（`MOON_LIGHT`、`SUN_LIGHT_D`、`_sunTrue`、`_sunArr`、`_moonArr`、`_moonV`、`_tmpV`、`setLastFitPos`）一并迁出并 import 回同一引用；调用顺序与参数语义不变。`12-env.js` 1879→1435 行（≤1500 硬限销账，仍 >800 属软限），冻结值只降不升。
+- **台账**：12-env 冻结值 1879→1435（硬限债 2→1）；`12n-env-math.js` 进 `sw.js` MODULES（126 件），`CACHE` 升 v122。
+- **测试同步**：`theme-tokens-unit` 的夜间主题断言改读 `12n-env-math.js`（代码原样搬家、断言不变）。
+- **验证**：`npm run check`、`import-audit`、体量门、`unit:core` 390、`unit:light` 245、`gate-count-sync` / `docs-sentinel` 通过。
+
+### 2026-12-25 · 硬化批次一百零二：`frameWork` 阶段实现搬入 `11k-frame-stages.js`（781→76，模块 2523→1825）
+
+把 `frameWork` 的风灯单摆、环境氛围、过渡/云影、锦鲤两遍走（基准点/行为/深度/朝向游姿）、水体/游禽、人物与收尾渲染阶段原样抽成 `11k-frame-stages.js` 的导出函数，`frameWork` 只留编排（76 行，入限）；调用次序、随机流与逐鱼两遍结构不变。11k 790 行 ≤ 800，11-loop 降到 1825 行，冻结值只降不升。
+- **台账**：11-loop 冻结值 2523→1825；销账 `11-loop.js :: frameWork`（函数债 1→0）；`11k-frame-stages.js` 进 `sw.js` MODULES（125 件）。
+- **测试同步**：`audit-fix-unit` 的 A-01 与 `unit-pure` 的泳龟/鸭降频接线两处静态读源改读 `11k-frame-stages.js`（代码原样搬家、断言不变）。
+- **验证**：`npm run check`、`import-audit`、体量门、`unit:core` 390、`unit:light` 245、`actor-replay-unit` 10、`actor-tick-unit` 11、`koi-orbit` 9/9 通过。
+
+### 2026-12-25 · 硬化批次一百零一：`advance` 姿态/动作家族迁入 `16v`/`16w`（965→限内，函数债 2→1）
+
+`16-actors.js` 的 `advance` 拆分后，姿态推进与动作/道具 helper 分别迁入 `16v-actor-pose-tick.js`、`16w-actor-pose-actions.js`；`16-actors.js` 降到 300 行、`advance` 入限，模块债与函数债各销一笔。`VISIT`/`VISIT_POLICY` 门面导出保留，仿真钩子维持原绑定。
+- **台账**：销账 `16-actors.js`（1314）、`16-actors.js :: advance`（965）。
+- **验证**：`npm run check`、`import-audit`、`actor-replay-unit` 10、`actor-tick-unit` 11、`visit-carriage-guard` 34 通过。
+
+### 2026-12-24 · 硬化批次一百：桃/梅树体构建阶段拆分（`makePeachTree` 773→限内，函数债 3→2）
+
+将根系、枝条、挂灯、冠层、叶、花三态、果/落瓣及青梅阶段拆至 `06o-peach-builders.js`，仍按原次序调用；本树 `R2`、`R3` 随机流、三份模块级实例数组身份和 `g.add` 顺序保持不变。新 helper 模块 750 行，所有函数均未超 120 行。
+- **台账**：销账 `06o-peach-tree.js :: makePeachTree`；`06o-peach-builders.js` 已加入 `sw.js` MODULES，缓存桶升至 v118。
+- **验证**：`npm run check`、`import-audit`、`peach-form-guard`（26 项）、`peach-guard`（12 项）、`plum-guard`（17 项）、布局指纹自检（3 连跑）与基线对比（140 网格、0 差异）通过；期间漏传的 `TAU` 已由梅树门发现并补正，未改基线。
+
+### 2026-12-24 · 硬化批次九十九：到访导演按阶段拆分（`tickVisit` 611→限内，函数债 4→3）
+
+把看门狗/复位、车马前置和各到访阶段抽成同文件 helper；原有前置副作用、相位匹配即停和逐帧顺序不变。模块行数由 1244 降至 1240，冻结值仅下调。
+- **台账**：销账 `16s-actor-stage.js :: tickVisit`，模块冻结值 1244→1240。
+- **验证**：`npm run check`、体量门、`actor-replay-unit`（10 项）、`actor-tick-unit`（11 项）与 `visit-carriage-guard`（34 项）通过；测试 Canvas mock 补齐像素缓冲区，未改产品逻辑或判据。
+
+### 2026-12-23 · 硬化批次九十八：音景模块职责拆分（`createSoundscape` 518→限内，函数债 5→4）
+
+AudioContext 初始化、自然声事件、叶鼓、点水、风铃、脚步、池距声场、调度与雷声懒加载拆为同文件私有 factory；AudioContext 仍由用户首次开关手势创建，随机流与公开 API 不变。
+- **台账**：销账 `11d-sound.js :: createSoundscape`。
+- **验证**：音景模块单测 7 项、`sound-guard` 37 项、静态检查、体量门与页面 smoke 57 项通过。
+
+### 2026-12-23 · 硬化批次九十七：立峰场景装配拆分（`heroStones` 353→限内，函数债 6→5）
+
+石矶、主峰/异步 GLB、伴石、石根草叶、题名石纹理/几何与两条机位回填分别外提；主峰落位、折射标记、题名材质分组与异步回填时点保持不变。
+- **台账**：销账 `08i-hero-stale.js :: heroStones`。
+- **验证**：`npm run check`、体量门、`stone-audit`（16 项）和 `stele-legibility`（8 项）通过。
+
+### 2026-12-23 · 硬化批次九十六：站姿人物装配拆分（`makeScholar` 422→限内，函数债 7→6）
+
+袍身/领口、袖子、披帛、头颈、日程道具和动作枢轴分别外提为同文件 helper；人物几何、挂接顺序、呼吸随机流消费与公开接口不变。
+- **台账**：销账 `08m-figure-makers.js :: makeScholar`。
+- **验证**：`npm run check`、体量门、`figure-audit`（40 项）、`figure-foot-guard`（8 项）和页面 smoke（57 项）通过。
+
+### 2026-12-23 · 硬化批次九十五：太湖石几何流水线拆分（`makeTaihuHeroGeo` 438→限内，函数债 8→7）
+
+将石形随机参数、咬缺/洞、SDF、顶点颜色烘焙、法线校验、苔痕/孔缘透光与连通体保留分别抽为私有 helper；调用次序与随机流消费顺序未变。
+- **台账**：销账 `06h-hero-stone.js :: makeTaihuHeroGeo`。
+- **验证**：`npm run check`、体量门、`stone-audit`（16 项）和页面 smoke（57 项）通过。
+
+### 2026-12-23 · 硬化批次九十四：马厩构建职责拆分（`makeStable` 537→限内，函数债 9→8）
+
+厩身、厩内马位、院场马车与杂物、碾压草皮和行驶注册拆为同文件私有 helper；地形闭包、栅栏位置及 `TRAVEL` 写入次序保持不变。
+- **台账**：销账 `15e-stable.js :: makeStable`。
+- **验证**：`npm run check`、体量门、`stable-regression`（14 项）、`visit-carriage`（34 项）和页面 smoke（57 项）通过；环境拆分专项也已复核通过。
+
+### 2026-12-22 · 硬化批次九十三：`12-env` 拆分 applyEnv 环境阶段（`applyEnv` 431→限内，函数债 10→9）
+
+主光方向、光照、环境天空/画质、季节天气和 UI 主题阶段分别抽为 helper；调用顺序与太阳/月亮、雾色、彩虹、灯笼及地表参数逻辑保持原样。
+- **台账**：销账 `12-env.js :: applyEnv`。
+- **验证**：`npm run check`、体量门、`mist-guard`（25 项）、`theme-tokens-unit` 与页面 smoke（57 项）通过。
+
+### 2026-12-22 · 硬化批次九十二：`11e-postcard` 拆分明信片工具（`createPostcards` 456→限内，函数债 11→10）
+
+四季四联、长曝光、保存分流和装裱绘制分别外提为顶层工具；同步截图、状态恢复、分享/剪贴板/下载兜底和题款逻辑保持原样。
+- **台账**：销账 `createPostcards`。
+- **验证**：语法、体量、明信片模块单测 10 项、四季专项和真实页面 smoke 57 项全部通过。
+
+
+
+水禽/小鸟、荷花三态、叶盘分层、鹦鹉、泳龟和鸭子装配拆成同文件 helper；资产 URL、随机流顺序、实例对象名和水体标记保持原样。
+- **台账**：销账 `buildAquatic`。
+- **验证**：语法、体量、水禽专项、鸭子专项和真实页面 smoke 57 项全部通过。
+
+### 2026-12-22 · 硬化批次九十：`15f-flower-garden` 拆分花圃建造职责（`makeFlowerGarden` 438→限内，函数债 13→12）
+
+北墙、叠石、曲径、花木、书带草、洞门花墙和补档分别外提；随机流顺序、实例数量、门洞参数与花圃 userData 保持原样。
+- **台账**：销账 `makeFlowerGarden`。
+- **验证**：语法、体量、花圃专项 7 项和真实页面 smoke 57 项全部通过。
+
+### 2026-12-22 · 硬化批次八十九：`15i-stable-road` 把整条主路剩余装配拆成 helper（`makeStableRoad` 485→限内，函数债 14→13）
+
+石板、卵石镶边、路旁灯笼、门前平台和石狮装配分别外提；路面材质复用、灯笼合批、平台对象名和石狮落位保持原样。
+- **台账**：销账 `makeStableRoad`。
+- **验证**：语法、体量、稳定场景专项 14 项、艺术标记专项和真实页面 smoke 57 项全部通过。
+
+### 2026-12-22 · 硬化批次八十八：`11a-walk` 把步行输入状态与监听器外提（`createWalk` 202→限内，函数债 15→14）
+
+键盘、鼠标、触屏摇杆、转头和指针释放逻辑收进顶层 `bindWalkInput`；原输入状态集中到一个对象，生命周期开关和事件顺序不变。
+- **台账**：销账 `createWalk`。
+- **验证**：步行输入单测 18/18 通过；移动端生命周期门 iPhone 13 / Pixel 7 共 50 项全通过；真实页面 smoke 57 项全通过。
+
+### 2026-12-22 · 硬化批次八十七：`15i-stable-road` 抽出主路垫层（`makeStableRoad` 511→485 行，函数债仍为 15）
+
+主路垫层网格、贴图和天气角色登记抽成同文件私有 `stableRoadBed`；路面采样、材质参数、阴影属性和对象名保持原样。
+- **台账**：冻结值更新为 485；函数仍超限，暂不销账。
+- **验证**：语法、体量、艺术标记、文档和门数同步已通过；页面 smoke 待回归完成。
+
+### 2026-12-21 · 硬化批次八十六：`06k-willow` 拆分柳树主枝与叶幕构建（`makeWillow` 512→限内，函数债 16→15）
+
+柳树主枝、叶帘布点、顶帘审计和叶帘实例化拆成同文件私有 helper；随机调用顺序、枝叶生成顺序与原参数保持不变。
+- **台账**：销账 `makeWillow`。
+- **验证**：语法检查与 `module-size-guard` 全通过；行为专项待跑。
+
+### 2026-12-21 · 硬化批次八十五：`04-buildings` 把远香堂屋顶、结构、家具和墙面装配拆成同文件 helper（`makeYuanxiangHall` 488→小于 120 行，函数债 17→16）
+
+屋顶、柱梁结构、前檐、家具/座椅、墙面和匾额分别抽出；建筑构件顺序和尺寸参数保持原样。
+- **台账**：销账 `makeYuanxiangHall`。
+- **验证**：真实页面 smoke 57 项、语法检查和体量门全通过。
+
+### 2026-12-21 · 硬化批次八十四：`08f-macaw` 把飞行状态和栖停动作拆成三个 helper（`updateMacaws` 291→小于 120 行，函数债 18→17）
+
+飞行五状态、换峰触发和栖停姿态分别提取到同文件 helper；飞行时序、落点避让和动作参数保持原样。
+- **台账**：销账 `updateMacaws`。
+- **验证**：macaw 专项按要求连续两遍 10/10 通过，语法和体量门通过。
+
+### 2026-12-21 · 硬化批次八十三：`16s-actor-stage` 把马车四个状态段拆成 helper（`tickCarriage` 278→小于 120 行，函数债 19→18）
+
+把进站/停车礼仪、等待、上车和驶离四段状态机原样搬到同文件 helper；状态判断、顺序和相位均不变。
+- **台账**：销账 `tickCarriage`；模块仍按原冻结值管理。
+- **验证**：马车专项 34 项、稳定回归 14 项、语法检查和体量门全通过。演员单测另有既存 `01b-textures.js` 贴图初始化异常，未改判据。
+
+### 2026-12-21 · 硬化批次八十二：`16h-actor-load` 把 GLB 归一和演员状态登记抽成两个 helper（`loadActor` 256→75 行，回调 246→65 行，函数债 21→19）
+
+资产加载、归一、骨骼基准、演员状态和后续挂件顺序不变；helper 最大 114 行。
+- **台账**：销账 `loadActor` 与原 loader 回调两项。
+- **验证**：`runtime-edge-unit` 39 项、`unit:actor` 17 项、真实页面 smoke 57 项、`npm run check` 全通过。
+
+### 2026-12-21 · 硬化批次八十一：`03-factory` 把屋面分片、屋脊山花与檐口瓦当装配拆成三个 helper（`makeChineseRoof` 317→84 行，函数债 22→21）
+
+三个段落保持原顺序和原算法，仍在同一个模块； helper 最大 92 行。
+- **台账**：移除 `makeChineseRoof` 旧冻结项；未新增模块，缓存版本不变。
+- **验证**：真实页面 smoke 57 项、屋檐瓦当/椽头检查、`draw-estimate`、`module-size-guard` 全通过。
+
+### 2026-12-21 · 硬化批次八十：`08b-figures` 把坐姿袖手、头颈与动作挂接拆成三个 helper（`makeSeatedScholar` 270→106 行，函数债 23→22）
+
+坐姿人物的构件创建顺序和参数没改；三个 helper 都留在原模块，造型与动作数据继续复用原值。
+- **台账**：移除 `makeSeatedScholar` 旧冻结项；`08b-figures.js` 保持 800 行软限内。
+- **验证**：人物外观专项、脚底与碰撞专项、`npm run check`、`module-size-guard` 全通过。
+
+### 2026-12-21 · 硬化批次七十九：`02-scene` 把天空片元着色器移出 `makeSkyMat`（259→小于 120 行）
+
+将原片元着色器模板字符串原样提为模块常量 `SKY_FRAGMENT_SHADER`，材质 uniforms、顶点着色器和渲染逻辑保持原位。
+- **台账**：移除 `makeSkyMat` 旧冻结项；函数债按当前扫描为 23 个。
+- **验证**：`npm run check`、高度雾专项 20 项、明信片模块单测 10 项、`module-size-guard`、`npm run -s audit` 全通过。
+
+### 2026-12-21 · 硬化批次七十八：`12d-lantern` 把灯笼装配拆成三个同文件 helper（`makeLanterns` 273→91 行，函数债 24→23）
+
+把体积光材质/几何、单盏灯与墙面光斑分别抽成私有 helper；原调用顺序和灯光逻辑不变。
+- **台账**：移除 `makeLanterns` 旧冻结项；函数债 24→23。
+- **验证**：`lamp-guard` 17 项、`lampvol-guard` 47 项、`module-size-guard`、`npm run check` 全通过。
+
+### 2026-12-21 · 硬化批次七十七：`15d-carriage` 把车厢与座位装配抽成两个同文件 helper（`makeCarriage` 257→小于 120 行，函数债 25→24）
+
+把马车厢体、窗壁、篷顶和座位装配分到 `buildCarriageCabin` / `buildCarriageWalls`；原调用位置不变，原设计注释保留。马车文件仍是 800 行，没有超模块软限。
+- **台账**：移除 `makeCarriage` 旧冻结项；函数债 25→24。
+- **验证**：`module-size-guard`、`npm run check`、马车专项 34 项全通过。顺手修正相位检查：相位表留在 `16-actors.js`，实际赋值和分支在 `16s-actor-stage.js`，检查改为两处都读，并覆盖 `!==` 判断；判据没有放松。
+
+### 2026-12-21 · 硬化批次七十六：`11j-quality` 把 QOS 档位应用与切换抽成 `makeQosControls`（超限匿名函数 158→约 90 行，函数债 26→25）
+
+把 QOS 里面的画质按钮同步、阴影更新、分辨率应用、切换档位和探针免疫开关放进同文件私有 helper。QOS 对外的调用方式不变，控制器仍按原顺序初始化。
+- **台账**：移除原匿名函数冻结项，函数债 26→25；模块数与缓存版本不变。
+- **验证**：电脑画质检查 13 项、抗锯齿检查 50 项、运行时单测 39 项、基础检查均通过。
+
+### 2026-12-20 · 硬化批次七十五：`11c-ux` 把佳境条场景与快捷按钮装配抽成 `appendSceneControls`（`initSceneBar` 158→118 行，函数债 28→27）
+
+把 `initSceneBar()` 中连续的场景按钮、分隔线和快捷按钮装配段抽成同文件私有 `appendSceneControls(...)`。调用点仍在原位置；创建顺序、按钮文案和回调都没改。
+- **台账**：移除 `initSceneBar` 的旧冻结项，函数债 28→27；模块数与 `sw.js` 缓存版本不变。
+- **验证**：`narrow-occlusion-guard` 8 项、`pageerror-guard` 18 项、`module-size-guard`、`npm run check` 全通过。
+
+### 2026-12-20 · 硬化批次七十四：`15c-horse-life` 把 Tinker 装配里的替身释放与长尾组装抽成两个同文件私有函数（函数债 31→28）
+
+把 `loadStableHorses()` 中 Tinker 换装时释放替身资源的段落抽为 `tinkerRetireHolders(slot)`，把程序化长尾构建段抽为 `tinkerLongTail(root, bones, baseMat)`。两个调用仍在原位置、先后不变；这是拆分整理，没有改马匹行为。
+- **台账**：移除 `loadStableHorses` 与两个内层回调的旧冻结项；函数超限债 31→28。模块数与 `sw.js` 缓存版本不变。
+- **验证**：`npm run check`、`npm run -s audit`、`module-size-guard` 通过；`horse-motion-guard` 通过；Tinker 专项浏览器检查为 6 匹马、6 条长尾、零页面或控制台错误。
+
 ### 2026-12-18 · 硬化批次七十三：`08c-aquatic` `separateLilyPads` 把两段叶盘避让后处理抽成同文件顶层私有 `lilyPadsRockClear` / `lilyPadsStemClear`（210→108 行，函数债 32→31）
 
 已经合入。`08c-aquatic.js` 的 `buildAquatic()` 里嵌着 `separateLilyPads()`，210 行超函数软限 90 行。函数体里 `⓪ 驳岸石避让` 与 `⓪b 荷花花梗避让` 两段紧邻，只吃 `pads` 数组和纯数值 `RIM`，原缩进搬到同文件模块顶层成为两个私有函数，`separateLilyPads` 回到 108 行。

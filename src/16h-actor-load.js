@@ -17,15 +17,7 @@ import { ACTORS, STEP_LEN, det } from './16g-actor-swing.js';
 
 export const SIDES = ['Left', 'Right'];
 
-export function loadActor(def){
-  const loader = createGLTFLoaderWithDecoders();
-  loader.load(def.url,
-    (gltf) => {
-      const inner = gltf.scene;
-      const holder = new THREE.Group();
-      holder.name = 'actor_' + def.id;
-      holder.add(inner);
-
+function prepareActorSkeleton(def, inner, holder){
       /* 归一：按包围盒高缩到 def.height，水平居中，脚底 y=0 */
       let bb = new THREE.Box3().setFromObject(inner);
       const sz = bb.getSize(new THREE.Vector3());
@@ -98,13 +90,11 @@ export function loadActor(def){
         base[n].premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), HAND_ROLL[sd]));
       }
 
-      scene.add(holder);
-      if (def.hideUntilVisit) holder.visible = false;   // 条件不满足时不出现（到访导演层开演时打开）
-      hideProcedural(def.hidePose, def.spot);
+  return { bones, base };
+}
+
+function registerActorRuntime(def, holder, bones, base){
       const r = def.route;
-      /* 步幅 ↔ 步长对账：脚摆过的弧长必须等于推进的距离，否则就是"滑步"。
-         半径取 Hips 到地面的高度（≈ 髋到踝 + 鞋底），由实测骨骼位置算，
-         不写死 —— 文士 1.72 与仕女 1.63 的髋高差 6cm，共用一套振幅就会一个滑一个蹭。 */
       holder.updateMatrixWorld(true);
       /* ── 绑腿（2026-10-27）───────────────────────────────────────────────
          老黄："右脚始终感觉有个拖影"。放大出图（outputs/_diag/pose-qa/guest-feet.png）
@@ -215,6 +205,26 @@ export function loadActor(def){
            coachW = 车夫握缰权重、tieW = 系马抬手权重（都只动肘/腕，守腰带约束）。 */
         ride: null, trip: null, coachW: 0, tieW: 0, tieTarget: false,
       });
+  return { hipH, amp };
+}
+
+export function loadActor(def){
+  const loader = createGLTFLoaderWithDecoders();
+  loader.load(def.url,
+    (gltf) => {
+      const inner = gltf.scene;
+      const holder = new THREE.Group();
+      holder.name = 'actor_' + def.id;
+      holder.add(inner);
+
+      const { bones, base } = prepareActorSkeleton(def, inner, holder);
+      scene.add(holder);
+      if (def.hideUntilVisit) holder.visible = false;   // 条件不满足时不出现（到访导演层开演时打开）
+      hideProcedural(def.hidePose, def.spot);
+      /* 步幅 ↔ 步长对账：脚摆过的弧长必须等于推进的距离，否则就是"滑步"。
+         半径取 Hips 到地面的高度（≈ 髋到踝 + 鞋底），由实测骨骼位置算，
+         不写死 —— 文士 1.72 与仕女 1.63 的髋高差 6cm，共用一套振幅就会一个滑一个蹭。 */
+      const { hipH, amp } = registerActorRuntime(def, holder, bones, base);
       /* 品茶：盏挂在 holder 上（不挂手骨，理由见 TEA_ARM 注释） */
       const aNew = preshapeActor(ACTORS[ACTORS.length - 1]);   // 后长的键一次铺齐 ⇒ 全员同一隐藏类（见 16a ACTOR_LATE_KEYS）
       if (def.idle.tea) aNew.cup = makeTeaCup(holder);

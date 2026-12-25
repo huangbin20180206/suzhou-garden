@@ -92,44 +92,7 @@ export const FIG_PALETTE = {
   russet:  { robe:0xA03A28, trim:0xE8DFC8, sash:0x4A2018 },   // 赭红 · 马夫（马厩）
 };
 export const figures = [];
-export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe', skin = 'indigo',
-                       lady = false, leanX = 0, headDown = 0.24 } = {}){
-  const root = new THREE.Group();
-  root.position.set(x, y === undefined ? groundHeight(x, z) : y, z);
-  root.userData.baseY = root.position.y;     // 11-loop 的散步/站立分支据此恢复脚底高度
-  root.rotation.order = 'YXZ';
-  /* ⚠️⚠️ 必须 'YXZ'（**先偏航、后俯仰**）—— 与金刚鹦鹉那条同源：
-     默认的 'XYZ' 里 rotation.x 是**最后**作用的、绕的是**世界横轴**，
-     于是"前俯"会随朝向变成后仰/侧栽（实测：观鱼人 yaw=2.96、leanX=0.30 时，
-     头相对脚底在**人体前向**上的投影是 **−0.391m**（后退），而不是 +0.45m）。
-     成 'YXZ' 后俯仰绕人体自己的横轴，前俯才真的往前。
-     ⚠️ 这条不改会影响所有角色的既有效果：rotation.x 为 0 的角色（绝大多数）
-       两种序等价；只有散步者（rotation.x=0.05 + z 摆）与观鱼/仕女会变，都是变对。 */
-  root.rotation.y = yaw;
-  root.rotation.z = 0.03;                     // 重心微偏：负手的站姿不该是旗杆
-  /* 前俯（观鱼人弯腰看水、仕女俯身汲水）：⚠️ **必须同时写进 userData** ——
-     11-loop 的"非散步"分支每帧把 rotation.x 清零，只静态设在这里会被当场抹掉。
-     那边已改成读 `f.userData.leanX`（同一个坑：改一处被另一处每帧覆盖）。 */
-  root.rotation.x = leanX;
-  root.userData.leanX = leanX;
-  root.scale.setScalar(s);
-  const g = new THREE.Group();                // 躯干层：只它吃椭圆截面缩放（头不跟着压扁）
-  /* 仕女：整体收窄 10% —— 肩宽 2×0.186=0.37m 配 0.172m 的头是"肩 2.15 个头宽"的文人比例，
-     女子要更窄才读得出；连下摆一起收，裙形更收束（本项目人物只有裙摆没有腿，
-     轮廓就是全部信息）。 */
-  g.scale.set(FIG_EW * (lady ? 0.90 : 1), 1, FIG_ED * (lady ? 0.90 : 1));
-  root.add(g);
-  const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
-  const ink      = figSilk(P.robe, 0.92);      // 袍身主色（原为墨蓝近黑单色 0x1A2233）
-  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });      // 领边 / 袖口环 / 后中缝
-  const hair     = figMat(FIG_HAIR, 0.90);    // 头与发髻：比袍身更暗，剪影才立得住
-  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });      // 腰带
-  /* 半写实（2026-10-06）：织纹挂接（白底乘色，color 不动 ⇒ 配色门禁零影响）；
-     头球另用脸贴图材质（下方 headG 处），发发髻/簪仍用原材质（发色/玉色与贴图发区同值）。 */
-  ink.map = figClothTexture('robe');       ink.needsUpdate = true;
-  inkLight.map = figClothTexture('trim');  inkLight.needsUpdate = true;
-  sashMat.map = figClothTexture('sash');   sashMat.needsUpdate = true;
-  // 袍身：肩加宽、腰收窄（7.5 头身）；直裰 A 形剪影
+function buildScholarRobe(g, ink, inkLight, sashMat){
   const prof = [
     new THREE.Vector2(0.001, 0),
     new THREE.Vector2(0.195, 0.01),
@@ -209,6 +172,10 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
        back 负手（默认）：肩头→肘后外顶→前臂内收 35°→拢手，另挂垂布到膝
        read 捧卷：肘外张、前臂收到胸前书卷两端（卷在 y=1.04 / z=0.15 / x=±0.23）
        take 持盏：右手前举到茶盏（盏在 x=0.15 / y=0.96 / z=0.12），只用于茶姿的右侧 */
+  return robe;
+}
+
+function buildScholarSleeves(g, pose, ink, inkLight){
   const SLEEVE = {
     back:  { pts: [[0.180, 1.15, 0.030], [0.275, 0.99, -0.105], [0.098, 0.81, -0.215], [0.052, 0.72, -0.228]],
              drape: true },
@@ -291,6 +258,9 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
     }
     g.add(cuff);
   }
+}
+
+function buildScholarStole(g, lady){
   /* 披帛（仕女的标志物，2026-10-05）：一条窄帛绕过双肩、向腰侧垂落 —— 只在轮廓上添两道斜线，
      却是"这是位女子"最省成本的信号（文人直裰没有这一件）。用浅色 trim 做，压在袍色上读得出来。
      ⚠️ 曲线点必须**落在袍身椭球之外**：第一版点列按"贴着袍面"给，实测 (0.150,1.165,0.060)
@@ -310,7 +280,9 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
     ]);
     g.add(mesh(new THREE.TubeGeometry(stole, 16, 0.030, 5, false), stoleMat, { name:'ladyStole' }));
   }
-  // 头 + 发髻 + 簪（低头回调 14°：20° 在俯拍机位读作"俯身"；观鱼/汲水要更低，由 headDown 给）
+}
+
+function buildScholarHead(root, hair, lady, headDown){
   const headG = new THREE.Group();
   headG.position.set(0, 1.445, 0.03);
   headG.rotation.x = headDown;
@@ -398,8 +370,10 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
      ① 渲染循环读 `f.userData.robe.scale` 会 undefined 崩、
      ② `root.traverse` 改成 `g.traverse` 会漏掉挂在 root 上的头 →
         头/发髻/簪不是 noMerge，会被 mergeStatics 并进静态大网，人一动头就留在原地。 */
-  root.userData.breathPhase = jr() * TAU;
-  root.userData.robe = robe;
+  return { headG, neck };
+}
+
+function addScholarScheduleProps(root, g, pose, inkLight, headG){
   /* 日程道具（第十四轮：人物随时间/天气切换举止 —— 用户要求）
      pose: 'read' 执卷读书 / 'tea' 端盏品茗 / 默认负手
      道具尺寸按 3~4m 视距定：盏/卷径 4~5cm 在实物比例下偏小，为可读性放大到
@@ -437,6 +411,9 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
     headG.rotation.x = 0.18;                        // 微俯视盏
     root.rotation.z = 0.02;   // ⚠️ 挂 root：躯干层 g 上还有椭圆缩放，写在 g 上会变成"两层各歪一点"
   }
+}
+
+function installScholarMotionRig(root, g, headG, neck, pose){
   /* ══ 动作层（2026-10-21 · 人物 P0：不换模型，只给现有几何加"能动的地方"）════════
      现状：袖管/肘球/手是一堆直接 add 进躯干层 g 的网格，**没有肩肘枢轴** —— 想让它们动，
      只能照 makeGroomArm 的做法：把要动的部件收进一个**以关节为原点**的空组，子件的
@@ -510,6 +487,56 @@ export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe',
     for (const o of arms.R.children) if (CUP[o.name]) cupRig.push(o);
     root.userData.cup = cupRig.length ? cupRig : null;
   }
+}
+
+export function makeScholar({ x = 0, z = 0, y, yaw = 0, s = 1, pose = 'observe', skin = 'indigo',
+                       lady = false, leanX = 0, headDown = 0.24 } = {}){
+  const root = new THREE.Group();
+  root.position.set(x, y === undefined ? groundHeight(x, z) : y, z);
+  root.userData.baseY = root.position.y;     // 11-loop 的散步/站立分支据此恢复脚底高度
+  root.rotation.order = 'YXZ';
+  /* ⚠️⚠️ 必须 'YXZ'（**先偏航、后俯仰**）—— 与金刚鹦鹉那条同源：
+     默认的 'XYZ' 里 rotation.x 是**最后**作用的、绕的是**世界横轴**，
+     于是"前俯"会随朝向变成后仰/侧栽（实测：观鱼人 yaw=2.96、leanX=0.30 时，
+     头相对脚底在**人体前向**上的投影是 **−0.391m**（后退），而不是 +0.45m）。
+     成 'YXZ' 后俯仰绕人体自己的横轴，前俯才真的往前。
+     ⚠️ 这条不改会影响所有角色的既有效果：rotation.x 为 0 的角色（绝大多数）
+       两种序等价；只有散步者（rotation.x=0.05 + z 摆）与观鱼/仕女会变，都是变对。 */
+  root.rotation.y = yaw;
+  root.rotation.z = 0.03;                     // 重心微偏：负手的站姿不该是旗杆
+  /* 前俯（观鱼人弯腰看水、仕女俯身汲水）：⚠️ **必须同时写进 userData** ——
+     11-loop 的"非散步"分支每帧把 rotation.x 清零，只静态设在这里会被当场抹掉。
+     那边已改成读 `f.userData.leanX`（同一个坑：改一处被另一处每帧覆盖）。 */
+  root.rotation.x = leanX;
+  root.userData.leanX = leanX;
+  root.scale.setScalar(s);
+  const g = new THREE.Group();                // 躯干层：只它吃椭圆截面缩放（头不跟着压扁）
+  /* 仕女：整体收窄 10% —— 肩宽 2×0.186=0.37m 配 0.172m 的头是"肩 2.15 个头宽"的文人比例，
+     女子要更窄才读得出；连下摆一起收，裙形更收束（本项目人物只有裙摆没有腿，
+     轮廓就是全部信息）。 */
+  g.scale.set(FIG_EW * (lady ? 0.90 : 1), 1, FIG_ED * (lady ? 0.90 : 1));
+  root.add(g);
+  const P = FIG_PALETTE[skin] || FIG_PALETTE.indigo;
+  const ink      = figSilk(P.robe, 0.92);      // 袍身主色（原为墨蓝近黑单色 0x1A2233）
+  const inkLight = figSilk(P.trim, 0.85, { sheen: 0.6 });      // 领边 / 袖口环 / 后中缝
+  const hair     = figMat(FIG_HAIR, 0.90);    // 头与发髻：比袍身更暗，剪影才立得住
+  const sashMat  = figSilk(P.sash, 0.88, { gold: true, sheen: 1.0 });      // 腰带
+  /* 半写实（2026-10-06）：织纹挂接（白底乘色，color 不动 ⇒ 配色门禁零影响）；
+     头球另用脸贴图材质（下方 headG 处），发发髻/簪仍用原材质（发色/玉色与贴图发区同值）。 */
+  ink.map = figClothTexture('robe');       ink.needsUpdate = true;
+  inkLight.map = figClothTexture('trim');  inkLight.needsUpdate = true;
+  sashMat.map = figClothTexture('sash');   sashMat.needsUpdate = true;
+  // 袍身：肩加宽、腰收窄（7.5 头身）；直裰 A 形剪影
+  const robe = buildScholarRobe(g, ink, inkLight, sashMat);
+  buildScholarSleeves(g, pose, ink, inkLight);
+  buildScholarStole(g, lady);
+  // 头 + 发髻 + 簪（低头回调 14°：20° 在俯拍机位读作"俯身"；观鱼/汲水要更低，由 headDown 给）
+  const { headG, neck } = buildScholarHead(root, hair, lady, headDown);
+  // 呼吸相位 + 不参与合并（要每帧微动）
+  root.userData.breathPhase = jr() * TAU;
+  root.userData.robe = robe;
+  addScholarScheduleProps(root, g, pose, inkLight, headG);
+  installScholarMotionRig(root, g, headG, neck, pose);
   root.traverse(o => { if (o.isMesh) o.userData.noMerge = true; });
   figures.push(root);
   return root;

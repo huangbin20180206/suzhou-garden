@@ -82,6 +82,46 @@ export function stripComments(text){
   return out;
 }
 
+
+/* ── 批一百零四：__GARDEN_FULL 已自 11-loop 搬入 11m-garden-full.js，按三段对象合并解析 ── */
+export function parseGardenKeysParts(src){
+  const code = stripComments(src);
+  const keys = [];
+  // 找每个 "function _gardenPart" 后的第一个 "{"
+  for (const m of code.matchAll(/function _gardenPart[A-Za-z]*\(/g)){
+    const start = m.index;
+    const open = code.indexOf('{', start);
+    if (open < 0) continue;
+    // find the 'return {' after open
+    const ret = code.indexOf('return {', open);
+    if (ret < 0) continue;
+    const brace = code.indexOf('{', ret);
+    let depth = 0, close = -1;
+    for (let i = brace; i < code.length; i++){
+      const c = code[i];
+      if (c === '{') depth++;
+      else if (c === '}'){ depth--; if (depth === 0){ close = i; break; } }
+    }
+    if (close < 0) throw new Error('_gardenPart 的花括号没配上');
+    const body = code.slice(brace + 1, close);
+    const entries = [];
+    let cur = '', d = 0;
+    for (const c of body){
+      if ('([{'.includes(c)) d++;
+      else if (')]}'.includes(c)) d--;
+      if (c === ',' && d === 0){ entries.push(cur); cur = ''; } else cur += c;
+    }
+    if (cur.trim()) entries.push(cur);
+    for (const e of entries){
+      const t = e.trim();
+      if (!t) continue;
+      const mm = t.match(/^([A-Za-z_$][\w$]*)\s*:/) || t.match(/^([A-Za-z_$][\w$]*)$/);
+      if (mm) keys.push(mm[1]);
+    }
+  }
+  return keys;
+}
+
 /* ── 从 `const __GARDEN_FULL = { … }` 里取顶层键 ──
    必须按**花括号深度**配对，不能正则到第一个 `}`：对象里嵌着回调、内联对象、
    模板字符串里的 `}`，正则一定会切错。 */
@@ -144,7 +184,9 @@ export function scanProbeRefs(text){
 /* ── 主流程 ── */
 const loopSrc = read('src/11-loop.js');
 const assembleSrc = read('src/08-assemble.js');
-const surface = new Set(parseGardenKeys(loopSrc));
+/* 批一百零四：__GARDEN_FULL 的构造搬进 11m-garden-full.js（三段 _gardenPart 合并），从该卷解析接口面 */
+const fullSrc = read('src/11m-garden-full.js');
+const surface = new Set(parseGardenKeysParts(fullSrc));
 const late = parseLateKeys({ 'src/08-assemble.js': assembleSrc });
 for (const k of late) surface.add(k);
 

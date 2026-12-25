@@ -37,10 +37,10 @@ export const SOFT_MODULE = 800, HARD_MODULE = 1500, SOFT_FUNCTION = 120;
    软限模块：超出 800 行的全部现存模块。值 = 冻结上限；只许减不许增。
    硬限模块：超出 1500 行的现存模块 = 台账里值 > 1500 的那些，到期日见 HARD_EXPIRES。 */
 export const FROZEN_MODULES = Object.freeze({
-  '16-actors.js': 1314,   // 2026-12-18 批四十：到访舞台簇 1206 行（19 个顶层声明 visitWeatherOK/tickCarriage/driveTour/setGroomVisible/startVisit/_avoidReveal/avoidCameraReveal/resetVisit/homingFinish/tickVisit/groomOnDuty/visitMustAbort 等）搬去 16s-actor-stage.js（2526→1314，≤1500 硬限销账；仍 >800 属软限，只降冻结值）
-  '16s-actor-stage.js': 1244,   // 2026-12-18 批四十：新模块（16-actors 舞台簇 1206 行搬家 + 头注释 19 + import 18 + 空行 1）；纯搬家，函数体逐字节未改；只降冻结值
-  '11-loop.js': 2523,   // 2026-12-18 批四十四：帧率自适应 QOS（原 L469–687 共 219 行）+ 静止帧渐进超采样 AA（原 L801–915 共 115 行）334 行搬去 11j-quality.js（2856→2523；仍 >1500 属硬限，只降冻结值）
-  '12-env.js': 1879,
+  // 2026-12-25 批一百零二：advance 家族抽入 16v/16w 后 16-actors.js 降至 300 行、advance 入限 ⇒ 两条台账销账
+  // 2026-12-24 批一百零一：马车/游园抽入 16t、到访相位抽入 16u，16s 降至 353 行并销账；新模块 386/535 均 ≤800
+  // 2026-12-25 批一百零六至一百零八：留影浮层/明信片/演示动线搬入 11p、点击水面 pointer 链搬入 11q、锦鲤/泳龟节奏常量搬入 11r 后 11-loop.js 降到 736 行 ≤800 ⇒ 模块台账清零（函数债 0 / 模块债 0）
+  // 2026-12-25 批一百零五：12-env 的 UI/syncEnvUI/click/keydown 搬入 12o，seasonDemo/realSeason 搬入 12p，REEL/advanceReel/randomScene 搬入 12q ⇒ 12-env.js 降到 797 行 ≤800 销账（模块债 2→1，只剩 11-loop.js 1404）
 });
 
 /* 硬限（>1500 行）条目的到期日：到期后仍超硬限即判红。 */
@@ -48,38 +48,9 @@ export const HARD_EXPIRES = '2027-03-31';
 
 /* 超软限函数台账：键 = `文件 :: 函数名`，值 = 冻结上限（行）。只许减不许增。 */
 export const FROZEN_FUNCTIONS = Object.freeze({
-  '02-scene.js :: makeSkyMat': 259,
-  '03-factory.js :: makeChineseRoof': 317,
-  '04-buildings.js :: makeYuanxiangHall': 488,
-  '06h-hero-stone.js :: makeTaihuHeroGeo': 438,   // 2026-12-18 批八：随搬家改归属键（函数体未改，冻结值不变）
-  '06k-willow.js :: makeWillow': 512,
-  '06o-peach-tree.js :: makePeachTree': 773,   // 2026-12-18 批二十一：随搬家改归属键（函数体未改，冻结值不变）
-  '08i-hero-stale.js :: heroStones': 353,   // 2026-12-18 批十八：随搬家改归属键（函数体未改，冻结值不变）
-  '08m-figure-makers.js :: makeScholar': 422,   // 2026-12-18 批二十六：随搬家改归属键（函数体未改，冻结值不变）；08b-figures.js 已降到 795 行 ≤800 于模块台账销账
-  '08b-figures.js :: makeSeatedScholar': 270,
-  '08c-aquatic.js :: buildAquatic': 683,
-  '08f-macaw.js :: updateMacaws': 291,
-  '11j-quality.js :: (anon#7)': 158,   // 2026-12-18 批四十四：随搬家改归属键（QOS 的 IIFE 箭头，原 11-loop.js :: (anon#30)；函数体逐字节未改，冻结值不变）
-  '11-loop.js :: frameWork': 781,
-  '11a-walk.js :: createWalk': 269,
-  '11c-ux.js :: initSceneBar': 158,
-  '11d-sound.js :: createSoundscape': 518,
-  '11e-postcard.js :: createPostcards': 456,
-  '12-env.js :: applyEnv': 431,
-  '12d-lantern.js :: makeLanterns': 273,
-  '15c-horse-life.js :: loadStableHorses': 255,
-  '15c-horse-life.js :: (anon#18)': 236,   // 2026-12-18 批二十二：前移 369 行搬走、前面少了 3 个短匿名函数 ⇒ 序号 21→18（loadStableHorses 内 tinkerBuffer().then 回调，函数体与冻结值不变）
-  '15c-horse-life.js :: (anon#19)': 233,   // 2026-12-18 批二十二：同上，序号 22→19（嵌套 parse 回调，函数体不变）
-  '15d-carriage.js :: makeCarriage': 257,
-  '15i-stable-road.js :: makeStableRoad': 511,
-  '15e-stable.js :: makeStable': 537,
-  '15f-flower-garden.js :: makeFlowerGarden': 438,
-  '16s-actor-stage.js :: tickCarriage': 278,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
-  '16s-actor-stage.js :: tickVisit': 611,   // 2026-12-18 批四十：随搬家改归属键（自 16-actors.js 原样搬出，函数体逐字节未改，冻结值不变）
-  '16-actors.js :: advance': 965,   // 2026-12-18 批二十七：同上
+  // 2026-12-25 批一百零二：frameWork 781→76 入限 ⇒ 函数债 1→0（所有 >120 行函数已清零）
+  // 2026-12-23 批九十四：makeStable 分拆为七个同文件私有 helper，主函数入限后销账（函数债 9→8）
   // 2026-12-18 批六十八：markLiverySkin 内联箭头 samplePixel（原键 (anon#7) 129 行）去掉采样闭包后主体 23 行抽成同文件私有 liverySamplePixel；箭头现 104 行、markLiverySkin 106 行，均入限 ⇒ 两键销账（函数债 40→38）
-  '16h-actor-load.js :: loadActor': 256,   // 2026-12-18 批二十九：16-actors 批二十九纯搬家（函数体逐字节未改，冻结值不变）
-  '16h-actor-load.js :: (anon#1)': 246,   // 2026-12-18 批二十九：loadActor 内 loader.load 的 (gltf)=> 回调，随搬家改归属键与序号（原 16-actors 的 anon#2；函数体未改，冻结值不变）
 });
 
 const FN_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);

@@ -34,8 +34,10 @@ copyIn('index.html');
 for (const f of fs.readdirSync(path.join(ROOT, 'src'))) copyIn(path.join('src', f));
 
 const WORK_11LOOP = path.join(TMP, 'src', '11-loop.js');
+const WORK_11N = path.join(TMP, 'src', '11n-boot-warm.js');
+const WORK_11K = path.join(TMP, 'src', '11k-frame-stages.js');
 const WORK_WALK = path.join(TMP, 'src', '11a-walk.js');
-const ORIG = fs.readFileSync(WORK_11LOOP, 'utf8');
+const ORIG = fs.readFileSync(WORK_11N, 'utf8');
 
 /* 跑 audit —— 指向临时副本（IMPORT_AUDIT_ROOT），真仓库全程只读 */
 const run = () => spawnSync(process.execPath, [path.join(ROOT, 'probe', 'import-audit.mjs')],
@@ -69,14 +71,15 @@ try {
         audit 的 ④ 段（不得引用内联专有名）抓不到这种"本模块内"的名字，② 段按导出名比对
         也抓不到 ⇒ 这是**已知盲区**，不是本门的职责（真炸会由 smoke/pageerror 兜住）。
         所以负例 A 期望仍是 PASS —— 但要打印出来让人知道这个盲区存在。 */
-  const r2 = mutateAndRun(WORK_11LOOP,
-    'aggregate as preloadAggregate, describe as preloadDescribe', 'aggregate, describe');
+  /* 批一百零四：11-loop 的 preload 导入别名清理后不再含 preloadAggregate（改用 preloadDescribe 的别名做负例A；判据不变） */
+  const r2 = mutateAndRun(WORK_11N,
+    'describe as preloadDescribe', 'describe');
   if (r2 === null){ console.error('✗ 负例A：没找到目标 import 片段（代码已变？）'); ok = false; }
   else console.log((r2.status === 0 ? '·' : '✗') + ' 负例A（别名改回原名，运行期会炸）audit 仍 PASS —— 已知盲区，由 smoke/pageerror 兜底，不属本门');
 
   /* ③ 负例 B：真缺 import —— 删掉一个真的被用到的导入名，② 段必须报红。 */
-  const r3 = mutateAndRun(WORK_11LOOP,
-    'import { preloadPhase, aggregate as preloadAggregate,', 'import { aggregate as preloadAggregate,');
+  const r3 = mutateAndRun(WORK_11N,
+    'import { describe as preloadDescribe, enterBasic as preloadEnterBasic, preloadPhase, slowNotice }', 'import { describe as preloadDescribe, enterBasic as preloadEnterBasic, slowNotice }');
   if (r3 === null){ console.error('✗ 负例B：没找到 preloadPhase 片段'); ok = false; }
   else {
     const caught = r3.status !== 0 && /preloadPhase/.test(r3.stdout + r3.stderr);
@@ -88,9 +91,9 @@ try {
   /* ④ 负例 C（2026-10-05 加，对应新增的 ⑤ 段）：import 一个**对面没导出**的名字。
      这是"整页白屏"那一类：ESM 解析 import 就失败 ⇒ 模块图加载不起来、页面永远停在加载页，
      而 npm run check / ①②③④ 全都看不见。实测拆灯会时踩到（applyFestivalTo 忘 export）。 */
-  const r4 = mutateAndRun(WORK_11LOOP,
-    'import { tickLightning, LIGHTNING, lightningStrikeNow,',
-    'import { tickLightning, LIGHTNING, lightningStrikeNow, bogusNameForSelftest,');
+  const r4 = mutateAndRun(WORK_11K,
+    'import { ENV, REEL, tickLinger, tickLightning,',
+    'import { ENV, REEL, tickLinger, tickLightning, bogusNameForSelftest,');
   if (r4 === null){ console.error('✗ 负例C：没找到 tickLightning 片段（代码已变？）'); ok = false; }
   else {
     const caught2 = r4.status !== 0 && /bogusNameForSelftest/.test(r4.stdout + r4.stderr);

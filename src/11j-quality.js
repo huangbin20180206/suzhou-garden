@@ -93,31 +93,6 @@ const QOS = (()=>{
                maxLevel:LEVELS.length - 1, tick:0, recover:0, boost:null, failAt:{} };
   /* 自动降档只提示一次（polish11 · T3.5）。升档不提示 —— 那是恢复，不必打扰。 */
   let _qosTold = false;
-  function syncQualityButtons(){
-    document.querySelectorAll('[data-quality]').forEach(b=>{
-      const on = b.dataset.quality === st.mode;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-  }
-  function applyShadow(size){
-    size = Math.min(size, SHADOW_CAP);   // 2026-10-30：与 09-lights 初始化同一条封顶（声明值=真实值）
-    if (sun.shadow.mapSize.width === size) return;
-    sun.shadow.mapSize.set(size, size);
-    if (sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; }
-    renderer.shadowMap.needsUpdate = true;
-  }
-  function apply(level){
-    const i = Math.max(0, Math.min(LEVELS.length - 1, level));
-    const L = LEVELS[i];
-    st.level = i;
-    const s = pixelRatioForTier(GPU_TIER) * L.scale;
-    renderer.setPixelRatio(s); renderer.setSize(innerWidth, innerHeight);
-    composer.setPixelRatio(s); composer.setSize(innerWidth, innerHeight);
-    if (gtaoPass) gtaoPass.enabled = L.ao;
-    applyShadow(L.shadow);
-    syncQualityButtons();
-  }
   /* 2026-11-02 老黄报障：左键拖动视角出现黑框 / 黑屏闪烁，位置和大小无规律。
      真因：自适应降档走的是 sample() → apply() → renderer.setSize()/composer.setSize()，
      而 sample() 在 animate() 里**排在 composer.render() 之后**（stats 那一段）。
@@ -129,21 +104,12 @@ const QOS = (()=>{
      这样"换缓冲"和"画这一帧"发生在同一个 rAF 里，浏览器不可能合到半张空画布。
      用户手动切画质仍走 apply()（同步）—— 那是一次性动作，门禁也是在同步读状态。 */
   let pending = -1;
-  /* polish20（2026-12-13）：探针语义下 QOS_IMMUNE 恒真 ⇒ sample() 第一行就 return，
-     desktop-quality-guard 的「锁档后喂低 fps 不变档」断言因此**恒真**（锁不锁都不变）。
-     给门禁一个**仅限调试面**的临时解除：只改 st.active 的推导，不碰 QOS_IMMUNE 本身，
-     其余所有读 QOS_IMMUNE 的地方（换档软化、AA）不受影响。产品路径永远是 false。 */
-  let _immuneLift = false;
-  function liftImmune(v){
-    _immuneLift = !!v;
-    st.active = !(QOS_IMMUNE && !_immuneLift) && st.mode === 'auto';
-    return st.active;
-  }
+  const controls = makeQosControls(P, LEVELS, st, state);
   function queue(level){ pending = level; }
   function flush(){
     if (pending < 0) return;
     const i = pending; pending = -1;
-    if (i !== st.level) apply(i);
+    if (i !== st.level) controls.apply(i);
   }
   function state(){
     const L = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, st.level))];
@@ -154,36 +120,6 @@ const QOS = (()=>{
              presetShadow:P.shadow, presetAO:P.ao, shadow:sun.shadow.mapSize.width,
              ao:!!(gtaoPass && gtaoPass.enabled), software:SOFTWARE_GL,
              probeDriven:PROBE_DRIVEN, immune:QOS_IMMUNE };
-  }
-  /* QOS 改档后通知 AA 归零：否则 AA 停在高档而 QOS 刚降档，两者叠加会直接卡死。 */
-  /* opts.persist（第 4 批）：默认 true = 旧行为（用户点画质按钮要记住）；省电降档传 false ——
-     低电量是一时的，不能把"省电"落盘让下次开园也卡在低档。档位表一个没加，复用的就是这个入口。 */
-  function setMode(mode, opts = {}){
-    const m = ['auto','high','balanced','performance'].includes(mode) ? mode : 'auto';
-    st.mode = m;
-    st.locked = m !== 'auto';
-    st.active = !(QOS_IMMUNE && !_immuneLift) && m === 'auto';
-    st.low = st.high = st.cool = 0;
-    /* 回落路径的计数属于"自动模式下的当前序列"：用户手动切档就清零。
-       但 failAt（某档在这台机器上撑不住的记忆）**不清** —— 那是设备能力，不是本次会话的选择，
-       清了等于让"手动切一下"成为绕过失败记忆的后门。 */
-    st.recover = 0; st.boost = null;
-    if (m === 'high') apply(0);
-    else if (m === 'balanced') apply(Math.min(1, LEVELS.length - 1));
-    else if (m === 'performance') apply(LEVELS.length - 1);
-    else apply(st.level);
-    if (!GPU_TIER_FORCED && opts.persist !== false){
-      try { localStorage.setItem('garden.quality.v1', m); } catch {}
-    }
-    syncQualityButtons();
-    /* 用户手动切档的回执（polish11 · T3.4）。只认 via:'ui'：省电降档（persist:false）与
-       门禁的 setQualityMode 都不该报"画质"，那是别的台词 / 会污染读数。中文名与 #stats 同一套。 */
-    if (opts.via === 'ui') HOOKS.feedback?.('画质：' + ({ auto:'自动', high:'高', balanced:'均衡', performance:'性能' }[m]));
-    /* QOS 改档后通知 AA 归零：否则 AA 停在高档而 QOS 刚降档，两者叠加会直接卡死。
-       ⚠️ 句柄必须在 QOS **之前**声明：AA 是后面才定义的 const，直接引用会撞 TDZ，
-       而 `typeof AA` 对 TDZ 里的 const 同样抛 ReferenceError（防不住）。 */
-    if (AA_HOOK) AA_HOOK.setStep(0);
-    return state();
   }
   function sample(fps){
     if (!st.active) return;
@@ -218,11 +154,10 @@ const QOS = (()=>{
                 "?qosrecover=0 时不会"。recoverFps = down+margin（60Hz 下 = 50）。 */
              recoverOn:QOS_RECOVER_ON, recoverFps:qosThresholds(REFRESH.hz).down + QOS_RECOVER.margin,
              recoverStreak:st.recover || 0, failAt:{ ...(st.failAt || {}) },
-             pendingLevel:pending, immuneLifted:_immuneLift };
+             pendingLevel:pending, immuneLifted:controls.immuneLifted() };
   }
   const saved = (()=>{ if (GPU_TIER_FORCED) return 'auto'; try { return localStorage.getItem('garden.quality.v1') || 'auto'; } catch { return 'auto'; } })();
-  setMode(saved);
-  function desiredAO(){ return LEVELS[st.level].ao; }
+  controls.setMode(saved);
   /* polish12 · B3 / HOT-10（2026-12-08）：AA.tick 每帧要读 mode/level/倍率。如果调用 state()，
      每帧都会展开 st 并拼出一个新的大对象，产生垃圾回收压力。peek() 每次复用同一个对象，零分配；
      调用方只能当场读取，不许保存它的引用。公开的 state() 保持不变（门禁和 __garden 都在读它）。 */
@@ -232,8 +167,78 @@ const QOS = (()=>{
     _peek.pixelRatioScale = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, st.level))].scale;
     return _peek;
   }
-  return { sample, apply, flush, setMode, state, peek, desiredAO, liftImmune };
+  return { sample, apply:controls.apply, flush, setMode:controls.setMode, state, peek, desiredAO:controls.desiredAO, liftImmune:controls.liftImmune };
 })();
+
+function makeQosControls(P, LEVELS, st, readState){
+  function syncQualityButtons(){
+    document.querySelectorAll('[data-quality]').forEach(b=>{
+      const on = b.dataset.quality === st.mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function applyShadow(size){
+    size = Math.min(size, SHADOW_CAP);   // 2026-10-30：与 09-lights 初始化同一条封顶（声明值=真实值）
+    if (sun.shadow.mapSize.width === size) return;
+    sun.shadow.mapSize.set(size, size);
+    if (sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function apply(level){
+    const i = Math.max(0, Math.min(LEVELS.length - 1, level));
+    const L = LEVELS[i];
+    st.level = i;
+    const s = pixelRatioForTier(GPU_TIER) * L.scale;
+    renderer.setPixelRatio(s); renderer.setSize(innerWidth, innerHeight);
+    composer.setPixelRatio(s); composer.setSize(innerWidth, innerHeight);
+    if (gtaoPass) gtaoPass.enabled = L.ao;
+    applyShadow(L.shadow);
+    syncQualityButtons();
+  }
+  /* polish20（2026-12-13）：探针语义下 QOS_IMMUNE 恒真 ⇒ sample() 第一行就 return，
+     desktop-quality-guard 的「锁档后喂低 fps 不变档」断言因此**恒真**（锁不锁都不变）。
+     给门禁一个**仅限调试面**的临时解除：只改 st.active 的推导，不碰 QOS_IMMUNE 本身，
+     其余所有读 QOS_IMMUNE 的地方（换档软化、AA）不受影响。产品路径永远是 false。 */
+  let _immuneLift = false;
+  function liftImmune(v){
+    _immuneLift = !!v;
+    st.active = !(QOS_IMMUNE && !_immuneLift) && st.mode === 'auto';
+    return st.active;
+  }
+  /* QOS 改档后通知 AA 归零：否则 AA 停在高档而 QOS 刚降档，两者叠加会直接卡死。 */
+  /* opts.persist（第 4 批）：默认 true = 旧行为（用户点画质按钮要记住）；省电降档传 false ——
+     低电量是一时的，不能把"省电"落盘让下次开园也卡在低档。档位表一个没加，复用的就是这个入口。 */
+  function setMode(mode, opts = {}){
+    const m = ['auto','high','balanced','performance'].includes(mode) ? mode : 'auto';
+    st.mode = m;
+    st.locked = m !== 'auto';
+    st.active = !(QOS_IMMUNE && !_immuneLift) && m === 'auto';
+    st.low = st.high = st.cool = 0;
+    /* 回落路径的计数属于"自动模式下的当前序列"：用户手动切档就清零。
+       但 failAt（某档在这台机器上撑不住的记忆）**不清** —— 那是设备能力，不是本次会话的选择，
+       清了等于让"手动切一下"成为绕过失败记忆的后门。 */
+    st.recover = 0; st.boost = null;
+    if (m === 'high') apply(0);
+    else if (m === 'balanced') apply(Math.min(1, LEVELS.length - 1));
+    else if (m === 'performance') apply(LEVELS.length - 1);
+    else apply(st.level);
+    if (!GPU_TIER_FORCED && opts.persist !== false){
+      try { localStorage.setItem('garden.quality.v1', m); } catch {}
+    }
+    syncQualityButtons();
+    /* 用户手动切档的回执（polish11 · T3.4）。只认 via:'ui'：省电降档（persist:false）与
+       门禁的 setQualityMode 都不该报"画质"，那是别的台词 / 会污染读数。中文名与 #stats 同一套。 */
+    if (opts.via === 'ui') HOOKS.feedback?.('画质：' + ({ auto:'自动', high:'高', balanced:'均衡', performance:'性能' }[m]));
+    /* QOS 改档后通知 AA 归零：否则 AA 停在高档而 QOS 刚降档，两者叠加会直接卡死。
+       ⚠️ 句柄必须在 QOS **之前**声明：AA 是后面才定义的 const，直接引用会撞 TDZ，
+       而 `typeof AA` 对 TDZ 里的 const 同样抛 ReferenceError（防不住）。 */
+    if (AA_HOOK) AA_HOOK.setStep(0);
+    return readState();
+  }
+  function desiredAO(){ return LEVELS[st.level].ao; }
+  return { apply, setMode, desiredAO, liftImmune, immuneLifted:() => _immuneLift };
+}
 
 /* ── 静止帧渐进超采样（2026-09-26）────────────────────────────────────────
    目标：把"1.5× SSAA 的干净边缘"和"1.25× 的流畅度"两者兼得 ——

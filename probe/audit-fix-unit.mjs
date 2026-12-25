@@ -36,7 +36,8 @@ test('A-01 逃生口 ?rainwind=0 与退化右向量：原样返回世界向量',
 });
 test('A-01 接线：11-loop 用投影后的向量喂 lensWeather（不再直接传 WIND.uWindVec.value）', async () => {
   const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  /* 批一百零二：该段随 tickFramePeople 原样搬入 11k-frame-stages.js（断言强度不变） */
+  const src = fs.readFileSync(new URL('../src/11k-frame-stages.js', import.meta.url), 'utf8');
   assert.match(src, /lensWindScreen\(_wv\.x, _wv\.y, _me\[0\], _me\[2\], RAIN_WIND\.on, _lensWindOut\)/);
   assert.doesNotMatch(src, /Math\.min\(1, ENV\.cur\.snowAmount \|\| 0\),\s*WIND\.uWindVec\.value\)/);
 });

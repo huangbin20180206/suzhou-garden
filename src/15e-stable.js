@@ -20,16 +20,21 @@ export { makeStableExitRoad, stableRoadLampSpots, prebuildStableRoadLamps, makeS
    局部坐标：原点 = 场院中心；**−z 朝园子（正面/院门方向）**、+z 是厩身。
    调用：`makeStable(cx, cz, { yaw })`，组放在 (cx, 0, cz) 并绕 y 转 yaw。
    **组自身的 y = 0**，所有竖向位置都由 `gy()`（逐点实测地形高）现算 ⇒ 场地跟着草坡走。 */
-export function makeStable(cx, cz, opts = {}){
-  const g = new THREE.Group();
-  const yaw = opts.yaw || 0;
-  g.position.set(cx, 0, cz);
-  g.rotation.y = yaw;
+/* ⚠️⚠️ 马的槽位（连同挂在槽位里的挽具）**必须 noMerge**（2026-10-10 补，真 bug）：
+   `mergeStatics(root)` 在**延迟批结束时**跑，而马厩是在延迟批里建的 ⇒ 程序化替身的
+   几何会被**烘进 mergedStatic**（applyMatrix4 烘世界矩阵后成为一个大网格），而
+   mergeStatics 把源网格从场景图里摘掉、**几何却留在合并结果里**。
+   于是 loadStableHorses 的 `slot.group.remove(h)` 只摘掉了一个空壳 —— 真马进来之后，
+   场上是 **6 只程序化马 + 6 只真马叠在同一个位置**：
+     · 两套马体互相穿插 → 腿/腹部的深度在相交处来回翻转（**镜头一动就"闪"**）；
+     · 地板/草地上永远是**替身那批马腿的影子**（阴影图快照，见 loadStableHorses 末尾）；
+     · 用户报的"马厩地板有光影在闪"正是这两条的合成。
+   noMerge 是 mergeStatics 唯一的豁免口径（`if (o.userData.noMerge)`），逐网格判定、
+   **不继承父级** ⇒ 必须遍历到每个 mesh 上打标。 */
 
-  /* 局部 (lx,lz) → 世界，再取该处地形高 —— 逐个物件落在**自己脚下**的草皮上 */
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const gy = (lx, lz) => groundHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy);
+function markStableNoMerge(root){ root.traverse(o => { if (o.isMesh) o.userData.noMerge = true; }); }
 
+function makeStableBody(g, gy){
   /* ① 厩身：6 柱 5 间、正面敞开；进深 3.8、面阔 9.4、檐高 3.2 */
   const BX = 4.7, BZ0 = 0.6, BZ1 = 4.4, colH = 3.2;
   /* **低石明**（plinth）：只在厩身底下，顶面 = 该区最高草皮 + 0.12，厚 0.55（全埋）
@@ -124,7 +129,10 @@ export function makeStable(cx, cz, opts = {}){
     const gab = mesh(box(0.22, 1.4, BZ1 - BZ0 + 0.2), MAT.wall, { name: 'stableGable', cast: true });
     gab.position.set(sx * BX, P0 + colH + 0.55, (BZ0 + BZ1) / 2); g.add(gab);
   }
+  return { BX, BZ0, BZ1, P0, plinthTop };
+}
 
+function makeStableHorseStalls(g, gy, { P0, BZ0, BZ1 }){
   /* **马的槽位**：每匹马都装在一个"槽位组"里（位置 + 朝向），组内先放**程序化替身**，
      真模型加载成功后原地换成真马（见本文件顶部的 loadStableHorses）。
      ⇒ 好处：无论真模型到没到，位置/朝向/落地只有一处真值；失败时画面不空。 */
@@ -153,18 +161,6 @@ export function makeStable(cx, cz, opts = {}){
     horseSlots.push(slot);
     return slot;
   };
-  /* ⚠️⚠️ 马的槽位（连同挂在槽位里的挽具）**必须 noMerge**（2026-10-10 补，真 bug）：
-     `mergeStatics(root)` 在**延迟批结束时**跑，而马厩是在延迟批里建的 ⇒ 程序化替身的
-     几何会被**烘进 mergedStatic**（applyMatrix4 烘世界矩阵后成为一个大网格），而
-     mergeStatics 把源网格从场景图里摘掉、**几何却留在合并结果里**。
-     于是 loadStableHorses 的 `slot.group.remove(h)` 只摘掉了一个空壳 —— 真马进来之后，
-     场上是 **6 只程序化马 + 6 只真马叠在同一个位置**：
-       · 两套马体互相穿插 → 腿/腹部的深度在相交处来回翻转（**镜头一动就"闪"**）；
-       · 地板/草地上永远是**替身那批马腿的影子**（阴影图快照，见 loadStableHorses 末尾）；
-       · 用户报的"马厩地板有光影在闪"正是这两条的合成。
-     noMerge 是 mergeStatics 唯一的豁免口径（`if (o.userData.noMerge)`），逐网格判定、
-     **不继承父级** ⇒ 必须遍历到每个 mesh 上打标。 */
-  const markNoMerge = (root) => { root.traverse(o => { if (o.isMesh) o.userData.noMerge = true; }); };
   g.userData.horseSlots = horseSlots;
 
   /* ② 厩内 4 个隔栏马位 + 每栏一个石食槽；**只占 2 个**（老黄："4 个槽位只有两匹马"）*/
@@ -205,10 +201,10 @@ export function makeStable(cx, cz, opts = {}){
     const hay = mesh(new THREE.SphereGeometry(0.42, 8, 6), MAT.straw, { name: 'stallEmptyHay', cast: true });
     hay.position.set(cxm, P0 + 0.22, BZ1 - 1.4); hay.scale.set(1.2, 0.5, 1.0); g.add(hay);
   }
+  return { horseSlots, addHorseSlot };
+}
 
-  /* ③ 院场（z ∈ [−4.5, 0.5]）：**草地**，物件逐点落在自己脚下的草皮上 */
-  const yardY = (lx, lz) => gy(lx, lz);
-
+function makeStableCarriageYard(g, gy, yardY, addHorseSlot, yaw){
   /* ③a 两驾马车：A 套着两匹马**待发**（车头朝院门 = −z）、B **卸了马**（车辕抬起、支辕棍） */
   const carA = makeCarriage({ pair: true });     // 双马套车：中央辕杆 + 横轭
   /* 2026-10-23：这驾车要能被到访导演层"开出去"（见文件上方的 prepareTravelCarriage）。
@@ -299,7 +295,10 @@ export function makeStable(cx, cz, opts = {}){
      所以改成**整组横杆往东让 0.6m**（见下面的 RAIL_DX），马留在原地。 */
   addHorseSlot(1.5, -2.8, yardY(1.5, -2.8), Math.PI, MAT.horseBay,
     { graze: 0.80, role: 'fed', decoSeed: 6, mark: { blaze: 1.0, socks: 0.8 } });
+  return { carA };
+}
 
+function makeStableYardProps(g, gy, yardY){
   /* ③d 院用杂物：石水槽、草料堆、两根拴马桩、草料篮
      ⚠️ 2026-10-11 老黄："为什么这个草料一定要这样放，不能全部放在围栏内吗？" ——
      水槽/草堆/拴马桩原来都贴着栅栏线（栅栏在 local x=−5.6）：草堆半径 0.71 从 −5.4 起
@@ -408,29 +407,9 @@ export function makeStable(cx, cz, opts = {}){
     };
     mkMount(-2.45, -5.05); mkMount(2.45, -5.05);
   }
+}
 
-  /* ④ 矮木栅围院：正面留 3.6m 车门（对准套车那驾）、两侧 + 后侧沿厩身 */
-  const FW = BX + 0.9, FD = 4.7, postH = 1.2;
-  const runFence = (x0, z0, x1, z1) => {
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const n = Math.max(1, Math.round(len / 1.7));
-    for (let i = 0; i <= n; i++){
-      const k = i / n, lx = x0 + (x1 - x0) * k, lz = z0 + (z1 - z0) * k;
-      const p = mesh(box(0.10, postH, 0.10), MAT.woodDark, { name: 'fencePost', cast: true });
-      p.position.set(lx, yardY(lx, lz) + postH / 2, lz); g.add(p);
-    }
-    for (const y of [0.52, 0.98]){
-      const r = mesh(box(len, 0.075, 0.06), MAT.wood, { name: 'fenceRail', cast: true });
-      r.position.set((x0 + x1) / 2, yardY((x0 + x1) / 2, (z0 + z1) / 2) + y, (z0 + z1) / 2);
-      r.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
-      g.add(r);
-    }
-  };
-  runFence(-FW, -FD, -1.8, -FD);          // 正面西段
-  runFence(1.8, -FD, FW, -FD);            // 正面东段（中间 3.6m 车门）
-  runFence(-FW, -FD, -FW, FD);            // 西侧
-  runFence(FW, -FD, FW, FD);              // 东侧
-
+function makeStableWear(g, gy){
   /* ⑤ 碾压草皮（老黄 2026-10-10："上马和下马处的草皮因为马匹和马车轮子的碾压应该是枯黄
      或者无草的状况"）：两层 —— 外圈**压黄的草**、内圈**露土的硬地**。
      ⚠️ 三条实现要点：① **逐顶点贴合地形**（在草坡上平板会一头翘一头埋）；
@@ -497,7 +476,9 @@ export function makeStable(cx, cz, opts = {}){
   mkPatch(-3.0, -2.1, 3.0, wornDry, 1.3, 0.000);  mkPatch(-3.0, -2.1, 2.1, wornBare, 1.3, 0.012);
   mkPatch( 3.0, -1.2, 2.2, wornDry, 2.7, 0.006);  mkPatch( 3.0, -1.2, 1.5, wornBare, 2.7, 0.018);
   mkPatch( 0.0, -4.1, 2.0, wornDry, 4.1, 0.003);  mkPatch( 0.0, -4.1, 1.3, wornBare, 4.1, 0.015);
+}
 
+function registerStableTravel(g, horseSlots, carA, { cx, cz, yaw, cy, sy }){
   /* 马夫站位（供 08-assemble 回填人物用）：站在**低头受喂那匹马的头前**、面朝局部 +z
      （也就是朝马嘴），栅栏（z=−4.7）**以内**。
      ⚠️ 2026-10-11：从 z=−4.35 收到 **−4.05**（老黄："马夫看不出来喂马的动作"）——
@@ -510,7 +491,7 @@ export function makeStable(cx, cz, opts = {}){
   const groomLocal = [1.5, -4.30];
   /* ⚠️ 打 noMerge 必须放在**所有槽位内容都挂完之后**（挽具是在上面的循环里挂进 slot.group 的）——
      放在 addHorseSlot 里会漏掉挽具，那些件照样被烘进 mergedStatic 而永远摘不掉。 */
-  for (const s of horseSlots) markNoMerge(s.group);
+  for (const s of horseSlots) markStableNoMerge(s.group);
   /* ── 可行驶马车注册（2026-10-23）──────────────────────────────────────────
      两匹辕马（role='harnessed'）才是"拉车的那两匹"，其余四匹继续原地/吃草。
      travelOff 是"相对车心的车局部偏移"：原编成里马心在车心前方 1.45m、横向 ±0.4m
@@ -542,6 +523,56 @@ export function makeStable(cx, cz, opts = {}){
   TRAVEL.group = g; TRAVEL.car = carA; TRAVEL.wheels = carA.userData.wheels || [];
   TRAVEL.slots = travSlots; TRAVEL.blob = travBlob;
   TRAVEL.cx = cx; TRAVEL.cz = cz; TRAVEL.stableYaw = yaw; TRAVEL.cy = cy; TRAVEL.sy = sy;
+  return groomLocal;
+}
+
+export function makeStable(cx, cz, opts = {}){
+  const g = new THREE.Group();
+  const yaw = opts.yaw || 0;
+  g.position.set(cx, 0, cz);
+  g.rotation.y = yaw;
+
+  /* 局部 (lx,lz) → 世界，再取该处地形高 —— 逐个物件落在**自己脚下**的草皮上 */
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const gy = (lx, lz) => groundHeight(cx + lx * cy + lz * sy, cz - lx * sy + lz * cy);
+
+  const body = makeStableBody(g, gy);
+  const { BX, plinthTop } = body;
+
+  const { horseSlots, addHorseSlot } = makeStableHorseStalls(g, gy, body);
+
+  /* ③ 院场（z ∈ [−4.5, 0.5]）：**草地**，物件逐点落在自己脚下的草皮上 */
+  const yardY = (lx, lz) => gy(lx, lz);
+
+  const { carA } = makeStableCarriageYard(g, gy, yardY, addHorseSlot, yaw);
+
+  makeStableYardProps(g, gy, yardY);
+
+  /* ④ 矮木栅围院：正面留 3.6m 车门（对准套车那驾）、两侧 + 后侧沿厩身 */
+  const FW = BX + 0.9, FD = 4.7, postH = 1.2;
+  const runFence = (x0, z0, x1, z1) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.round(len / 1.7));
+    for (let i = 0; i <= n; i++){
+      const k = i / n, lx = x0 + (x1 - x0) * k, lz = z0 + (z1 - z0) * k;
+      const p = mesh(box(0.10, postH, 0.10), MAT.woodDark, { name: 'fencePost', cast: true });
+      p.position.set(lx, yardY(lx, lz) + postH / 2, lz); g.add(p);
+    }
+    for (const y of [0.52, 0.98]){
+      const r = mesh(box(len, 0.075, 0.06), MAT.wood, { name: 'fenceRail', cast: true });
+      r.position.set((x0 + x1) / 2, yardY((x0 + x1) / 2, (z0 + z1) / 2) + y, (z0 + z1) / 2);
+      r.rotation.y = Math.atan2(-(z1 - z0), x1 - x0);
+      g.add(r);
+    }
+  };
+  runFence(-FW, -FD, -1.8, -FD);          // 正面西段
+  runFence(1.8, -FD, FW, -FD);            // 正面东段（中间 3.6m 车门）
+  runFence(-FW, -FD, -FW, FD);            // 西侧
+  runFence(FW, -FD, FW, FD);              // 东侧
+
+  makeStableWear(g, gy);
+
+  const groomLocal = registerStableTravel(g, horseSlots, carA, { cx, cz, yaw, cy, sy });
 
   g.userData.stable = {
     cx, cz, yaw, plinthTop,

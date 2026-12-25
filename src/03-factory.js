@@ -141,54 +141,7 @@ export function makeDougongGeo(){
 
 /* 中式屋顶：曲面举折（凹曲屋面）+ 翼角起翘 + 山花 + 脊饰
    以矩形平面参数化高度场生成四坡曲面，法线朝上，再叠加角部起翘 */
-export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
-                           segX = 200, segZ = 120, mat = MAT.roof,
-                           tileW = 0.36, tileAmp = 0.055 }){
-  const W = w / 2, D = d / 2;
-  const L = Math.max(0.8, Math.min(ridgeLen / 2, W - 0.8));
-  const group = new THREE.Group();
-
-  /* ── 举折剖面 ──
-     中式屋面不是一条幂曲线，而是按檩位分段、逐段加陡的折线（举架：檐口最缓、近脊最陡）。
-     这里用四条折线段代替原来的 (1-t)^1.55：形状几乎一样，但"分片"是真的 ——
-     折点落在各檩位上，与下面的分片拓扑一致。
-     P_T 是从正脊量起的归一化进深，P_H 是同位置的高度比例（0=正脊、1=檐口）。 */
-  const P_T = [0, 0.25, 0.50, 0.75, 1.00];
-  const P_H = [1, 0.67241, 0.39655, 0.17241, 0];
-  const profile = (t)=>{
-    t = Math.max(0, Math.min(1, t));
-    for (let i = 0; i < P_T.length - 1; i++){
-      if (t <= P_T[i + 1]){
-        const k = (t - P_T[i]) / (P_T[i + 1] - P_T[i]);
-        return hRidge * (P_H[i] + (P_H[i + 1] - P_H[i]) * k);
-      }
-    }
-    return 0;
-  };
-  /* 歇山拓扑：正脊只到 x=±L；端坡（撒头）**不到脊** —— 它在 x=±L 处断开，
-     断口由竖直山花面封住（见 ⑤）。TS 是山花底的相对位置（0.5 = 正脊到檐口的一半）。
-       · 主坡：高度只随进深 z 变（沿 x 是一整片柱面）→ 平整的大坡。
-       · 撒头：高度只随 x 变，沿 x 也走同一条举折 → 与主坡在垂脊处**逐点同高**。 */
-  const TS = 0.5, zsG = TS * D, ysG = profile(TS);
-  const xHip = (t)=> t <= TS ? L : L + (W - L) * (t - TS) / (1 - TS);
-  const corner = (x, z)=> Math.pow(Math.min(1, Math.abs(x) / W) * Math.min(1, Math.abs(z) / D), 1.7);
-  const heightAt = (x, z)=>{
-    const ax = Math.abs(x), az = Math.abs(z), tz = Math.min(1, az / D);
-    const t = ax <= xHip(tz) ? tz
-            : TS + (1 - TS) * Math.min(1, (ax - L) / Math.max(0.001, W - L));
-    return profile(t) + lift * corner(x, z);      // 后一项 = 角部起翘
-  };
-
-  /* ① 屋面：**按举折分片的真拓扑** —— 主坡（正脊两侧）+ 撒头（两端坡）+ 竖直山花面。
-     主坡与撒头在垂脊处共用同一组 t 采样（tRows 里保证有一行正好落在 TS），
-     所以两者的边界**逐点重合**，垂脊正好压在那条接缝上，不会漏光。
-     瓦垄仍是同一张网格的顶点位移（零额外 draw call）：主坡随 x、撒头随 z，垄向与真实铺瓦一致。
-     靠近垂脊 0.28m 内把波纹收到 0 —— 瓦在这里本来就要裁齐，也让接缝两侧同高。 */
-  const tRows = [];
-  for (let i = 0; i <= segZ; i++) tRows.push(i / segZ);
-  if (!tRows.some(t => Math.abs(t - TS) < 1e-9)){ tRows.push(TS); tRows.sort((a, b)=> a - b); }
-  const hipFade = (d)=>{ const q = Math.max(0, Math.min(1, d / 0.28)); return q * q * (3 - 2 * q); };
-
+function addRoofSurfacePatches(group, W, D, L, profile, lift, corner, xHip, TS, tileAmp, tileW, hipFade, segX, mat, tRows){
   const makePatch = (rows, nCols, at, flip, name)=>{
     const pos = [], uvs = [], idx = [];
     for (let i = 0; i < rows.length; i++)
@@ -252,30 +205,9 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
   group.add(makePatch(endRows, segV, endAt(1),  true,  'roofEndE'));
   group.add(makePatch(endRows, segV, endAt(-1), false, 'roofEndW'));
 
-  /* ② 檐口封边（滴水瓦口）：沿四周向下拉一圈，让屋顶有厚度、不再"透视" */
-  const fasciaH = 0.38, N = 18;
-  const fv = [], fi = [];
-  const addStrip = (p1, p2)=>{
-    const y1 = heightAt(p1.x, p1.z), y2 = heightAt(p2.x, p2.z);
-    const b = fv.length / 3;
-    fv.push(p1.x, y1, p1.z,  p2.x, y2, p2.z,  p2.x, y2 - fasciaH, p2.z,  p1.x, y1 - fasciaH, p1.z);
-    fi.push(b, b+2, b+1,  b, b+3, b+2);
-  };
-  for (let s = 0; s < N; s++){
-    const t0 = s / N, t1 = (s + 1) / N;
-    const x0 = -W + 2*W*t0, x1 = -W + 2*W*t1;
-    const z0 = -D + 2*D*t0, z1 = -D + 2*D*t1;
-    addStrip({x:x0, z: D}, {x:x1, z: D});
-    addStrip({x:x1, z:-D}, {x:x0, z:-D});
-    addStrip({x:-W, z:z1}, {x:-W, z:z0});
-    addStrip({x: W, z:z0}, {x: W, z:z1});
-  }
-  const fGeo = new THREE.BufferGeometry();
-  fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
-  fGeo.setIndex(fi);
-  fGeo.computeVertexNormals();
-  group.add(mesh(fGeo, mat, { name:'eaveFascia' }));
+}
 
+function addRoofRidgeAndGable(group, hRidge, W, D, L, xHip, TS, zsG, ysG, profile, lift, corner){
   /* ③ 正脊 + 两端脊饰
      苏式厅堂正脊不用北方鸱吻 —— 鸱吻/龙吻脊属高等级做法（寺庙主殿、品官府第、家祠），
      园林厅堂习用「纹头脊」：两端以攀脊砌高、作钩子头，脊端翘起而形体低矮 */
@@ -366,6 +298,9 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
     group.add(mesh(bg, MAT.gableBoard, { name:'roofBarge', cast:false }));
   });
 
+}
+
+function addRoofEaveTiles(group, W, D, tileW, tileAmp, heightAt){
   /* ⑥ 檐口瓦当（筒瓦端头圆盘，实例化） */
   {
     const spacing = tileW;              // 与瓦垄同间距，瓦当才落在垄头上
@@ -451,6 +386,86 @@ export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
       group.add(dInst);
     }
   }
+
+}
+
+export function makeChineseRoof({ w, d, hRidge, ridgeLen, lift = 1.5,
+                           segX = 200, segZ = 120, mat = MAT.roof,
+                           tileW = 0.36, tileAmp = 0.055 }){
+  const W = w / 2, D = d / 2;
+  const L = Math.max(0.8, Math.min(ridgeLen / 2, W - 0.8));
+  const group = new THREE.Group();
+
+  /* ── 举折剖面 ──
+     中式屋面不是一条幂曲线，而是按檩位分段、逐段加陡的折线（举架：檐口最缓、近脊最陡）。
+     这里用四条折线段代替原来的 (1-t)^1.55：形状几乎一样，但"分片"是真的 ——
+     折点落在各檩位上，与下面的分片拓扑一致。
+     P_T 是从正脊量起的归一化进深，P_H 是同位置的高度比例（0=正脊、1=檐口）。 */
+  const P_T = [0, 0.25, 0.50, 0.75, 1.00];
+  const P_H = [1, 0.67241, 0.39655, 0.17241, 0];
+  const profile = (t)=>{
+    t = Math.max(0, Math.min(1, t));
+    for (let i = 0; i < P_T.length - 1; i++){
+      if (t <= P_T[i + 1]){
+        const k = (t - P_T[i]) / (P_T[i + 1] - P_T[i]);
+        return hRidge * (P_H[i] + (P_H[i + 1] - P_H[i]) * k);
+      }
+    }
+    return 0;
+  };
+  /* 歇山拓扑：正脊只到 x=±L；端坡（撒头）**不到脊** —— 它在 x=±L 处断开，
+     断口由竖直山花面封住（见 ⑤）。TS 是山花底的相对位置（0.5 = 正脊到檐口的一半）。
+       · 主坡：高度只随进深 z 变（沿 x 是一整片柱面）→ 平整的大坡。
+       · 撒头：高度只随 x 变，沿 x 也走同一条举折 → 与主坡在垂脊处**逐点同高**。 */
+  const TS = 0.5, zsG = TS * D, ysG = profile(TS);
+  const xHip = (t)=> t <= TS ? L : L + (W - L) * (t - TS) / (1 - TS);
+  const corner = (x, z)=> Math.pow(Math.min(1, Math.abs(x) / W) * Math.min(1, Math.abs(z) / D), 1.7);
+  const heightAt = (x, z)=>{
+    const ax = Math.abs(x), az = Math.abs(z), tz = Math.min(1, az / D);
+    const t = ax <= xHip(tz) ? tz
+            : TS + (1 - TS) * Math.min(1, (ax - L) / Math.max(0.001, W - L));
+    return profile(t) + lift * corner(x, z);      // 后一项 = 角部起翘
+  };
+
+  /* ① 屋面：**按举折分片的真拓扑** —— 主坡（正脊两侧）+ 撒头（两端坡）+ 竖直山花面。
+     主坡与撒头在垂脊处共用同一组 t 采样（tRows 里保证有一行正好落在 TS），
+     所以两者的边界**逐点重合**，垂脊正好压在那条接缝上，不会漏光。
+     瓦垄仍是同一张网格的顶点位移（零额外 draw call）：主坡随 x、撒头随 z，垄向与真实铺瓦一致。
+     靠近垂脊 0.28m 内把波纹收到 0 —— 瓦在这里本来就要裁齐，也让接缝两侧同高。 */
+  const tRows = [];
+  for (let i = 0; i <= segZ; i++) tRows.push(i / segZ);
+  if (!tRows.some(t => Math.abs(t - TS) < 1e-9)){ tRows.push(TS); tRows.sort((a, b)=> a - b); }
+  const hipFade = (d)=>{ const q = Math.max(0, Math.min(1, d / 0.28)); return q * q * (3 - 2 * q); };
+
+  addRoofSurfacePatches(group, W, D, L, profile, lift, corner, xHip, TS, tileAmp, tileW, hipFade, segX, mat, tRows);
+
+  /* ② 檐口封边（滴水瓦口）：沿四周向下拉一圈，让屋顶有厚度、不再"透视" */
+  const fasciaH = 0.38, N = 18;
+  const fv = [], fi = [];
+  const addStrip = (p1, p2)=>{
+    const y1 = heightAt(p1.x, p1.z), y2 = heightAt(p2.x, p2.z);
+    const b = fv.length / 3;
+    fv.push(p1.x, y1, p1.z,  p2.x, y2, p2.z,  p2.x, y2 - fasciaH, p2.z,  p1.x, y1 - fasciaH, p1.z);
+    fi.push(b, b+2, b+1,  b, b+3, b+2);
+  };
+  for (let s = 0; s < N; s++){
+    const t0 = s / N, t1 = (s + 1) / N;
+    const x0 = -W + 2*W*t0, x1 = -W + 2*W*t1;
+    const z0 = -D + 2*D*t0, z1 = -D + 2*D*t1;
+    addStrip({x:x0, z: D}, {x:x1, z: D});
+    addStrip({x:x1, z:-D}, {x:x0, z:-D});
+    addStrip({x:-W, z:z1}, {x:-W, z:z0});
+    addStrip({x: W, z:z0}, {x: W, z:z1});
+  }
+  const fGeo = new THREE.BufferGeometry();
+  fGeo.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
+  fGeo.setIndex(fi);
+  fGeo.computeVertexNormals();
+  group.add(mesh(fGeo, mat, { name:'eaveFascia' }));
+
+  addRoofRidgeAndGable(group, hRidge, W, D, L, xHip, TS, zsG, ysG, profile, lift, corner);
+
+  addRoofEaveTiles(group, W, D, tileW, tileAmp, heightAt);
 
   // 把屋面高度场导出：檐椽/斗拱/挂落等檐下构件必须贴着它定位，
   // 否则翼角起翘（本屋顶 lift=1.15）会把檐口抬高近 1 米，而固定高度的构件就会在四角悬空。

@@ -132,7 +132,7 @@
 /* 2026-11-29 bump v50→v51（polish5 真机自测）：新增 src/00e-selftest.js（?selftest=1 时才动态加载），MODULES 多一件。 */
 /* 2026-12-01 bump v51→v52：更新 docs/cover.jpg 封面图（夏晨高清纯净渲染）。 */
 /* 2026-12-02 bump v52→v53：新增 src/15f-flower-garden.js（马厩后花圃）；锦鲤游姿。 */
-const CACHE = 'suzhou-garden-v117';   // 2026-12-18 工程治理硬化批四十四：11-loop 拆出 11j-quality（MODULES 成员变化 119 件）⇒ 升桶 v116→v117；上一桶 v116 注释：2026-12-18 工程治理硬化批四十三：11-loop 拆出 11i-fwask（MODULES 成员变化 118 件）⇒ 升桶 v115→v116；上一桶 v115 注释：2026-12-18 工程治理硬化批四十二：11-loop 拆出 11h-guide（MODULES 成员变化 117 件）⇒ 升桶 v114→v115；上一桶 v114 注释：2026-12-18 工程治理硬化批四十一：11-loop 拆出 11g-reveal（MODULES 成员变化 116 件）⇒ 升桶 v113→v114；上一桶 v113 注释：2026-12-18 工程治理硬化批四十：16-actors 拆出 16s-actor-stage（MODULES 成员变化 115 件）⇒ 升桶 v112→v113；上一桶 v112 注释：2026-12-18 工程治理硬化批三十九：16-actors 拆出 16r-actor-rite（MODULES 成员变化 114 件）⇒ 升桶 v111→v112；上一桶 v111 注释：2026-12-18 工程治理硬化批三十八：16-actors 拆出 16q-actor-probe（MODULES 成员变化 113 件）⇒ 升桶 v110→v111；上一桶 v110 注释：2026-12-18 工程治理硬化批三十七：16-actors 拆出 16p-actor-homing（MODULES 成员变化 112 件）⇒ 升桶 v109→v110；上一桶 v109 注释：2026-12-18 工程治理硬化批三十六：16-actors 拆出 16o-actor-fidget（MODULES 成员变化 111 件）⇒ 升桶 v108→v109；上一桶 v108 注释：2026-12-18 工程治理硬化批三十五：16-actors 拆出 16n-actor-visit（MODULES 成员变化 110 件）⇒ 升桶 v107→v108；上一桶 v107 注释：2026-12-18 工程治理硬化批三十四：16-actors 拆出 16m-actor-pose（MODULES 成员变化 109 件）⇒ 升桶 v106→v107；上一桶 v106 注释：2026-12-18 工程治理硬化批三十三：16-actors 拆出 16l-actor-car（MODULES 成员变化 108 件）⇒ 升桶 v105→v106；上一桶 v105 注释：2026-12-18 工程治理硬化批三十二：16-actors 拆出 16k-actor-pair（MODULES 成员变化 107 件）⇒ 升桶 v104→v105；上一桶 v104 注释：2026-12-18 工程治理硬化批三十一：16-actors 拆出 16j-actor-route（MODULES 成员变化 106 件）⇒ 升桶 v103→v104；上一桶 v103 注释：2026-12-18 工程治理硬化批三十：16-actors 拆出 16i-actor-roster（MODULES 成员变化 105 件）⇒ 升桶 v102→v103；上一桶 v102 注释：2026-12-18 工程治理硬化批二十九：16-actors 拆出 16h-actor-load（MODULES 成员变化 104 件）⇒ 升桶 v101→v102；上一桶 v101 注释：2026-12-18 工程治理硬化批二十八：16-actors 拆出 16g-actor-swing（MODULES 成员变化 103 件）⇒ 升桶 v100→v101；上一桶 v100 注释：2026-12-18 工程治理硬化批二十七：16-actors 拆出 16f-actor-groom（MODULES 成员变化 102 件）⇒ 升桶 v99→v100；上一桶 v99 注释：2026-12-18 工程治理硬化批二十六：08b-figures 拆出 08m-figure-makers（MODULES 成员变化 101 件）⇒ 升桶 v98→v99；上一桶 v98 注释：2026-12-18 工程治理硬化批二十五：08b-figures 拆出 08l-figure-watchers（MODULES 成员变化 100 件）⇒ 升桶 v97→v98；上一桶 v97 注释：2026-12-18 工程治理硬化批二十四：08b-figures 拆出 08k-figure-dress（MODULES 成员变化 99 件）⇒ 升桶 v96→v97；上一桶 v96 注释：批二十三 08b-figures→08j-figure-acts；v95 批二十二 15c-horse-life→15k-horse-behavior；v94 批二十一 06l-orchard→06o-peach-tree；v93 批二十 12b-sky→12m-meteors；v92 批十九 15f→15j-garden-flora；v91 批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
+const CACHE = 'suzhou-garden-v126';   // 2026-12-25 批一百零六至一百零八：新增 11p/11q/11r（MODULES 132→135 件）⇒ 升桶 v125→v126；   // 2026-12-25 批一百零五：新增 8 个模块（11n-boot-warm.js 等，MODULES 131→132 件）⇒ 升桶 v124→v125；   // 2026-12-25 批一百零四：CACHE v123→v124（MODULES 130 件）   // 2026-12-25 批一百零四：新增 src/11l-hover.js 与 src/11m-garden-full.js（MODULES 成员变化 128 件）⇒ 升桶 v122→v123；   // 2026-12-25 批一百零三：新增 src/12n-env-math.js（MODULES 成员变化 126 件）⇒ 升桶 v121→v122；   // 2026-12-25 批一百零二：新增 src/11k-frame-stages.js（MODULES 成员变化 125 件）⇒ 升桶 v120→v121；上一桶 v120 注释：2026-12-25 批一百零二：新增 src/16v-actor-pose-tick.js 与 src/16w-actor-pose-actions.js（MODULES 成员变化 124 件）⇒ 升桶 v119→v120；上一桶 v119 注释：2026-12-24 批一百零一：新增 src/16t-actor-carriage.js 与 src/16u-actor-visit-phases.js（MODULES 成员变化 122 件）⇒ 升桶 v118→v119；上一桶 v118 注释：2026-12-24 批一百：新增 src/06o-peach-builders.js（MODULES 成员变化 120 件）⇒ 升桶 v117→v118；上一桶 v117 注释：2026-12-18 工程治理硬化批四十四：11-loop 拆出 11j-quality（MODULES 成员变化 119 件）⇒ 升桶 v116→v117；上一桶 v116 注释：2026-12-18 工程治理硬化批四十三：11-loop 拆出 11i-fwask（MODULES 成员变化 118 件）⇒ 升桶 v115→v116；上一桶 v115 注释：2026-12-18 工程治理硬化批四十二：11-loop 拆出 11h-guide（MODULES 成员变化 117 件）⇒ 升桶 v114→v115；上一桶 v114 注释：2026-12-18 工程治理硬化批四十一：11-loop 拆出 11g-reveal（MODULES 成员变化 116 件）⇒ 升桶 v113→v114；上一桶 v113 注释：2026-12-18 工程治理硬化批四十：16-actors 拆出 16s-actor-stage（MODULES 成员变化 115 件）⇒ 升桶 v112→v113；上一桶 v112 注释：2026-12-18 工程治理硬化批三十九：16-actors 拆出 16r-actor-rite（MODULES 成员变化 114 件）⇒ 升桶 v111→v112；上一桶 v111 注释：2026-12-18 工程治理硬化批三十八：16-actors 拆出 16q-actor-probe（MODULES 成员变化 113 件）⇒ 升桶 v110→v111；上一桶 v110 注释：2026-12-18 工程治理硬化批三十七：16-actors 拆出 16p-actor-homing（MODULES 成员变化 112 件）⇒ 升桶 v109→v110；上一桶 v109 注释：2026-12-18 工程治理硬化批三十六：16-actors 拆出 16o-actor-fidget（MODULES 成员变化 111 件）⇒ 升桶 v108→v109；上一桶 v108 注释：2026-12-18 工程治理硬化批三十五：16-actors 拆出 16n-actor-visit（MODULES 成员变化 110 件）⇒ 升桶 v107→v108；上一桶 v107 注释：2026-12-18 工程治理硬化批三十四：16-actors 拆出 16m-actor-pose（MODULES 成员变化 109 件）⇒ 升桶 v106→v107；上一桶 v106 注释：2026-12-18 工程治理硬化批三十三：16-actors 拆出 16l-actor-car（MODULES 成员变化 108 件）⇒ 升桶 v105→v106；上一桶 v105 注释：2026-12-18 工程治理硬化批三十二：16-actors 拆出 16k-actor-pair（MODULES 成员变化 107 件）⇒ 升桶 v104→v105；上一桶 v104 注释：2026-12-18 工程治理硬化批三十一：16-actors 拆出 16j-actor-route（MODULES 成员变化 106 件）⇒ 升桶 v103→v104；上一桶 v103 注释：2026-12-18 工程治理硬化批三十：16-actors 拆出 16i-actor-roster（MODULES 成员变化 105 件）⇒ 升桶 v102→v103；上一桶 v102 注释：2026-12-18 工程治理硬化批二十九：16-actors 拆出 16h-actor-load（MODULES 成员变化 104 件）⇒ 升桶 v101→v102；上一桶 v101 注释：2026-12-18 工程治理硬化批二十八：16-actors 拆出 16g-actor-swing（MODULES 成员变化 103 件）⇒ 升桶 v100→v101；上一桶 v100 注释：2026-12-18 工程治理硬化批二十七：16-actors 拆出 16f-actor-groom（MODULES 成员变化 102 件）⇒ 升桶 v99→v100；上一桶 v99 注释：2026-12-18 工程治理硬化批二十六：08b-figures 拆出 08m-figure-makers（MODULES 成员变化 101 件）⇒ 升桶 v98→v99；上一桶 v98 注释：2026-12-18 工程治理硬化批二十五：08b-figures 拆出 08l-figure-watchers（MODULES 成员变化 100 件）⇒ 升桶 v97→v98；上一桶 v97 注释：2026-12-18 工程治理硬化批二十四：08b-figures 拆出 08k-figure-dress（MODULES 成员变化 99 件）⇒ 升桶 v96→v97；上一桶 v96 注释：批二十三 08b-figures→08j-figure-acts；v95 批二十二 15c-horse-life→15k-horse-behavior；v94 批二十一 06l-orchard→06o-peach-tree；v93 批二十 12b-sky→12m-meteors；v92 批十九 15f→15j-garden-flora；v91 批十八 08-assemble→08i-hero-stale；v90 批十七 08c-aquatic→08h-aquatic-fauna；v89 批十六 14-props→14a-props-craft；v88 批十五 01-materials→01a-surface；v87 批十四 12a-presets→12l-time-season；v86 批十三；v85 批十二；v84 批十一 15e→15i
 /* 资产桶：**故意不带应用版本号**（它要跨应用版本存活，否则每次升版用户都得重下模型）；
    但它**自己带一个版本后缀** —— 改了任何一个模型文件就必须把这个后缀 +1，否则用户会一直
    吃旧的那份（`npm run check` 会替你盯着：GLBS 里的文件比 sw.js 新就报红）。 */
@@ -184,6 +184,7 @@ const MODULES = [
   './src/06l-orchard.js',
   './src/06m-banana.js',
   './src/06n-breath.js',
+  './src/06o-peach-builders.js',
   './src/06o-peach-tree.js',
   './src/07-ground.js',
   './src/07b-farwater.js',
@@ -215,6 +216,13 @@ const MODULES = [
   './src/11h-guide.js',
   './src/11i-fwask.js',
   './src/11j-quality.js',
+  './src/11k-frame-stages.js',
+  './src/11l-hover.js',
+  './src/11m-garden-full.js',
+  './src/11n-boot-warm.js',
+  './src/11p-postcard-preview.js',
+  './src/11q-pond-pointer.js',
+  './src/11r-koi-tune.js',
   './src/12-env.js',
   './src/12a-presets.js',
   './src/12b-sky.js',
@@ -229,6 +237,10 @@ const MODULES = [
   './src/12k-gates.js',
   './src/12l-time-season.js',
   './src/12m-meteors.js',
+  './src/12n-env-math.js',
+  './src/12o-env-ui.js',
+  './src/12p-env-controls.js',
+  './src/12q-env-reel.js',
   './src/13-preload.js',
   './src/14-props.js',
   './src/14a-props-craft.js',
@@ -264,6 +276,10 @@ const MODULES = [
   './src/16q-actor-probe.js',
   './src/16r-actor-rite.js',
   './src/16s-actor-stage.js',
+  './src/16t-actor-carriage.js',
+  './src/16u-actor-visit-phases.js',
+  './src/16v-actor-pose-tick.js',
+  './src/16w-actor-pose-actions.js',
   './src/2b-wind.js',
   './src/art-license.js',
   './src/main.js',

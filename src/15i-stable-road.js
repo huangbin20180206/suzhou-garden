@@ -254,26 +254,7 @@ export function prebuildStableRoadLamps(){
   return true;
 }
 
-export function makeStableRoad(){
-  const g = new THREE.Group();
-  /* ⚠️⚠️ 2026-10-20 v2（老黄 09:06："到院子这个端口的还是太乱，再修的好看一些"）：
-     上一版末点 (0.35,23.25) 仍**没对准门心**（月洞门圆心 x=0）—— 路歪 35cm 进门，
-     门前的铺装中心又接着往东漂（0.35→0.55），整组构图与门错位 ⇒ 读作"乱"。
-     本轮：路尾收到 **(0,24.55)**（与平台南沿齐平、正对门心 —— 末段转正南-北向，不再斜插进平台，见下方 ④c v3），门前铺装同步改为**中轴 x=0 的对称平台**
-     （见下方 ④c）。 */
-  const CP = STABLE_ROAD_PTS;
-  const curve = new THREE.CatmullRomCurve3(CP.map(p => new THREE.Vector3(p[0], 0, p[1])));
-  const HW = 0.86;                                 // 半宽 ⇒ 路宽 1.72m（单车道，够马车）
-  const r2 = mulberry32(20261012);                 // 私有流
-  const jit = (a, b) => a + r2() * (b - a);
-  const frameAt = (t) => {                          // 位置 + 切向 + 侧向（xz 平面）
-    const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-    const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-    return { p, tan: tan.clone().setY(0).normalize(), side };
-  };
-  const nrmTex = () => { const n = pavingNormalTex.clone(); n.needsUpdate = true;
-    n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(1, 1); return n; };
-
+function stableRoadBed(g, frameAt, hw, groundFn, nrmTex){
   /* ① 垫层（勾缝底）：一条跟着地形走的深色窄带 */
   {
     const N = 200, pos = [], uv = [], idx = [];
@@ -283,9 +264,9 @@ export function makeStableRoad(){
       if (prev) acc += p.distanceTo(prev);
       prev = p.clone();
       for (const s of [1, -1]){
-        const q = p.clone().addScaledVector(side, s * HW);
-        pos.push(q.x, groundHeight(q.x, q.z) + 0.045, q.z);
-        uv.push(s * HW / 2.6, acc / 2.6);
+        const q = p.clone().addScaledVector(side, s * hw);
+        pos.push(q.x, groundFn(q.x, q.z) + 0.045, q.z);
+        uv.push(s * hw / 2.6, acc / 2.6);
       }
     }
     for (let i = 0; i < N; i++){ const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -300,146 +281,9 @@ export function makeStableRoad(){
     registerWeatherRoles(mat, { snow: 1, wet: 1 });
     g.add(mesh(geo, mat, { name: 'stableRoadBed', cast: false, receive: true }));
   }
+}
 
-  let roadPavingMat = null;   // ④c 月洞门前补铺复用同一材质（见下）
-  /* ② 石板：**四个角落在曲线的 t 网格上**（不是"切向矩形"）——
-     切向矩形在弯道上会互相撞：每块都按自己那点的切线摆，弯内侧两块必然叠压/穿插
-     （第一版就是这样，近景判读"弯段错位、角部相互压叠"）。改成"两条弧上的点 + 侧向偏移"
-     以后，石板天然跟着弧走、相邻两块永远不重叠。
-     错缝：左右两条各自**不同的相位与步长** ⇒ 横向接缝不齐。 */
-  {
-    const pos = [], col = [], idx = [], L = curve.getLength();
-    const pushSlab = (t0, t1, sA, sB, tone) => {
-      const A2 = frameAt(t0), B2 = frameAt(t1);
-      /* ⚠️ 绕向：侧向量 side 与切向 tan 满足 side × tan = +y ⇒ 角按 (A·sA, A·sB, B·sB, B·sA)
-         且 sA < sB 时，顶面法线朝上（写反了顶面就朝下、从上看全黑）。 */
-      const corners = [
-        A2.p.clone().addScaledVector(A2.side, sA),
-        A2.p.clone().addScaledVector(A2.side, sB),
-        B2.p.clone().addScaledVector(B2.side, sB),
-        B2.p.clone().addScaledVector(B2.side, sA),
-      ];
-      const base = pos.length / 3;
-      for (const q of corners){
-        const gy = groundHeight(q.x, q.z);
-        pos.push(q.x, gy + 0.075, q.z);              // 顶（偶数索引）
-        pos.push(q.x, gy + 0.008, q.z);              // 底（奇数索引）——几乎贴到草面，消除"浮着"的台阶
-        /* 侧壁比顶面暗一档（0.78）：石板有厚度、有侧影 ⇒ 读作"石块"而不是"贴纸" */
-        col.push(tone, tone * 0.985, tone * 0.955, tone * 0.78, tone * 0.77, tone * 0.75);
-      }
-      idx.push(base + 0, base + 2, base + 4, base + 0, base + 4, base + 6);   // 顶面
-      for (let k = 0; k < 4; k++){
-        const a = base + k * 2, b = base + ((k + 1) % 4) * 2;
-        idx.push(a, b, b + 1, a, b + 1, a + 1);       // 四个侧面
-      }
-    };
-    /* ⚠️⚠️ 2026-10-20 重做铺法：两条 0.83m 宽的大板 → **三条错缝的小板**。
-       旧版每块 0.83m×0.55m，远看就是"几张白纸板铺在草上"（老黄："石板铺得太敷衍"）。
-       现在：① **三列**（每列 ~0.57m），列内石板长 0.30~0.46m；② 相邻行**错半块**（砖缝错缝）；
-       ③ 缝宽收到 1.5~3.2cm（旧的 3~7cm 露出的深色垫层读作"黑沟"）；
-       ④ 材质基色 0xFFFFFF → 0xC9C3B4（石材灰；顶点色 0.58~1.0 再乘上去）——
-          纯白 + 顶面高光 = "泡沫板"，石材灰才是石头。
-       ⑤ 石板厚度 0.056 → 0.075m、侧壁更暗（0.88 → 0.78）⇒ 有份量，不是"贴纸"。
-       ⚠️ 纵缝：两条列边固定在 ±0.02/±0.59/±1.16 附近，只有**最外沿**吃抖动
-          （外沿内收 = "乱石"的不规则边；内侧整齐才像"一条路"）。 */
-    const LANES = 3;
-    const laneEdge = (k) => -HW + 0.02 + (2 * HW - 0.04) * (k / LANES);   // k=0..LANES
-    for (let k = 0; k < LANES; k++){
-      const inner = laneEdge(k) + (k > 0 ? 0.018 : 0);
-      const outer = laneEdge(k + 1) - (k < LANES - 1 ? 0.018 : 0);
-      const outerIsEdge = (k === 0 || k === LANES - 1);
-      let d = jit(0.02, 0.26) + k * 0.13;            // 各列相位不同 ⇒ 横向接缝不齐（别在路头留空档）
-      while (d < L - 0.30){
-        const len = jit(0.30, 0.46);
-        const t0 = d / L, t1 = Math.min(1, (d + len) / L);
-        const jitter = outerIsEdge ? jit(0.0, 0.055) : jit(-0.012, 0.012);
-        const a = (k === LANES - 1) ? outer + jitter : outer;   // 只有最外列的外沿吃抖动
-        const b = (k === 0) ? inner - jitter : inner;
-        const sA = Math.min(a, b), sB = Math.max(a, b);
-        if (sB - sA > 0.16) pushSlab(t0, t1, sA + 0.008, sB - 0.008, jit(0.62, 1.0));
-        d += len + jit(0.015, 0.032);                // 缝宽 1.5~3.2cm
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx); geo.computeVertexNormals();
-    /* ⚠️ 2026-10-20：基色 0xFFFFFF → 0xC9C3B4（石材灰）。纯白 + 顶点色高光 = "泡沫板"。 */
-    const mat = new THREE.MeshStandardMaterial({ normalMap: nrmTex(), color: 0xAFA99C,
-      vertexColors: true, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
-    registerWeatherRoles(mat, { snow: 1, wet: 1 });
-    roadPavingMat = mat;
-    /* ⚠️ **石板要投影**（cast:true）：阴影图的唯一一次渲染发生在延迟批之后的首帧，
-       而本函数就在延迟批里跑 ⇒ 影子会正确落进那张图。不投影时近景判读是"纸片浮贴在地面上"，
-       投影是"石块落在地上"最便宜的一步（近景图判读反复点到"缺接触阴影"）。 */
-    g.add(mesh(geo, mat, { name: 'stableRoad', cast: true, receive: true }));
-  }
-
-  /* ③ 两侧卵石镶边：**两排**低模鹅卵石（压扁的球）密排成带（第一版步长 0.30 太稀，
-     近景判读"间隔点状、不成带"⇒ 收到 0.19 并铺两排），逐颗抖色调/大小。 */
-  {
-    const proto = new THREE.SphereGeometry(1, 6, 4);
-    const parts = [];
-    const L = curve.getLength(), step = 0.19;
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new THREE.Vector3(), PP = new THREE.Vector3();
-    for (let d = 0; d < L; d += step){
-      const { p, tan, side } = frameAt(Math.min(0.999, d / L));
-      for (const s of [1, -1]){
-        for (const row of [0.095, 0.225]){           // 两排：紧贴石板边外侧 + 外面一排
-                                             // ⚠️ 内排不能贴太近：卵石半径最大 0.092，靠到
-                                             // HW+0.055 时它的内缘会压到石板上（近景判读"个别卵石
-                                             // 与石板边重叠穿插"）。0.095 − 0.092 = +0.003 刚好在外。
-          const q = p.clone().addScaledVector(side, s * (HW + row + jit(-0.02, 0.02)))
-                            .addScaledVector(tan, jit(-0.055, 0.055));
-          const r = jit(0.044, 0.092), tone = jit(0.46, 1.05);
-          /* ⚠️ 2026-10-20（④c v2 门前平台落地后补）：路尾这段的卵石会正好落在平台
-             石板上面 —— 出图读作"石板里嵌卵石"。落在平台矩形（|x|<2.0、z∈[23.10,24.55]，v3 平台南延后同步放大）
-             内的卵石直接跳过；jit 已照常消耗 ⇒ 其余卵石的抖动序列不变、位置可复现。 */
-          if (Math.abs(q.x) < 2.10 && q.z > 23.05 && q.z < 24.60) continue;
-          const gg = proto.clone();
-          const cAttr = new Float32Array(gg.attributes.position.count * 3);
-          for (let i = 0; i < cAttr.length; i += 3){
-            const j2 = jit(-0.06, 0.06);                 // 逐顶点微抖 ⇒ 不是一颗颗纯色球
-            cAttr[i] = tone + j2; cAttr[i+1] = (tone + j2) * 0.99; cAttr[i+2] = (tone + j2) * 0.95;
-          }
-          gg.setAttribute('color', new THREE.Float32BufferAttribute(cAttr, 3));
-          PP.set(q.x, groundHeight(q.x, q.z) + r * 0.34, q.z);
-          Q.setFromEuler(new THREE.Euler(0, jit(0, 6.28), 0));
-          SC.set(r, r * 0.5, r);
-          M.compose(PP, Q, SC);
-          gg.applyMatrix4(M);                         // 合并前把世界变换烘进几何
-          parts.push(gg);
-        }
-      }
-    }
-    const geo = mergeGeometries(parts, false);
-    parts.forEach(x => x.dispose());
-    proto.dispose();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8E8B84, vertexColors: true,
-                                                 roughness: 0.96, metalness: 0.0 });
-    registerWeatherRoles(mat, { snow: 1, wet: 1 });
-    g.add(mesh(geo, mat, { name: 'stableRoadPebble', cast: false, receive: true }));
-  }
-
-  /* ── ②b 院门口铺装（2026-10-20 重做）──────────────────────────────────────────
-     现象（老黄："连接马厩和院子的那条石板路的两端……石板铺的太敷衍了"）：
-     旧版这里是"一块块 1.8m×0.5m 的大板"扇形排开 —— 一块板比一张桌子还大，
-     板与板之间留 3~7cm 的缝、底下是深色垫层 ⇒ 远看像**几张白纸板摊在草地上**。
-     本轮改成**正��的"横排错缝"铺装**（苏州"乱石路"的常规做法）：
-       · 沿 z 从门槛线 Z0=2.30 一路铺到路头 Z1=4.20，共 5 横排；
-       · 每排按该处宽度（门口 3.6m → 路宽 1.72m）切成 1~3 块，板长 ~0.6m；
-       · 相邻排**错半块**（砖缝错缝）⇒ 不会有贯通的直缝；
-       · 缝宽 2cm，垫层是灰浆色 ⇒ 缝里露出的不再是"黑沟"；
-       · 门口加一条**门槛石**（横贯门洞 3.5m），两侧加**路牙石**与卵石镶边接上。
-     ⚠️ 顶面 +0.072（比主路石板 0.075 低 3mm）：与主路首尾重叠处由主路压住，不打架。 */
-  {
-    const Z0 = 2.30, Z1 = 4.45;        // 门槛内缘 → 压过路头（与主路首排重叠，不露垫层）
-    const W0 = 1.80, W1 = HW;          // 门洞半开口 → 路半宽
-    const apronW = (z) => {
-      if (z <= 2.95) return W0;
-      const u = Math.min(1, (z - 2.95) / (Z1 - 2.95));
-      return W0 + (W1 - W0) * (u * u * (3 - 2 * u));   // smoothstep：口部收得柔，不像被切了角
-    };
+function stableGateApronSlabs(g, apronW, groundFn, nrmTex, jit, Z0, Z1, W){
     /* 垫层（与 ① 同色同厚）：跟着宽度变化的一条窄带 */
     {
       const N = 26, pos = [], uv = [], idx = [];
@@ -451,7 +295,7 @@ export function makeStableRoad(){
         const w = apronW(z);
         for (const s of [1, -1]){
           const x = 40.0 + s * w;
-          pos.push(x, groundHeight(x, z) + 0.045, z);
+          pos.push(x, groundFn(x, z) + 0.045, z);
           uv.push(s * w / 2.6, acc / 2.6);
         }
       }
@@ -471,7 +315,7 @@ export function makeStableRoad(){
       const pushQuad = (x0, x1, z0, z1, tone) => {   // x1 > x0
         const base = pos.length / 3;
         for (const [x, z] of [[x1, z0], [x0, z0], [x0, z1], [x1, z1]]){
-          const gy = groundHeight(x, z);
+          const gy = groundFn(x, z);
           pos.push(x, gy + 0.072, z);
           pos.push(x, gy + 0.008, z);
           col.push(tone, tone * 0.985, tone * 0.955, tone * 0.78, tone * 0.77, tone * 0.75);
@@ -507,10 +351,13 @@ export function makeStableRoad(){
       registerWeatherRoles(mat, { snow: 1, wet: 1 });
       g.add(mesh(geo, mat, { name: 'stableGateSlab', cast: true, receive: true }));
     }
+}
+
+function stableGateApronEdges(g, apronW, groundFn, jit, Z0, Z1){
     /* 门槛石：横贯门洞的一条长石 —— 把"门线"说清楚，也是下马处该有的东西 */
     {
       const sill = mesh(box(3.44, 0.17, 0.46), MAT.stoneDark, { name: 'stableGateSill', cast: true, receive: true });
-      sill.position.set(40.0, groundHeight(40.0, 2.44) + 0.075, 2.44);
+      sill.position.set(40.0, groundFn(40.0, 2.44) + 0.075, 2.44);
       g.add(sill);
     }
     /* 路牙石：两侧各三块，与卵石镶边接上（"这条路是砌出来的"，不是"草地上贴了块板"） */
@@ -520,7 +367,7 @@ export function makeStableRoad(){
           const z = 3.05 + i * 0.46;
           const w = apronW(z);
           const k = mesh(box(0.20, 0.20, 0.42), MAT.stoneDark, { name: 'stableGateKerb', cast: true, receive: true });
-          k.position.set(40.0 + s * (w + 0.10), groundHeight(40.0 + s * (w + 0.10), z) + 0.05, z);
+          k.position.set(40.0 + s * (w + 0.10), groundFn(40.0 + s * (w + 0.10), z) + 0.05, z);
           k.rotation.y = jit(-0.03, 0.03);
           g.add(k);
         }
@@ -545,7 +392,7 @@ export function makeStableRoad(){
               cAttr[i] = tone + j2; cAttr[i + 1] = (tone + j2) * 0.99; cAttr[i + 2] = (tone + j2) * 0.95;
             }
             gg.setAttribute('color', new THREE.Float32BufferAttribute(cAttr, 3));
-            PP.set(qx, groundHeight(qx, qz) + rr2 * 0.34, qz);
+            PP.set(qx, groundFn(qx, qz) + rr2 * 0.34, qz);
             Q.setFromEuler(new THREE.Euler(0, jit(0, 6.28), 0));
             SC.set(rr2, rr2 * 0.5, rr2);
             M.compose(PP, Q, SC);
@@ -562,8 +409,161 @@ export function makeStableRoad(){
       registerWeatherRoles(mat, { snow: 1, wet: 1 });
       g.add(mesh(geo, mat, { name: 'stableGatePebble', cast: false, receive: true }));
     }
+}
+
+function stableRoadApron(g, hw, groundFn, nrmTex, jit){
+  /* ── ②b 院门口铺装（2026-10-20 重做）──────────────────────────────────────────
+     现象（老黄："连接马厩和院子的那条石板路的两端……石板铺的太敷衍了"）：
+     旧版这里是"一块块 1.8m×0.5m 的大板"扇形排开 —— 一块板比一张桌子还大，
+     板与板之间留 3~7cm 的缝、底下是深色垫层 ⇒ 远看像**几张白纸板摊在草地上**。
+     本轮改成**正��的"横排错缝"铺装**（苏州"乱石路"的常规做法）：
+       · 沿 z 从门槛线 Z0=2.30 一路铺到路头 Z1=4.20，共 5 横排；
+       · 每排按该处宽度（门口 3.6m → 路宽 1.72m）切成 1~3 块，板长 ~0.6m；
+       · 相邻排**错半块**（砖缝错缝）⇒ 不会有贯通的直缝；
+       · 缝宽 2cm，垫层是灰浆色 ⇒ 缝里露出的不再是"黑沟"；
+       · 门口加一条**门槛石**（横贯门洞 3.5m），两侧加**路牙石**与卵石镶边接上。
+     ⚠️ 顶面 +0.072（比主路石板 0.075 低 3mm）：与主路首尾重叠处由主路压住，不打架。 */
+  {
+    const Z0 = 2.30, Z1 = 4.45, W = 2.0;        // 门槛内缘 → 压过路头（与主路首排重叠，不露垫层）
+    const W0 = 1.80, W1 = hw;          // 门洞半开口 → 路半宽
+    const apronW = (z) => {
+      if (z <= 2.95) return W0;
+      const u = Math.min(1, (z - 2.95) / (Z1 - 2.95));
+      return W0 + (W1 - W0) * (u * u * (3 - 2 * u));   // smoothstep：口部收得柔，不像被切了角
+    };
+    stableGateApronSlabs(g, apronW, groundFn, nrmTex, jit, Z0, Z1, W);
+    stableGateApronEdges(g, apronW, groundFn, jit, Z0, Z1);
+  }
+}
+
+function stableRoadPebbles(g, curve, frameAt, hw, groundFn, jit){
+  /* ③ 两侧卵石镶边：**两排**低模鹅卵石（压扁的球）密排成带（第一版步长 0.30 太稀，
+     近景判读"间隔点状、不成带"⇒ 收到 0.19 并铺两排），逐颗抖色调/大小。 */
+  {
+    const proto = new THREE.SphereGeometry(1, 6, 4);
+    const parts = [];
+    const L = curve.getLength(), step = 0.19;
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new THREE.Vector3(), PP = new THREE.Vector3();
+    for (let d = 0; d < L; d += step){
+      const { p, tan, side } = frameAt(Math.min(0.999, d / L));
+      for (const s of [1, -1]){
+        for (const row of [0.095, 0.225]){           // 两排：紧贴石板边外侧 + 外面一排
+                                             // ⚠️ 内排不能贴太近：卵石半径最大 0.092，靠到
+                                             // hw+0.055 时它的内缘会压到石板上（近景判读"个别卵石
+                                             // 与石板边重叠穿插"）。0.095 − 0.092 = +0.003 刚好在外。
+          const q = p.clone().addScaledVector(side, s * (hw + row + jit(-0.02, 0.02)))
+                            .addScaledVector(tan, jit(-0.055, 0.055));
+          const r = jit(0.044, 0.092), tone = jit(0.46, 1.05);
+          /* ⚠️ 2026-10-20（④c v2 门前平台落地后补）：路尾这段的卵石会正好落在平台
+             石板上面 —— 出图读作"石板里嵌卵石"。落在平台矩形（|x|<2.0、z∈[23.10,24.55]，v3 平台南延后同步放大）
+             内的卵石直接跳过；jit 已照常消耗 ⇒ 其余卵石的抖动序列不变、位置可复现。 */
+          if (Math.abs(q.x) < 2.10 && q.z > 23.05 && q.z < 24.60) continue;
+          const gg = proto.clone();
+          const cAttr = new Float32Array(gg.attributes.position.count * 3);
+          for (let i = 0; i < cAttr.length; i += 3){
+            const j2 = jit(-0.06, 0.06);                 // 逐顶点微抖 ⇒ 不是一颗颗纯色球
+            cAttr[i] = tone + j2; cAttr[i+1] = (tone + j2) * 0.99; cAttr[i+2] = (tone + j2) * 0.95;
+          }
+          gg.setAttribute('color', new THREE.Float32BufferAttribute(cAttr, 3));
+          PP.set(q.x, groundFn(q.x, q.z) + r * 0.34, q.z);
+          Q.setFromEuler(new THREE.Euler(0, jit(0, 6.28), 0));
+          SC.set(r, r * 0.5, r);
+          M.compose(PP, Q, SC);
+          gg.applyMatrix4(M);                         // 合并前把世界变换烘进几何
+          parts.push(gg);
+        }
+      }
+    }
+    const geo = mergeGeometries(parts, false);
+    parts.forEach(x => x.dispose());
+    proto.dispose();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8E8B84, vertexColors: true,
+                                                 roughness: 0.96, metalness: 0.0 });
+    registerWeatherRoles(mat, { snow: 1, wet: 1 });
+    g.add(mesh(geo, mat, { name: 'stableRoadPebble', cast: false, receive: true }));
+  }
+}
+
+function stableRoadSurface(g, curve, frameAt, hw, groundFn, nrmTex, jit){
+  let roadPavingMat = null;   // ④c 月洞门前补铺复用同一材质（见下）
+  /* ② 石板：**四个角落在曲线的 t 网格上**（不是"切向矩形"）——
+     切向矩形在弯道上会互相撞：每块都按自己那点的切线摆，弯内侧两块必然叠压/穿插
+     （第一版就是这样，近景判读"弯段错位、角部相互压叠"）。改成"两条弧上的点 + 侧向偏移"
+     以后，石板天然跟着弧走、相邻两块永远不重叠。
+     错缝：左右两条各自**不同的相位与步长** ⇒ 横向接缝不齐。 */
+  {
+    const pos = [], col = [], idx = [], L = curve.getLength();
+    const pushSlab = (t0, t1, sA, sB, tone) => {
+      const A2 = frameAt(t0), B2 = frameAt(t1);
+      /* ⚠️ 绕向：侧向量 side 与切向 tan 满足 side × tan = +y ⇒ 角按 (A·sA, A·sB, B·sB, B·sA)
+         且 sA < sB 时，顶面法线朝上（写反了顶面就朝下、从上看全黑）。 */
+      const corners = [
+        A2.p.clone().addScaledVector(A2.side, sA),
+        A2.p.clone().addScaledVector(A2.side, sB),
+        B2.p.clone().addScaledVector(B2.side, sB),
+        B2.p.clone().addScaledVector(B2.side, sA),
+      ];
+      const base = pos.length / 3;
+      for (const q of corners){
+        const gy = groundFn(q.x, q.z);
+        pos.push(q.x, gy + 0.075, q.z);              // 顶（偶数索引）
+        pos.push(q.x, gy + 0.008, q.z);              // 底（奇数索引）——几乎贴到草面，消除"浮着"的台阶
+        /* 侧壁比顶面暗一档（0.78）：石板有厚度、有侧影 ⇒ 读作"石块"而不是"贴纸" */
+        col.push(tone, tone * 0.985, tone * 0.955, tone * 0.78, tone * 0.77, tone * 0.75);
+      }
+      idx.push(base + 0, base + 2, base + 4, base + 0, base + 4, base + 6);   // 顶面
+      for (let k = 0; k < 4; k++){
+        const a = base + k * 2, b = base + ((k + 1) % 4) * 2;
+        idx.push(a, b, b + 1, a, b + 1, a + 1);       // 四个侧面
+      }
+    };
+    /* ⚠️⚠️ 2026-10-20 重做铺法：两条 0.83m 宽的大板 → **三条错缝的小板**。
+       旧版每块 0.83m×0.55m，远看就是"几张白纸板铺在草上"（老黄："石板铺得太敷衍"）。
+       现在：① **三列**（每列 ~0.57m），列内石板长 0.30~0.46m；② 相邻行**错半块**（砖缝错缝）；
+       ③ 缝宽收到 1.5~3.2cm（旧的 3~7cm 露出的深色垫层读作"黑沟"）；
+       ④ 材质基色 0xFFFFFF → 0xC9C3B4（石材灰；顶点色 0.58~1.0 再乘上去）——
+          纯白 + 顶面高光 = "泡沫板"，石材灰才是石头。
+       ⑤ 石板厚度 0.056 → 0.075m、侧壁更暗（0.88 → 0.78）⇒ 有份量，不是"贴纸"。
+       ⚠️ 纵缝：两条列边固定在 ±0.02/±0.59/±1.16 附近，只有**最外沿**吃抖动
+          （外沿内收 = "乱石"的不规则边；内侧整齐才像"一条路"）。 */
+    const LANES = 3;
+    const laneEdge = (k) => -hw + 0.02 + (2 * hw - 0.04) * (k / LANES);   // k=0..LANES
+    for (let k = 0; k < LANES; k++){
+      const inner = laneEdge(k) + (k > 0 ? 0.018 : 0);
+      const outer = laneEdge(k + 1) - (k < LANES - 1 ? 0.018 : 0);
+      const outerIsEdge = (k === 0 || k === LANES - 1);
+      let d = jit(0.02, 0.26) + k * 0.13;            // 各列相位不同 ⇒ 横向接缝不齐（别在路头留空档）
+      while (d < L - 0.30){
+        const len = jit(0.30, 0.46);
+        const t0 = d / L, t1 = Math.min(1, (d + len) / L);
+        const jitter = outerIsEdge ? jit(0.0, 0.055) : jit(-0.012, 0.012);
+        const a = (k === LANES - 1) ? outer + jitter : outer;   // 只有最外列的外沿吃抖动
+        const b = (k === 0) ? inner - jitter : inner;
+        const sA = Math.min(a, b), sB = Math.max(a, b);
+        if (sB - sA > 0.16) pushSlab(t0, t1, sA + 0.008, sB - 0.008, jit(0.62, 1.0));
+        d += len + jit(0.015, 0.032);                // 缝宽 1.5~3.2cm
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    /* ⚠️ 2026-10-20：基色 0xFFFFFF → 0xC9C3B4（石材灰）。纯白 + 顶点色高光 = "泡沫板"。 */
+    const mat = new THREE.MeshStandardMaterial({ normalMap: nrmTex(), color: 0xAFA99C,
+      vertexColors: true, roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide });
+    registerWeatherRoles(mat, { snow: 1, wet: 1 });
+    roadPavingMat = mat;
+    /* ⚠️ **石板要投影**（cast:true）：阴影图的唯一一次渲染发生在延迟批之后的首帧，
+       而本函数就在延迟批里跑 ⇒ 影子会正确落进那张图。不投影时近景判读是"纸片浮贴在地面上"，
+       投影是"石块落在地上"最便宜的一步（近景图判读反复点到"缺接触阴影"）。 */
+    g.add(mesh(geo, mat, { name: 'stableRoad', cast: true, receive: true }));
   }
 
+  stableRoadPebbles(g, curve, frameAt, hw, groundFn, jit);
+  return roadPavingMat;
+}
+
+function stableRoadLanterns(g, curve, groundFn){
   /* ── ④ 路旁石灯笼（2026-10-17 · 老黄："石灯笼可以放在马厩到院子的这条石板路两侧，
      每一段距离放一对，毕竟还有晚上进出的需求"）────────────────────────────────────
      原摆位（池北岸 (4.0,−3.8) 单独一盏，08c-aquatic 里）**撤掉**，资产改在这里复用到路上。
@@ -582,7 +582,7 @@ export function makeStableRoad(){
        而手机端那个浮动按钮要飞到一个具体近前。锚点取第一对（离院门最近的一对）。 */
     const anchor = new THREE.Object3D();
     anchor.name = 'stoneLanternAnchor';
-    anchor.position.set(spots[0].x, groundHeight(spots[0].x, spots[0].z) + 0.70, spots[0].z);
+    anchor.position.set(spots[0].x, groundFn(spots[0].x, spots[0].z) + 0.70, spots[0].z);
     g.add(anchor);
     console.log('[路旁石灯笼] 桩位：' + spots.map(s => '(' + s.x.toFixed(1) + ',' + s.z.toFixed(1) + ')').join(' '));
     loadAssetOnce('assets/stone-lantern.glb', 1.05, (srcL)=>{
@@ -598,7 +598,7 @@ export function makeStableRoad(){
       const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(),
             S4 = new THREE.Vector3(1, 1, 1), P4 = new THREE.Vector3();
       for (const st of spots){
-        const base = groundHeight(st.x, st.z);
+        const base = groundFn(st.x, st.z);
         const h = new THREE.Group();
         h.position.set(st.x, base - 0.010, st.z);
         h.rotation.y = st.ry;
@@ -631,6 +631,9 @@ export function makeStableRoad(){
     console.log('[路旁石灯笼] 真光源由 prebuildStableRoadLamps 预建（roadLights=' +
       worldLights.filter(L => L.userData.road).length + ' 盏）');
   }
+}
+
+function stableRoadLanding(g, groundFn, roadPavingMat, jit){
   /* ── ④c 月洞门前铺装（2026-10-20 重做 v2）───────────────────────────────────────
      v1（同日早）仍歪：路尾 x=0.35 本身没对准门心（月洞门圆心 x=0），铺装中心又接着
      往东漂（0.35→0.55）⇒ 整组构图与门错位 35~55cm，加上错缝抖动 ⇒ 读作"乱"（老黄 09:06）。
@@ -657,7 +660,7 @@ export function makeStableRoad(){
         const bx = -W - 0.01 + (W * 2 + 0.02) * (i / NX);
         const bz = Z0 - 0.01 + (Z1 - Z0 + 0.02) * (j / NZ);
         const edge = (i === 0 || j === 0 || i === NX || j === NZ);
-        bp.push(bx, groundHeight(bx, bz) + (edge ? 0.008 : 0.050), bz);
+        bp.push(bx, groundFn(bx, bz) + (edge ? 0.008 : 0.050), bz);
       }
       for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++){
         const a = j * (NX + 1) + i;
@@ -675,7 +678,7 @@ export function makeStableRoad(){
     const pushQuad = (x0, x1, z0, z1, tone) => {
       const base = pos.length / 3;
       for (const [x, z] of [[x1, z0], [x0, z0], [x0, z1], [x1, z1]]){
-        const gy2 = groundHeight(x, z);
+        const gy2 = groundFn(x, z);
         pos.push(x, gy2 + 0.072, z);
         pos.push(x, gy2 + 0.008, z);
         col.push(tone, tone * 0.985, tone * 0.955, tone * 0.78, tone * 0.77, tone * 0.75);
@@ -709,11 +712,13 @@ export function makeStableRoad(){
     for (const s of [1, -1]){
       const kx = s * (W + 0.09), kz = (Z0 + Z1) / 2;
       const k = mesh(box(0.18, 0.16, Z1 - Z0), MAT.stoneDark, { name: 'gateKerb', cast: true, receive: true });
-      k.position.set(kx, groundHeight(kx, kz) + 0.048, kz);
+      k.position.set(kx, groundFn(kx, kz) + 0.048, kz);
       g.add(k);
     }
   }
+}
 
+function stableRoadLions(g, groundFn){
   /* ── ⑤ 园墙南月洞门口石狮一对（2026-10-18 建 · 2026-10-19 改址 · 2026-10-20 挪近贴墙）──
      【当前桩位】x=±2.55、z=23.25（背贴墙，见下方 2026-10-20 注）；下文旧段落里的 z=23.9 是历史桩位。
      规矩（维基"石狮子"条）："从大门里出来时雄在左、雌在右"；雄右前爪踩绣球、雌左前爪抚幼狮。
@@ -746,7 +751,7 @@ export function makeStableRoad(){
       loadAssetOnce(st.url, 1.08, (src)=>{
         const h = new THREE.Group();
         h.name = st.name;
-        h.position.set(st.x, groundHeight(st.x, st.z) - 0.01, st.z);
+        h.position.set(st.x, groundFn(st.x, st.z) - 0.01, st.z);
         h.rotation.y = 0;                       // 扫描狮脸朝 +z（南）迎客，见上方注释
         h.add(src.clone(true));
         g.add(h);
@@ -754,6 +759,34 @@ export function makeStableRoad(){
       });
     }
   }
+}
+
+export function makeStableRoad(){
+  const g = new THREE.Group();
+  /* ⚠️⚠️ 2026-10-20 v2（老黄 09:06："到院子这个端口的还是太乱，再修的好看一些"）：
+     上一版末点 (0.35,23.25) 仍**没对准门心**（月洞门圆心 x=0）—— 路歪 35cm 进门，
+     门前的铺装中心又接着往东漂（0.35→0.55），整组构图与门错位 ⇒ 读作"乱"。
+     本轮：路尾收到 **(0,24.55)**（与平台南沿齐平、正对门心 —— 末段转正南-北向，不再斜插进平台，见下方 ④c v3），门前铺装同步改为**中轴 x=0 的对称平台**
+     （见下方 ④c）。 */
+  const CP = STABLE_ROAD_PTS;
+  const curve = new THREE.CatmullRomCurve3(CP.map(p => new THREE.Vector3(p[0], 0, p[1])));
+  const HW = 0.86;                                 // 半宽 ⇒ 路宽 1.72m（单车道，够马车）
+  const r2 = mulberry32(20261012);                 // 私有流
+  const jit = (a, b) => a + r2() * (b - a);
+  const frameAt = (t) => {                          // 位置 + 切向 + 侧向（xz 平面）
+    const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
+    const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    return { p, tan: tan.clone().setY(0).normalize(), side };
+  };
+  const nrmTex = () => { const n = pavingNormalTex.clone(); n.needsUpdate = true;
+    n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(1, 1); return n; };
+
+  stableRoadBed(g, frameAt, HW, groundHeight, nrmTex);   // 批八十七：原垫层段抽为同文件私有 helper
+  const roadPavingMat = stableRoadSurface(g, curve, frameAt, HW, groundHeight, nrmTex, jit);
+  stableRoadApron(g, HW, groundHeight, nrmTex, jit);   // 批八十九：院门口铺装抽成同文件 helper
+  stableRoadLanterns(g, curve, groundHeight);
+  stableRoadLanding(g, groundHeight, roadPavingMat, jit);
+  stableRoadLions(g, groundHeight);
   /* 石板开投影之后，投射物集合变了 ⇒ 置脏让它进那张**静态**阴影图（11-loop 的收尾也会刷一次，
      这里显式做一道保险：本函数在延迟批里跑，顺序一旦被改动，石板就会"没有接触阴影"）。 */
   markCasterBoxDirty();

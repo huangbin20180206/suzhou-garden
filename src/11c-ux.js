@@ -530,46 +530,7 @@ function initSceneBar({ Snd, toggleShortcuts }){
     toast(`${sc.label} · ${sc.desc}`);
   };
 
-  for (const sc of CURATED_SCENES){
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.scene = sc.id;
-    b.textContent = sc.label;
-    b.title = sc.desc;
-    b.addEventListener('click', () => applyCuratedScene(sc.id));
-    sceneBtns.set(sc.id, b);
-    body.appendChild(b);
-  }
-
-  const sep = document.createElement('span');
-  sep.className = 'ux-sb-sep';
-  sep.setAttribute('aria-hidden', 'true');
-  body.appendChild(sep);
-
-  const mkQuick = (label, title, onClick) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    if (title) b.title = title;
-    b.addEventListener('click', onClick);
-    body.appendChild(b);
-    return b;
-  };
-  const walkQuick = mkQuick('漫游', '第一人称漫游（WASD）', () => {
-    envEl?.querySelector('button[data-act="walk"]')?.click();
-    setTimeout(syncQuick, 0);
-  });
-  const soundQuick = mkQuick('音景', '开关环境音景（M）', () => {
-    envEl?.querySelector('button[data-act="sound"]')?.click();
-    setTimeout(syncQuick, 0);
-  });
-  const setZen = (on) => {
-    const next = !!on;
-    document.body.classList.toggle('ux-zen', next);
-    if (next) toast('已进入纯净观景（按 U 或 Esc 退出）', 2200);
-  };
-  mkQuick('纯净', '隐藏全部界面，沉浸观景（U）', () => setZen(!document.body.classList.contains('ux-zen')));
-  mkQuick('?', '快捷键说明（?）', () => toggleShortcuts());
+  const { walkQuick, soundQuick, setZen } = appendSceneControls(body, sceneBtns, applyCuratedScene, envEl, syncQuick, toggleShortcuts);
 
   bar.appendChild(body);
   document.body.appendChild(bar);
@@ -637,6 +598,51 @@ function initSceneBar({ Snd, toggleShortcuts }){
     setTimeout(syncQuick, 0);
   }, true);
   syncQuick();
+}
+
+/* 把场景按钮和快捷按钮集中装配：行为只依赖调用方明确传入的节点与回调，initSceneBar 不再同时承担整段 DOM 组装。 */
+function appendSceneControls(body, sceneBtns, applyCuratedScene, envEl, syncQuick, toggleShortcuts){
+  for (const sc of CURATED_SCENES){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.scene = sc.id;
+    b.textContent = sc.label;
+    b.title = sc.desc;
+    b.addEventListener('click', () => applyCuratedScene(sc.id));
+    sceneBtns.set(sc.id, b);
+    body.appendChild(b);
+  }
+
+  const sep = document.createElement('span');
+  sep.className = 'ux-sb-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  body.appendChild(sep);
+
+  const mkQuick = (label, title, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener('click', onClick);
+    body.appendChild(b);
+    return b;
+  };
+  const walkQuick = mkQuick('漫游', '第一人称漫游（WASD）', () => {
+    envEl?.querySelector('button[data-act="walk"]')?.click();
+    setTimeout(syncQuick, 0);
+  });
+  const soundQuick = mkQuick('音景', '开关环境音景（M）', () => {
+    envEl?.querySelector('button[data-act="sound"]')?.click();
+    setTimeout(syncQuick, 0);
+  });
+  const setZen = (on) => {
+    const next = !!on;
+    document.body.classList.toggle('ux-zen', next);
+    if (next) toast('已进入纯净观景（按 U 或 Esc 退出）', 2200);
+  };
+  mkQuick('纯净', '隐藏全部界面，沉浸观景（U）', () => setZen(!document.body.classList.contains('ux-zen')));
+  mkQuick('?', '快捷键说明（?）', () => toggleShortcuts());
+  return { walkQuick, soundQuick, setZen };
 }
 
 /* ── 总装：11-loop 在 Snd / QOS / WALK 建好之后调一次 ── */

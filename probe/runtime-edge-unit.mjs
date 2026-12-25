@@ -9,12 +9,15 @@ import { THREE, OrbitControls } from '../vendor.js';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const loop = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+const warm = fs.readFileSync(new URL('../src/11n-boot-warm.js', import.meta.url), 'utf8');
 /* 2026-12-18 硬化批四十三：现场「观众出字」fwAskSubmit / fwAskOpen 原样搬到 11i-fwask.js（函数体逐字节未改）——期望值不变，探针换卷读。 */
 const fwask = fs.readFileSync(new URL('../src/11i-fwask.js', import.meta.url), 'utf8');
 /* 2026-12-18 硬化批四十四：指针锁记账与 QOS 本体原样搬到 11j-quality.js（函数体逐字节未改）——visibilitychange 监听仍留在 11-loop；断言零改动，夹具分别取卷。 */
 const qosmod = fs.readFileSync(new URL('../src/11j-quality.js', import.meta.url), 'utf8');
 const ux = fs.readFileSync(new URL('../src/11c-ux.js', import.meta.url), 'utf8');
 const env = fs.readFileSync(new URL('../src/12-env.js', import.meta.url), 'utf8');
+/* 批一百零四：envEl click / keydown 接线搬入 12o-env-ui.js（断言不变，读源改到 12o） */
+const envUi = fs.readFileSync(new URL('../src/12o-env-ui.js', import.meta.url), 'utf8');
 const actors = fs.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
 /* 2026-12-18 硬化批二十八：秋千导演簇（SWING_SIT 派生、swingPose）搬到 16g-actor-swing.js（函数体逐字节未改）——期望值不变，探针换卷读。 */
 const actorSwing = fs.readFileSync(new URL('../src/16g-actor-swing.js', import.meta.url), 'utf8');
@@ -217,7 +220,7 @@ test('提前开园入口：用户首次操作后保持可见，直到用户选�
   const timers = [];
   const ctx = { document:{ getElementById(id){return id==='ld-quick'?button:id==='loading'?loading:null;} },
     basicEntered:()=>false, clearTimeout(id){timers.push(['clear',id]);}, setTimeout(fn,ms){timers.push(['set',ms]);return timers.length;} };
-  vm.runInNewContext('const QWINDOW=2500; let quickTimer=0;\n'+sourceFunction(loop,'showQuickEntry')+'; showQuickEntry();',ctx);
+  vm.runInNewContext('const QWINDOW=2500; let quickTimer=0;\n'+sourceFunction(warm,'showQuickEntry')+'; showQuickEntry();',ctx);
   assert.equal(button.hidden,false);
   assert.equal(button.classList.contains('show'),true);
   assert.deepEqual(timers,[], '可选入口不应在用户思考或瞄准时自行消失');
@@ -402,15 +405,18 @@ test('QOS 多指操作只在最后一根指针结束后解锁',()=>{
   const f=qosPointerFixture();f.canvasEvents.get('pointerdown')({pointerId:1});f.canvasEvents.get('pointerdown')({pointerId:2});f.globalEvents.get('pointerup')({pointerId:1});assert.equal(f.isDown(),true);f.globalEvents.get('pointerup')({pointerId:2});assert.equal(f.isDown(),false);
 });
 test('人工导览先取消开场镜头，再启动目标飞行', () => {
-  const start = env.indexOf("  if (b.dataset.view){", env.indexOf("envEl.addEventListener('click'"));
-  const endText = 'gotoViewpoint(b.dataset.view); showManualCaption(b.dataset.view); return;';
-  const end = env.indexOf(endText, start);
+  const start = envUi.indexOf("  if (b.dataset.view){", envUi.indexOf("envEl.addEventListener('click'"));
+  const endText = 'showManualCaption(b.dataset.view); return;';
+  const end = envUi.indexOf(endText, start);
   assert.ok(start >= 0 && end > start);
-  const body = env.slice(start, end + endText.length) + ' }';
+  const body = envUi.slice(start, end + endText.length) + ' }';
   const calls = [];
+  /* 批一百零四：12o 的 click 处理改用 initEnvUi(ctx) 注入的 ctx 对象（applyState/showManualCaption/CLOSE_VIEW_AFTER_PICK/closeDrawerSoon），
+     夹具补一个最小 ctx（断言与期望值不变） */
   const context = { b:{ dataset:{ view:'lantern' } },
     introCancel(){ calls.push('intro-stop'); },
-    gotoViewpoint(id){ calls.push('view:' + id); }, showManualCaption(id){ calls.push('caption:' + id); } };
+    gotoViewpoint(id){ calls.push('view:' + id); }, showManualCaption(id){ calls.push('caption:' + id); },
+    ctx: { CLOSE_VIEW_AFTER_PICK: false, closeDrawerSoon(){}, showManualCaption(id){ calls.push('caption:' + id); }, applyState(){} } };
   vm.runInNewContext('(function(){' + body + '})();', context);
   assert.deepEqual(calls, ['intro-stop', 'view:lantern', 'caption:lantern']);
 });

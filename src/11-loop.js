@@ -3,76 +3,79 @@ import { THREE } from '../vendor.js';
 import { createWalk } from './11a-walk.js';
 import { createVista } from './11b-vista.js';
 import { initUx, copyShareLink, shareUrl, applySharedView, currentSeal } from './11c-ux.js';
-import { initYuanqian, yuanqianState, yuanqianOpen } from './11f-yuanqian.js';
-import { LIFECYCLE, createTapTracker, RAIN_WIND, lensWindScreen, createHealth, parseHealthParam, parseMotesParam, sunMoteOpacity } from './00c-ux.js';
+import { initYuanqian } from './11f-yuanqian.js';
+import { LIFECYCLE, createHealth, parseHealthParam, parseMotesParam } from './00c-ux.js';
 import { groundHeight as walkGroundHeight, insidePond as walkInsidePond } from './05-water.js';
 /* 00c-spatial 的两个名字随音景搬进 11d-sound；保留裸 import 占住原求值位次（ESM 求值顺序不变）。 */
 import './00c-spatial.js';
-import { camera, renderer, GPU_TIER, ACTIVE_QUALITY,
-         QOS_IMMUNE, SOFTWARE_GL, PROBE_DRIVEN, scene, skyMesh, rainbowMesh, controls, SUPERSAMPLE, resetCamera, GPU_NAME, world, CAM_MIN_DIST, envBakeState } from './02-scene.js';
-import { composer, gtaoPass, AO_ENABLED, collectAOSkip, bloom, setHFogEnabled, setGradeSoftenConfig, gradeSoftenState, gradePass } from './10-post.js';
-import { WIND, waterNormalTex, waterSurface, MAT, WET_MATS } from './01-materials.js';
-import { updateBreathEnv, tickFigureBreath } from './06n-breath.js';
-import { natureGates, koiBreachRate, windNature, KOI_SWIM, koiSpeedMul, koiDepthBase, koiCruiseDepth, koiBreachWeight, koiPitchTarget, koiBeat, koiOrbitDir } from './12a-presets.js';   // soundPlan/footstepVoice 随音景移入 11d-sound
-import { ENV, applyState, realSeasonBoot, setRealSeason, realSeasonState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, hash21Lantern, applyPresence, REEL, advanceReel, mixInto, applyEnv, updateRainRipples, updatePrecip, updatePostRain, effectiveWeather, setEnv, settleEnv, PRECIP, weatherAllowed, weatherMutexReason, wetApplied, toggleReel, randomScene, tickLampVol, TIME_ANCHORS, lampVolState, setLampVol, toggleFestival, festivalState, tickFestival, setFestivalFreeze, SEASON_DEMO, startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, advanceSeasonDemo, seasonDemoState, seasonDemoCaption, bindDropRipple, LOTUS_DROPS, updateAmbient, AMBIENT, fxGates, tickLinger, surfaceState, setAftermathApi, presenceRev, setShadowLapse, shadowLapseOn, lapseShadowTick } from './12-env.js';
-import { sun, fitShadowCamera, refreshCasterBox, casterBox } from './09-lights.js';
+import { camera, renderer, PROBE_DRIVEN, scene, skyMesh, rainbowMesh, controls, world } from './02-scene.js';
+import { composer, gtaoPass, collectAOSkip } from './10-post.js';
+import { WIND, waterNormalTex, waterSurface } from './01-materials.js';
+
+
+import { ENV, applyState, timeLabelNow, ENV_SEASON, weatherTag, lanternGroups, applyPresence, REEL, advanceReel, updateRainRipples, updatePrecip, updatePostRain, setEnv, settleEnv, randomScene, toggleFestival, tickFestival, stopSeasonDemo, bindDropRipple, updateAmbient, surfaceState, setShadowLapse, lapseShadowTick } from './12-env.js';
 /* 路灯摇曳要读 worldLights（2026-10-18）。方向单纯：12d-lantern 不 import 本模块 ⇒ 不成环。 */
-import { worldLights } from './12d-lantern.js';
-import { windClock, advanceWindClock, updateWind, WIND_DIR, WIND_FORCE, FORCE_TIERS, DIR_N, DIR_STEP, forceBand, windGain, updateWindDir, updateWindForce } from './2b-wind.js';
-import { MIST, MIST_WHITE } from './06j-herbs.js';
+/* 已搬去 11k-frame-stages.js：ACTIVE_QUALITY, updateBreathEnv, windNature, hash21Lantern, tickLinger, worldLights, updateWind, MIST_WHITE, FOG_BANKS, updateWatchers, tickLightning, tickFireworks, tickMeteors, tickStableLife, tickActors, actorFidgetUndo, actorFidgetApply, tickGroomFeed, tickBySteps → 本行导入已移除 */
+import { windClock, advanceWindClock } from './2b-wind.js';
+import { MIST } from './06j-herbs.js';
 import { tickFlowerGarden, GARDEN_BANANA } from './15f-flower-garden.js';
 import { tickFarWater } from './07b-farwater.js';
-import { perchingAnchors } from './06d-corridor.js';
-import { assetFailures } from './06e-assets.js';
-import { spawnRipple, updateRipples, ripplesActive, lastRippleAge, rippleCapacity, bindRippleSound } from './06f-ripple.js';
-import { KOI_ORBITS, dropBait, updateBaits, nearestBait, baitsActive, BAITS, koiBehaviorOffset, koiStartleEnergy, KOI_BEHAVIOR } from './06g-koi.js';
+import { spawnRipple, updateRipples, lastRippleAge, bindRippleSound } from './06f-ripple.js';
+import { dropBait, updateBaits } from './06g-koi.js';
 /* 2026-10-05 拆分：氛围特效（雾团 / 香炉白烟 / 萤火虫 / 镜头天气层）已统一搬进 06b-atmos.js。 */
-import { FOG_BANKS, CENSER_SMOKE, makeFireflies, makeLensWeather } from './06b-atmos.js';
-import { koiGroup, dragonflies, updatePerchingDragonflies, perchShowOK, swimTurtles, swimDucks, figures, updateCamFly, updateTour, runDeferredBoot, flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, FIG_PALETTE, FIG_HAIR, GLB_LOTUS_STEM_H, perchingDragonflies, PERCH_LIFT, CAM_FLY, tourStart, tourStop, tourPlan, TOUR, captionEl, updateIntro, introMaybeAuto, introActive, introStart, introCancel, INTRO, bootDone, bootDonePromise, updateGooseFlock, updateSmallBirds, updateWatchers, geese, smallBirds, smallBirdMeshRef, GOOSE, updateMacaws, macawState, macawSpots, macawWantPerch, updateDemo, demoMaybeAuto, demoStart, demoStop, demoToggle, DEMO, DEMO_STEPS } from './08-assemble.js';
+import { makeFireflies, makeLensWeather } from './06b-atmos.js';
+import { koiGroup, CAM_FLY, tourStop, captionEl, introActive, introCancel, bootDone, bootDonePromise, demoStop, DEMO } from './08-assemble.js';
 /* 电闪雷鸣（2026-09-30）：闪电事件/推进从 12-env 取用（另起一行 import 同一模块，
    ESM 单例 —— 只是避免改动那行很长的既有导入）。 */
-import { tickLightning, LIGHTNING, lightningStrikeNow, tickFireworks, fireworksState, setFireworksForce, fireworksFinaleNow, tickMeteors, meteorState, setMeteorsForce } from './12-env.js';
+import { fireworksState, setFireworksForce, fireworksFinaleNow, setMeteorsForce } from './12-env.js';
 /* 竹帘升降：状态与动画都住在 14-props（它拿着帘条子组与卷捆的引用），
    这里只负责每帧推进；UI 侧经 HOOKS.blind 转发（同音景/明信片的既有做法）。 */
-import { updateBlinds, toggleBlinds, blindsRolled, blindsRoll, setBlindsRoll } from './14-props.js';
+import { toggleBlinds, blindsRolled } from './14-props.js';
 /* 马厩里那 6 匹真马的"生活"（2026-10-11 建 · 2026-10-19 换 Tinker 骨骼马）：
    老黄："低头吃草、撅嘴、摇尾巴、动前蹄、抬头晃脑袋和马鬃、冬天口鼻白气"。
    Tinker 走**真实骨骼**（454 根，见 15-stable 的 applyTinkerPose）；离线/失败时的
    程序化替身仍走着色器伪蒙皮，同一套状态机分支。白雾位置也在那边算（鼻骨世界坐标）。 */
-import { tickStableLife, horseLifeState, horseLifeDebug, stableTravel, travelCarriagePlace, travelCarriagePark,
-         travelCarriageVisible, travelCarriageTied } from './15-stable.js';
 /* P1 半写实人物（2026-10-21）：加载成功后每帧只写骨骼的呼吸/转头。 */
-import { tickActors, actorState, actorWalk, actorStep, actorPose, actorRig, actorTune, actorVisit, actorFidgetUndo, actorFidgetApply, actorFidgetState, prewarmActors, prewarmActorProps, actorSwingKick } from './16-actors.js';
+import { actorVisit, actorSwingKick } from './16-actors.js';
 /* 马夫"递草料"的摆臂（2026-10-11 · 老黄："人喂马"）：肩枢轴组住在 08-assemble（人物几何是
    那边建的），本模块每帧只推一个角度。 */
-import { tickGroomFeed } from './08-assemble.js';
+/* 已搬去 11k-frame-stages.js：ACTIVE_QUALITY, updateBreathEnv, windNature, hash21Lantern, tickLinger, worldLights, updateWind, MIST_WHITE, FOG_BANKS, updateWatchers, tickLightning, tickFireworks, tickMeteors, tickStableLife, tickActors, actorFidgetUndo, actorFidgetApply, tickGroomFeed, tickBySteps → 本行导入已移除 */
 /* 叶鼓声源表（2026-12-07）：台基芭蕉坐标表。08c 早已经 08-assemble 求值完毕 ⇒ 这里多一条 import 不改 ESM 求值顺序。 */
 import { TERRACE_BANANAS } from './08c-aquatic.js';
 /* 人物动作层（2026-10-21 · 人物 P0）：作揖 / 抚琴 / 对弈 / 品茗 / 孩童小跳。
    直接从 08b 取（08-assemble 没有转出它，而本次只允许动 08b 与 11）；
    08b 不 import 11-loop ⇒ 不成环。逐帧只在下面 figures 循环里调一次，
    写的是 08b 新加的 pivot（肩/髋/跳），与循环里写 root 的那几行互不重叠。 */
-import { tickFigureAction } from './08b-figures.js';
-import { CFG, TAU, bootMark, BOOT, registry, HOOKS } from './00-config.js';
-import { isDebugSurface, perfFlags, transitionShadowDue, animLodEvery, animLodDue, animLodAccum } from './00a-quality.js';
-import { FIXED_STEP, planFixedSteps, maxStepsFor, FIXED_STEP_POLICY, tickBySteps } from './00b-fixedstep.js';
+import { BOOT, HOOKS } from './00-config.js';
+import { isDebugSurface, perfFlags, animLodEvery, animLodDue } from './00a-quality.js';
+import { FIXED_STEP, planFixedSteps, maxStepsFor, FIXED_STEP_POLICY } from './00b-fixedstep.js';
 /* 预载清单（13）只依赖 00-config 的 HOOKS，不 import 06/11/12 ⇒ 不会成环。
    依赖方向：00 → 13 ← 06（经 HOOKS 延迟绑定）。 */
-import { preloadPhase, aggregate as preloadAggregate, describe as preloadDescribe, slowNotice, degradedList, PRELOAD_MANIFEST, PRELOAD_TOTAL_BYTES, setPreloadConfig, preloadConfig, OFFLINE_URL, enterBasic as preloadEnterBasic, assetUrl, ASSET_CDN, withCdnFallback } from './13-preload.js';
-import { insidePond, POND_RADII, POND_PTS, renderRefraction, refractInfo, getRefractRT } from './05-water.js';
+import { assetUrl, ASSET_CDN, withCdnFallback } from './13-preload.js';
+import { insidePond } from './05-water.js';
 /* 音景工厂（2026-11-28 拆出）：放在 import 表末尾 —— 它只依赖已在上面求值过的纯叶子，不改求值顺序。 */
 import { createSoundscape } from './11d-sound.js';
 /* 明信片工厂（2026-11-28 拆出）：零 import 的叶子模块，追加在表尾不改求值顺序。 */
-import { createPostcards } from './11e-postcard.js';
+import { createFramePreviewApi, registerDemoHooks } from './11p-postcard-preview.js';
+import { initPondPointer } from './11q-pond-pointer.js';
+import { KOI_BREACH, KOI_CRUISE_MUL, KOI_BODY_PIVOT, TURTLE_WAKE, TURTLE_WAKE_STATS, resetTurtleWakeStats, setTurtleWake, turtleWakeConfig, setKoiBreachConfig, koiBreachConfig } from './11r-koi-tune.js';   // 批一百零八：锦鲤/泳龟节奏常量与权威开关原样搬出   // 批一百零七：点击水面/拖拽划水 pointer 链原样搬出   // 批一百零六：大屏留影浮层 + 明信片实例 + 演示动线 HOOKS（原 420-469 / 481-582 行）原样搬出
 /* 上下文恢复协调者（2026-11-28）：零依赖纯内核；各所有者的恢复动作从 02/05/09 导入。 */
 import { createCtxRestore, ctxRestoreHere, auditTextures } from './00d-ctx.js';
 import { restoreEnvAfterContext } from './02-scene.js';
 import { invalidateShadowsAfterContext } from './09-lights.js';
 import { invalidateWaterAfterContext } from './05-water.js';
-import { setRevealStage, stopStandaloneReveal, startStandaloneReveal, tickStandaloneReveal, _enforceRevealVisibility, _revealAuto } from './11g-reveal.js';   // 批四十一：造园推演分层点亮控制器 + 独立推演 + 离屏预热（153 行）原样搬去 11g-reveal.js
-import { VIEWER_OFF, GUIDE_STEPS, markAfterIntroPending, afterIntroTick, poolInviteOnce, guideMaybeAuto, guideTouchUI, guideStart, guideNext, guideStop, GUIDE } from './11h-guide.js';   // 批四十二：首次引导 + 触控口径 + 池水邀请（189 行）原样搬去 11h-guide.js；_afterIntroPending 状态私有于 11h，本模块经 markAfterIntroPending() 置位
+import { setRevealStage, stopStandaloneReveal, startStandaloneReveal, _enforceRevealVisibility, _revealAuto } from './11g-reveal.js';   // 批四十一：造园推演分层点亮控制器 + 独立推演 + 离屏预热（153 行）原样搬去 11g-reveal.js
 import { fwAskOpen } from './11i-fwask.js';   // 批四十三：观众出字（F 键面板 + 提交，59 行）原样搬去 11i-fwask.js；HOOKS.fwAsk 仍在 11i 内挂接
-import { QOS_CTL as QOS, AA, finishRefreshProbe, _releasePointerLock } from './11j-quality.js';   // 批四十四：帧率自适应 QOS（原 L469–687）+ 静止帧渐进超采样 AA（原 L801–915）共 334 行原样搬去 11j-quality.js；QOS 在新卷以 QOS_CTL 别名导出、此处导入即本地别名 QOS；HOOKS.setQuality/qualityState 与 initUx({Snd,QOS}) 仍留在本模块
+import { QOS_CTL as QOS, AA, _releasePointerLock } from './11j-quality.js';   // 批四十四：帧率自适应 QOS（原 L469–687）+ 静止帧渐进超采样 AA（原 L801–915）共 334 行原样搬去 11j-quality.js；QOS 在新卷以 QOS_CTL 别名导出、此处导入即本地别名 QOS；HOOKS.setQuality/qualityState 与 initUx({Snd,QOS}) 仍留在本模块
+import { tickFrameWindLantern, tickFrameEnvAtmos } from './11k-frame-stages.js';   // 批一百零二：frameWork 的帧阶段实现搬去 11k
+import { tickKoiBases } from './11k-frame-stages.js';
+import { tickKoiSwim } from './11k-frame-stages.js';
+import { tickFrameFauna } from './11k-frame-stages.js';
+import { tickFramePeople } from './11k-frame-stages.js';
+import { tickFrameTransition, tickFrameCenserShade, tickFrameFinish } from './11k-frame-stages.js';
+import { initHover } from './11l-hover.js';   // 批一百零四：悬停标签段原样搬出
+import { createGardenFull } from './11m-garden-full.js';
+import { setBootCtx, warmBoot, startAfterWarm, PRECOMPILE } from './11n-boot-warm.js';   // 批一百零五：暖机/首屏分段   // 批一百零四：__GARDEN_FULL 构造搬出
 /* ══════════════════════════════════════════════════════════════
    11 · 循环与自适应
    ══════════════════════════════════════════════════════════════ */
@@ -107,7 +110,7 @@ if (HEALTH_MODE === 'log'){
   setInterval(() => { try { console.info('[health]', JSON.stringify(healthSnapshot())); } catch { /* 只读 */ } }, 10000);
 }
 const statsEl = document.getElementById('stats');
-let acc = 0, frames = 0, fps = 0, sndAcc = 0, viewYaw = 0;
+let viewYaw = 0;
 const _v1 = new THREE.Vector3();
 /* 每帧把相机朝向折算成 YXZ 的 yaw（水平）供 00c-spatial 用。
    camera.matrixWorld 在渲染帧里才是新鲜的；非走模式下 camera.lookAt(target) 之后
@@ -240,64 +243,21 @@ const _lensWindOut = { x: 0, y: 0 }, _lensWindV2 = new THREE.Vector2();   // A-0
 collectAOSkip();
 let frameT = 0;                                // 最近一帧的墙钟 t，供事件回调里的涟漪系统用
 
-/* ── 点击水面：投石问路（2026-09-20）──
-   pointerup 射线打水面网格；按下/松开位移 >6px 视为拖拽转视角，不起圈。
-   开场运镜的让位在 pointerdown 捕获阶段（08 的 introCancel），到这里运镜已结束。
-   点池子以外（水面网格包围盒延伸到岸边的部分）用 insidePond 再拦一道。 */
-const _pondRay = new THREE.Raycaster();
-const _pondNdc = new THREE.Vector2();
-/* 荷叶水珠落水时的涟漪回调（2026-11-10）：12e 不 import 06f（会成环），由这里注入。 */
-bindDropRipple(spawnRipple);
-/* 最近一次「点击水面」判定结果（供门禁验证整条链路：手势过滤 → 射线 → 池域 → spawnRipple）。
-   真实 pointerup 才写；拖拽/未命中水面也记 hit=false，便于区分"没点到"和"接线断了"。 */
-let lastClickRipple = null;
-/* ── 拖拽划水（2026-11-10）──
-   按住拖动时沿轨迹留下水痕：每 70ms、且位移超过 ~0.35m 才起一圈**小**涟漪（2 环 / 强度 0.55，
-   与点击那一下的 5 环 / 1.6 明显区分）。设计取舍：拖拽本身仍然是"转视角"（08d 的 look），
-   这里不抢手势、只在水面上补痕迹 —— 所以"划过水面"和"转视角"可以同时发生。
-   ⚠️ 判域口径与点击那条**逐字一致**：insidePond(世界 x, 世界 z − 3.0)（池心在世界 z=+3）。 */
+/* 批一百零七：点击水面（投石问路）+ 拖拽划水 pointer 链原样搬入 11q-pond-pointer.js；_pondTap/_pondRay 返回给 11l 与门禁 */
+const __POND_CTX = {
+  get LIFECYCLE(){ return LIFECYCLE; },
+  get renderer(){ return renderer; }, get camera(){ return camera; },
+  get waterSurface(){ return waterSurface; }, get introActive(){ return introActive; },
+  get insidePond(){ return insidePond; }, get spawnRipple(){ return spawnRipple; },
+  get dropBait(){ return dropBait; }, get frameT(){ return frameT; },
+  get HOOKS(){ return HOOKS; },
+};
+const { _pondTap, _pondRay, getLastClickRipple } = initPondPointer(__POND_CTX);
+/* ── 拖拽划水（11l 悬停与 pointermove 用）：状态仍留在 11-loop，只被 11l 的 ctx 读写 ── */
 let _dragAt = 0, _dragX = 0, _dragZ = 0;
 let lastDragRipple = null;
-/* 2026-11-29（polish4 · 移动端生命周期，?lifecycle=0 回旧行为）：
-   旧版按下态只在 pointerup 清 —— pointercancel（系统手势 / 浏览器接管 / 切后台）后它残留，
-   下一次（桌面悬停或另一根手指）的 pointermove 就会接着"划水"；第二根手指按下会覆盖第一根的起点，
-   捏合时抬起其中一根就可能被误判成点按（投石 + 撒饵）。按下态抽到 00c-ux createTapTracker（纯逻辑、
-   walk-input-unit 有单测）：记 pointerId、第二根手指按下即作废、抬起只认同一根、cancel / blur / 切后台 / pagehide 清。 */
-const _pondTap = createTapTracker(LIFECYCLE.on);
-renderer.domElement.addEventListener('pointerdown', (e)=>{ _pondTap.down(e); });
-renderer.domElement.addEventListener('pointercancel', (e)=>{ _pondTap.cancel(e); });
-addEventListener('blur', ()=>_pondTap.clear());
-addEventListener('pagehide', ()=>_pondTap.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) _pondTap.clear(); });
-renderer.domElement.addEventListener('pointerup', (e)=>{
-  if (!waterSurface || !_pondTap.pressed) return;
-  const tap = _pondTap.up(e);
-  if (!tap) return;
-  const moved = tap.moved;
-  if (moved > 6 || introActive()) return;
-  const r = renderer.domElement.getBoundingClientRect();
-  _pondNdc.set(((e.clientX - r.left) / r.width) * 2 - 1,
-               -((e.clientY - r.top) / r.height) * 2 + 1);
-  _pondRay.setFromCamera(_pondNdc, camera);
-  const hit = _pondRay.intersectObject(waterSurface, false)[0];
-  /* ⚠️ 坐标系：insidePond 的多边形是**池心局部坐标**（池心在世界 z = +3），hit.point 是世界坐标。
-     ⚠️ 2026-09-24 修：原来用 `waterSurface.worldToLocal(...)` 后读 `lp.z` —— 但水面 mesh 带
-     `rotation.x = -π/2`，世界→局部之后**局部 z ≈ 0**（池形的 y 落在**局部 y** 上）⇒
-     那等于在测 `(世界 x, 0)`，于是**岸边点击也被判"在池内"**（涟漪画到岸上，与雨滴那条同源）。
-     改成与世界→池心的**唯一口径**一致：`insidePond(世界 x, 世界 z − 3)`
-     （同 07-ground.js 的 `dz = z - 3.0`、06-vegetation 里 `z = 3 + sin(ang)*rad`）。 */
-  let ok = false;
-  if (hit) ok = insidePond(hit.point.x, hit.point.z - 3.0);
-  /* 投喂（计划书 Phase 3 第 6 项）：**同一击**先出涟漪、饵落在涟漪中心 —— 与既有的
-     "点水面出涟漪"共存而不是抢事件（计划书 v2.0 补注①），因此不需要新增手势，
-     iPad 触摸也天然可用（pointer 事件本就覆盖触摸）。饵点由 dropBait 夹紧在池域内（防鱼上岸）。 */
-  if (ok){ spawnRipple(hit.point.x, hit.point.z, frameT, 5, 1.6);
-           dropBait(hit.point.x, hit.point.z, frameT);
-           HOOKS.onPondClick?.(); }
-  lastClickRipple = { at: performance.now(), hit: ok, bait: ok,
-    x: hit ? hit.point.x : null, z: hit ? hit.point.z : null };
-});
-
+/* 荷叶水珠落水时的涟漪回调（2026-11-10）：12e 不 import 06f（会成环），由这里注入。 */
+bindDropRipple(spawnRipple);
 /* ══ 音景（程序化合成，零音频资产）══
    2026-11-28（polish3）整段移入 src/11d-sound.js（createSoundscape）：六层合成、纯函数 plan()、
    脚步/水声/风铃/雷声调度全在那边。这里仍在**原求值位置**建实例，依赖以参数注入；
@@ -347,11 +307,6 @@ HOOKS.walkFloor = (x, z, base) => WALK.floor(x, z, base);
 HOOKS.walkTouch = (f, r) => WALK.setTouch(f, r);   // 触屏摇杆测试钩子（门禁无真触屏时验证行走数学）
 HOOKS.walkBob = () => WALK.bobPhase();              // 批次 #23：门禁验"走动有起伏、站立不抖"
 HOOKS.walkYaw = (yaw = 0) => WALK.setYaw(yaw);       // 批次 #24：测试钩子，强制走模式朝向
-HOOKS.postcard = queuePostcard;
-HOOKS.longExposure = queueLongExposurePostcard;
-HOOKS.postcardSeasons = takeSeasonsPostcard;
-HOOKS.sharePostcardImage = () => PC.sharePostcardImage();
-HOOKS.postcardSeasonsData = seasonsPostcardData;
 /* polish11 · HOT-3（2026-12-08）：12f 的 applyPresence 想省掉"每帧重写 visible"，
    但要先知道两件事，而这两件都只有本模块知道（12f 不能静态 import 10-post/11-loop，会成环）：
      · aoActive —— GTAO 是否真的在渲染（它每帧隐藏/还原一批对象，必须重申）；
@@ -416,56 +371,26 @@ HOOKS.randomScene = ()=>{
 /* 明信片三件（普通 / 长曝 / 四季四联）已移入 src/11e-postcard.js（2026-11-28）。在原位置建实例；
    上面 HOOKS 登记的是本模块的提升函数包装，点击时才解引用 PC ⇒ 不撞 TDZ。
    windClock / waterSurface 是 export let 活绑定 ⇒ 传取值函数。 */
-/* ── 大屏宣纸画框预览浮层（四季四联 / 28帧长曝光）── */
-let _frameEl = null, _frameImg = null, _frameTitle = null, _frameSub = null;
-function hideFramePreview(){
-  if (_frameEl) _frameEl.classList.remove('show');
-}
-function showFramePreview(url, title, sub){
-  if (PROBE_DRIVEN || !url) return;
-  try {
-    if (!_frameEl){
-      _frameEl = document.createElement('div');
-      _frameEl.id = 'demoFrame';
-      _frameEl.setAttribute('role', 'dialog');
-      _frameEl.setAttribute('aria-label', '宣纸留影预览');
-      _frameEl.innerHTML = '<div class="df-card"><img alt="留影预览">' +
-        '<div class="df-meta"><div><b></b><span></span></div>' +
-        '<div class="df-tip">点击画面或按 Esc 收起</div></div></div>';
-      _frameImg = _frameEl.querySelector('img');
-      _frameTitle = _frameEl.querySelector('.df-meta b');
-      _frameSub = _frameEl.querySelector('.df-meta span');
-      _frameEl.addEventListener('click', hideFramePreview);
-      addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && _frameEl && _frameEl.classList.contains('show')){
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          hideFramePreview();
-        }
-      }, true);
-      document.body.appendChild(_frameEl);
-    }
-    _frameImg.src = url;
-    _frameTitle.textContent = title || '远香堂 · 留影';
-    _frameSub.textContent = sub ? ('　' + sub) : '';
-    _frameEl.classList.add('show');
-  } catch { /* 无 DOM 环境静默 */ }
-}
+/* 批一百零六：大屏留影浮层 + 明信片实例 + 包装（原 420-469 行）原样搬入 11p-postcard-preview.js；ctx 用 getter 读活绑定 */
+const __PREVIEW_CTX = {
+  get PROBE_DRIVEN(){ return PROBE_DRIVEN; },
+  get ENV(){ return ENV; }, get ENV_SEASON(){ return ENV_SEASON; }, get MIST(){ return MIST; },
+  get WIND(){ return WIND; }, get advanceWindClock(){ return advanceWindClock; },
+  get windClock(){ return windClock; }, get waterSurface(){ return waterSurface; },
+  get composer(){ return composer; }, get renderer(){ return renderer; }, get skyMesh(){ return skyMesh; },
+  get rainbowMesh(){ return rainbowMesh; }, get waterNormalTex(){ return waterNormalTex; },
+  get setEnv(){ return setEnv; }, get settleEnv(){ return settleEnv; }, get timeLabelNow(){ return timeLabelNow; },
+  get weatherTag(){ return weatherTag; }, get applyState(){ return applyState; },
+  get currentSeal(){ return currentSeal; }, get HOOKS(){ return HOOKS; },
+};
+const { getFrameEl, showFramePreview, hideFramePreview, PC, postcardData, longExposureData, queueLongExposurePostcard, seasonsPostcardData, takeSeasonsPostcard } = createFramePreviewApi(__PREVIEW_CTX);
+/* 明信片 HOOKS 登记（批一百零六：随 11p 实例化后移到这里，避免 TDZ） */
+HOOKS.postcard = queuePostcard;
+HOOKS.longExposure = queueLongExposurePostcard;
+HOOKS.postcardSeasons = takeSeasonsPostcard;
+HOOKS.sharePostcardImage = () => PC.sharePostcardImage();
+HOOKS.postcardSeasonsData = seasonsPostcardData;
 
-const PC = createPostcards({ ENV, ENV_SEASON, MIST, WIND, advanceWindClock, getWindClock: () => windClock,
-  composer, renderer, skyMesh, rainbowMesh, waterNormalTex, getWaterSurface: () => waterSurface,
-  setEnv, settleEnv, timeLabelNow, weatherTag, applyState,
-  getSeal: currentSeal,     // 闲章印文（2026-12-07）：URL ?seal= > localStorage > 「云根」，钤印时才读
-  /* 反馈出口（2026-12-08 · polish11 T3.3）：11e 零 import，走注入。initUx 在下面才建 UX 并挂
-     HOOKS.feedback，所以传**取值闭包**而不是此刻的函数引用（那时它还是 undefined）。 */
-  feedback: (msg, kind) => HOOKS.feedback?.(msg, kind),
-  onPreview: showFramePreview });
-function postcardData(){ return PC.postcardData(); }
-export function longExposureData(){ return PC.longExposureData(); }
-export function queueLongExposurePostcard(){ PC.queueLongExposurePostcard(); }
-export function seasonsLayout(){ return PC.seasonsLayout(); }
-export function seasonsPostcardData(){ return PC.seasonsPostcardData(); }
-export function takeSeasonsPostcard(){ PC.takeSeasonsPostcard(); }
 
 HOOKS.setQuality = QOS.setMode;
 HOOKS.qualityState = QOS.state;
@@ -477,181 +402,23 @@ try { initYuanqian({ toggleShortcuts: UX && UX.toggleShortcuts }); } catch (e) {
 HOOKS.shareLink = () => copyShareLink(!!WALK.state.active);
 HOOKS.shareUrl = () => shareUrl(!!WALK.state.active);   // 门禁 / 控制台读：当前景色的分享链接
 HOOKS.applySharedView = applySharedView;               // 门禁 / 控制台：按 hash 字符串恢复
-/* 演示动线（2026-12-10 · `?demo=1`）：08d 不反向 import 12-env，所以由这里注入两个回调。
-   · demoSetEnv：把整站环境（季节/时辰/天气）一次写进去并立刻落位 —— 演示不能等 2.8s 过渡，
-     否则 6 秒的停留里有近一半是"正在变色"。
-   · demoVisitPhase：第 4 站要等主客坐下喝茶，08d 自己不 import 16-actors（同一条纪律）。 */
-/* polish21（2026-12-13 · 12-24 分享）：演示站可再带 doy（指定日子）/ festival（上元灯会）/ fireworks（烟花 + 立刻彩蛋齐射）。
-   演示开的烟花记在 _demoFw：换到不放烟花的站、或手动停演示时还回"自动"（force=null，产品缺省）。 */
-let _demoFw = false, _demoMeteor = false;
-HOOKS.demoShowFrame = (kind) => {
-  if (PROBE_DRIVEN) return;
-  const url = kind === 'long' ? longExposureData() : seasonsPostcardData();
-  showFramePreview(url,
-    kind === 'long' ? '长曝光 · 光阴留影' : '远香堂 · 四季四联',
-    kind === 'long' ? '28 帧实时加性曝光 — 星轨、流萤与水纹凝于一纸' : '同一机位实时连拍 — 春夏秋冬并置一纸');
-};
-HOOKS.demoHideFrame = hideFramePreview;
-HOOKS.demoBait = (x = 0, z = 3.0) => {
-  try { spawnRipple(x, z, frameT, 5, 1.6); dropBait(x, z, frameT); } catch { /* */ }
-};
-HOOKS.demoSwingKick = () => { try { actorSwingKick(); } catch { /* */ } };
-HOOKS.demoToggleWalk = () => {
-  if (WALK.state.active) WALK.end();
-  else { if (DEMO.on) demoStop(); VISTA.reset(); WALK.start(); }
-};
-let _soundArmDemo = false;
-HOOKS.demoEnsureSound = () => {
-  if (PROBE_DRIVEN) return;
-  try { if (/[?&]sound=0(?:&|#|$)/.test(location.search)) return; } catch { /* */ }
-  if (Snd.on && Snd.ctxState() === 'running') return;
-  try {
-    if (navigator.userActivation && navigator.userActivation.hasBeenActive){
-      if (!Snd.on) HOOKS.sound?.();
-      else if (Snd.ctxState() !== 'running'){ HOOKS.sound?.(); HOOKS.sound?.(); }
-      if (Snd.on && Snd.ctxState() === 'running') return;
-    }
-  } catch { /* */ }
-  if (_soundArmDemo) return;
-  _soundArmDemo = true;
-  const arm = (e) => {
-    const onBtn = e.target && e.target.closest && e.target.closest('[data-act="sound"]');
-    const isM = e.type === 'keydown' && (e.key === 'm' || e.key === 'M');
-    removeEventListener('pointerup', arm, true);
-    removeEventListener('keydown', arm, true);
-    _soundArmDemo = false;
-    if (onBtn || isM) return;
-    if (!Snd.on) HOOKS.sound?.();
-    else if (Snd.ctxState() !== 'running'){ HOOKS.sound?.(); HOOKS.sound?.(); }
-    const b = document.querySelector('#env button[data-act="sound"]');
-    if (b){ b.classList.toggle('on', !!Snd.on); b.setAttribute('aria-pressed', Snd.on ? 'true' : 'false'); }
-  };
-  addEventListener('pointerup', arm, true);
-  addEventListener('keydown', arm, true);
-};
+/* 批一百零六：演示动线 HOOKS（原 481-582 行）搬入 11p-postcard-preview.js；ctx 用 getter 读活绑定 */
+registerDemoHooks({
+  get PROBE_DRIVEN(){ return PROBE_DRIVEN; },
+  get HOOKS(){ return HOOKS; },
+  get longExposureData(){ return longExposureData; }, get seasonsPostcardData(){ return seasonsPostcardData; },
+  showFramePreview, hideFramePreview,
+  get spawnRipple(){ return spawnRipple; }, get dropBait(){ return dropBait; }, get frameT(){ return frameT; },
+  get actorSwingKick(){ return actorSwingKick; },
+  get WALK(){ return WALK; }, get DEMO(){ return DEMO; }, get demoStop(){ return demoStop; },
+  get VISTA(){ return VISTA; }, get Snd(){ return Snd; },
+  get applyState(){ return applyState; }, get toggleFestival(){ return toggleFestival; },
+  get settleEnv(){ return settleEnv; }, get setFireworksForce(){ return setFireworksForce; },
+  get fireworksFinaleNow(){ return fireworksFinaleNow; }, get setMeteorsForce(){ return setMeteorsForce; },
+  get ENV(){ return ENV; }, get setShadowLapse(){ return setShadowLapse; },
+  get setRevealStage(){ return setRevealStage; }, get actorVisit(){ return actorVisit; },
+});
 
-HOOKS.demoSetEnv = (s) => {
-  try {
-    if (_demoFw && !s.fireworks){ setFireworksForce(null); _demoFw = false; }
-    if (_demoMeteor && !s.meteor){ setMeteorsForce(null); _demoMeteor = false; }
-    /* 一次 applyState（via 'demo'）：季节回执不弹（演示里一闪而过的"冬：暴雨不可用"是噪声），收灯会的策略同 api。
-       顺序语义同旧的三次 setEnv：season → doy（给了 doy 以 doy 为准）→ time/hour → weather。 */
-    const want = {};
-    if (s.season) want.season = s.season;
-    if (Number.isFinite(s.doy)) want.doy = s.doy;
-    if (s.time) want.time = s.time;
-    if (Number.isFinite(s.hour)) want.hour = s.hour;
-    if (s.weather) want.weather = s.weather;
-    if (Object.keys(want).length) applyState(want, { via: 'demo' });
-    if (s.festival) toggleFestival(true);         // 灯会自己切夜、冬天拨到上元（2/20 望月）
-    settleEnv();                                  // 立刻落位，不等插值
-    if (s.fireworks){ setFireworksForce(true); fireworksFinaleNow(); _demoFw = true; }
-    if (s.meteor){ setMeteorsForce(true); _demoMeteor = true; }
-    /* 回读校验（2026-12-10）：天气/季节有互斥规则（见 12a 的 WEATHER_RULES）与非法值兜底
-       （applyState 里 weatherAllowed 不合法 ⇒ 静默回 clear）。演示站配错时会**安静地**少一个效果，
-       所以这里回读一次：对不上就在控制台喊一声，别让讲的人到现场才发现"雨没下"。
-       （实测踩过：`weather:'rain'` 不是合法值 —— 表里叫 drizzle / storm，于是整站是晴的。） */
-    if (s.weather && ENV.weather !== s.weather){
-      console.warn('[demo] 天气没落地：要 ' + s.weather + '，实际 ' + ENV.weather +
-                   '（互斥规则或非法值，见 12a-presets WEATHER_RULES）');
-    }
-  } catch (e) { console.warn('[demo] 环境切换失败：', e); }
-};
-/* 光阴流转（polish21）：演示站里按帧推进日子，短过渡（dur）让花木连续地长，不逐日跳。 */
-HOOKS.demoSetDoy = (doy, dur = 0.25) => {
-  try { setShadowLapse(true); applyState({ doy }, { via: 'demo', dur }); } catch { /* 拨不动不拦演示 */ }
-};
-HOOKS.demoSetHour = (hour, dur = 0.16) => {
-  try { setShadowLapse(true); applyState({ hour }, { via: 'demo', dur }); } catch { /* */ }
-};
-/* 光阴流转一站走完 / 演示停下：关节流并补一张当前日子的阴影（polish22）。 */
-HOOKS.demoLapseEnd = () => { try { setShadowLapse(false); } catch { /* 不拦 */ } };
-/* 手动停演示：演示开的烟花 / 灯会 / 流星 / 推演 / 画框收掉（演完自然结束时保留终章的烟花，让画面停在高潮上）。 */
-HOOKS.demoCleanup = () => {
-  try {
-    setRevealStage(0);
-    hideFramePreview();
-    if (_demoFw){ setFireworksForce(null); _demoFw = false; }
-    if (_demoMeteor){ setMeteorsForce(null); _demoMeteor = false; }
-    if (ENV.festival) toggleFestival(false);
-  } catch { /* 收不动不拦 */ }
-};
-HOOKS.demoVisitPhase = () => {
-  try { return actorVisit().phase || ''; } catch { return ''; }
-};
-
-
-/* ══ 锦鲤跃水间隔（2026-09-26 · "鱼游出水面会泛起涟漪的频率太过频繁"）══
-   旋钮是下面鱼段里的 `d.riseAt = t + …`，但它**必须可被门禁从产品侧改回旧值**
-   做负例自检（铁律 3：探针不能自己重调产品函数 —— 每帧会用自己参数再调一次，冻不住）。
-   所以间隔参数收在这里，由 `setKoiBreachConfig()` 改写；鱼段每帧读同一份，探针改它就等于改产品。
-
-   ⚠️ **必须物理放在模块作用域**（不是鱼循环体内）：曾误放在循环里，
-      而 `__garden` 的暴露块在循环外 —— 模块体求值时那些 `const/function` 还在
-      块级作用域里，直接 ReferenceError ⇒ 整个场景起不来（且报错点离病因很远）。
-
-   ⚠️ 只影响**跃水节奏**，不碰落圈判据，也不碰投喂 / 点击 / 雨滴 / 泳龟任何一条链。 */
-/* 2026-09-28 用户拍板"涟漪压到每 2 秒一圈"：floor 9→14、spread 48→78（中位 53s
-   ⇒ 11 条 ≈ 12.5 次跃水/分），与泳龟链（~17.5 次/分）合计 ≈ 30 次/分 ＝ 每 2.0s 一圈
-   （此前 48 次/分 ＝ 每 1.25s 一圈）。koi-ripple-guard 的水位区间随本值同步
-   （事件 8~18 / 落圈 16~36，短间隔占比门槛按 26/(floor+spread)≈15% 重估为 25%）。 */
-/* 2026-12-02 用户再问"游动过程中泛起涟漪的频率是不是太高"：是。实测稳态锦鲤 12.5 次冒头/分 × 每次两组圈
-   （出水一组、入水一组，每组 3 圈）= 25 组/分，加泳龟 17.5 组/分 ⇒ 池面平均 1.4 秒就起一组圈。
-   真实庭园池里 11 条锦鲤偶尔上浮唼水，安静时十来秒才见一处水纹。
-   改为：floor 40 + spread 160（同鱼间隔 40~200s、均值 120s ⇒ 11 条 ≈ 5.5 次/分，约 11 秒一处），
-   且每次冒头**只在背鳍破水那一刻起一组 2 圈**（下沉是缓缓没入，不再"砸"出第二组）。
-   koi-ripple-guard 的水位区间随本值同步（事件 / 落圈 3~8 次/分，1:1）。 */
-const KOI_BREACH = { floor: 40, spread: 160, on: true };
-/** 产品侧权威开关：{floor, spread, on}。on=false ⇒ 锦鲤完全不再跃水（因而不落圈）。 */
-function setKoiBreachConfig(v){
-  if (v && typeof v === 'object'){
-    if (Number.isFinite(v.floor))  KOI_BREACH.floor  = v.floor;
-    if (Number.isFinite(v.spread)) KOI_BREACH.spread = v.spread;
-    if (typeof v.on === 'boolean') KOI_BREACH.on = v.on;
-  }
-  return { ...KOI_BREACH };
-}
-const koiBreachConfig = () => ({ ...KOI_BREACH });
-
-/* ══ 巡游速度整体系数（2026-09-28 用户拍板"放慢两成"）══════════════════════
-   只作用于平时的轨道推进（乘在 d.speed 上）；不碰惊鱼加成（koiE 项仍在其上）、
-   跃水节奏（riseAt 走仿真时钟，与巡游速度无关）与投喂吸引（按位置插值）。
-   修好"互相躲每帧猛推"（见下面鱼段"两遍走"注释）之后，鱼群表观速度本来就
-   回归巡游本身，再放慢两成 ⇒ 悠闲感。 */
-const KOI_CRUISE_MUL = 0.8;
-/* 摆尾支点：holder 局部 +x（鱼头方向）0.18m ⇒ 头部几乎不动、尾部摆幅最大（鱼体长 0.72m）。 */
-const KOI_BODY_PIVOT = 0.18;
-
-/* ══ 泳龟尾迹间隔（2026-09-27 · D2，与 KOI_BREACH 同套路）══════════════════════
-   上一笔把锦鲤跃水节流（546344c）之后实测：**锦鲤链已降到 36 次/分，但龟链仍是 57.5 次/分**
-   —— 龟只有 2 只，却贡献了水面 62% 的涟漪，合计 92.5 次/分（≈每 0.65s 一圈），
-   仍是"持续不断"而不是"偶发"。用户选定 A：把龟拉回合理水位。
-   原式 `t + 1.5 + rnd*1.2`（中位 2.1s × 2 只 = 57 次/分）⇒ 改 **floor 3 + spread 2.4**
-   （中位 4.2s × 2 只 ≈ 29 次/分），水面合计 92.5 → **约 64**，与锦鲤链（36）同量级。
-   ⚠️ 下界 3s 不能更短：龟是"贴着水面慢慢游"的活物，尾迹应当是**缓缓拖出**的，
-      太密反而像机关水车；上界 5.4s 也不该更长，否则龟几乎不拖尾迹、又退回"滑行"。
-   ⚠️ 只改**间隔**，不动尾迹的形态（仍是 spawnRipple(..., 2) 两圈）—— 这条链的"活物感"
-      靠的是尾迹拖在龟身后，不是靠频率。 */
-/* 2026-09-28 同上批（水面合计 ≈ 30 次/分）：floor 3→4.8、spread 2.4→4.1
-   （中位 6.85s × 2 只 ≈ 17.5 次/分）。turtle-wake-guard 水位区间同步为 12~24 次/分。 */
-const TURTLE_WAKE = { floor: 4.8, spread: 4.1, on: true };
-/* 调度统计（2026-12-03）：软渲染下"落圈次数/分"被帧率压平（每只龟每帧至多一圈），
-   turtle-wake-guard 的频率判据在 CI 上等于没有门。但**抽到的间隔**是产品自己的决定，
-   与帧率无关 —— 记下来让门禁在任何帧率下都能判"节奏"。只写统计，不参与 sim 决策。 */
-const TURTLE_WAKE_STATS = { n: 0, sum: 0 };
-/** 权威重置（探针每次测量窗之前调，避免窗口之间互相污染）。 */
-function resetTurtleWakeStats(){ TURTLE_WAKE_STATS.n = 0; TURTLE_WAKE_STATS.sum = 0; return { ...TURTLE_WAKE_STATS }; }
-/** 产品侧权威开关：{floor, spread, on}。探针做负例自检必须走它（铁律 3）。 */
-function setTurtleWake(v){
-  if (v && typeof v === 'object'){
-    if (Number.isFinite(v.floor))  TURTLE_WAKE.floor  = v.floor;
-    if (Number.isFinite(v.spread)) TURTLE_WAKE.spread = v.spread;
-    if (typeof v.on === 'boolean')  TURTLE_WAKE.on     = v.on;
-  }
-  return { ...TURTLE_WAKE };
-}
-const turtleWakeConfig = () => ({ ...TURTLE_WAKE,
-  n: TURTLE_WAKE_STATS.n, sum: TURTLE_WAKE_STATS.sum });
 
 /* 页签隐藏暂停渲染：rAF 仍排程（保持循环存活），但跳过这一帧的全部工作。
    仍调用 timer.update() 让 delta 归零，否则回到前台的第一次 getDelta 会带着
@@ -683,7 +450,7 @@ try {
 } catch { /* 非浏览器 */ }
 const MAX_STEPS = maxStepsFor(FIXED_STEP);   // 一帧最多补 6 步 = 100ms 仿真；更长的间隔直接丢弃
 let simAccum = 0, simTime = 0, simSteps = 0, simDropped = 0;
-const _fxOut = {}, _ngOut = {}, _wnOut = {};          // fxGates / natureGates 的复用输出（帧内零分配，第 5 批）
+const _ngOut = {}, _wnOut = {};          // fxGates / natureGates 的复用输出（帧内零分配，第 5 批）
 /* 执行效率开关（2026-11-26，见 00a perfFlags）。探针/页面都从 location.search 读，与 ?perstep= 同一处取。 */
 const PERF = perfFlags((() => { try { return location.search; } catch { return ''; } })());
 /* 纯表演动画降频（2026-11-27，00a animLodEvery；?animlod=0 关）：视锥外 4 帧一更、>60m 2 帧一更。
@@ -705,7 +472,6 @@ function animLodCheck(x, y, z, r, phase){
   if (!due) _lodSkips++;
   return due;
 }
-let _transShadowN = 0, _transPresRev = -1;   // 环境过渡期阴影图节流的帧计数 / 上次见到的存在性版本号
 /** 推进仿真时钟；返回本帧实际推进的秒数（供风钟等读数同源）。
     ⚠️ 风钟也在这里推进：仿真与风**必须共用同一条时间线** —— 拆成两条时，
        任何一处漏调都会让"风在吹但相位不走"这类现象出现，且不报错。 */
@@ -746,6 +512,9 @@ function animate(){
   try { frameWork(); }
   catch (err){ recordLoopError(err); }
 }
+
+
+
 function frameWork(){
   timer.update();                        // 先 update，getDelta/getElapsed 同帧多次调用值不变
   const rawDt = timer.getDelta();        // 真实帧间隔 —— 统计必须用它
@@ -763,46 +532,7 @@ function frameWork(){
      ⚠️ 必须吃**累加的 dt**，不能吃墙钟 t：软渲染一帧 8.4 秒，用墙钟会让所有相位每帧
      跳过 8.4 秒（枝叶瞬移、调度器一帧跨过整段过渡 / 一帧换一次档）。
      真机 60fps 下两者等价，缺陷只在低帧率现形 —— 与步态人物同一个坑（见 MEMORY 铁律）。 */
-  WIND.uTime.value = windClock;         // 读仍走 live binding，与推进同源
-  updateWind(windClock);
-  /* 灯笼秋千摆（2026-09-17 用户："这个灯也应该晃动"）：
-     灯笼是 Group（体 + 吊绳 + cap），**顶点位移风场管不到它**。
-     每帧按"挂点为轴、整体轻摆"的秋千模型微摆 —— 摆幅与 WIND 的阵风强度联动，
-     狂风下摇曳、微风不动；每盏独立相位（hash 自身 x/z 坐标），不"齐刷刷"。
-     摆角上限 0.03 rad（~1.7°），吊绳 1m 下摆幅 ≈3cm，与"真实灯笼风里晃几厘米"一致。 */
-  /* 灯笼单摆（2026-09-17 用户："这个灯也应该晃动" → 再修"连接处在动，不科学"）：
-     lanternGroups 里存的是**原点落在挂点**的 pivot（见 makeLanterns），所以这里的
-     rotation 就是真单摆：挂点位移恒为 0、绳下端随离支点的距离线性增大、
-     灯笼中心在绳下端之下因而位移**略大于**绳下端 —— 正是用户要的三条。
-     摆幅与 WIND 阵风联动：狂风摇曳、微风不动；每盏独立相位，不"齐刷刷"。
-     摆角上限 0.045 rad（~2.6°）：游廊绳长 0.675m → 绳下端 2.3cm、灯笼中心（离支点 0.88m）3.1cm；
-     堂前绳长 1.265m → 灯笼 5.1cm。都远小于灯笼与柱、栏的距离，不会穿模。 */
-  /* 2026-09-19 老黄："狂风暴雨的场景下灯笼几乎没动"。
-     旧式 `min(0.045, windGlobal*0.04 + windStrength*0.02)` 有两个毛病：
-       ① **幅值太小**：暴雨台风档 windGlobal≈1 也只给到 0.04 rad（2.3°），
-          堂前摆臂 1.47m → 位移 5cm；游廊摆臂 0.88m → 3cm。远距离看等于没动。
-       ② **摆频固定 0.8 rad/s**（周期 7.9 秒）：又小又慢，肉眼直接判为"静止"。
-     现在两件事一起改：幅值指数式放大到 0.16 rad（9.2°）、摆频随风力从 1.05 提到
-     3.05 rad/s（周期 6.0s → 2.1s）——受迫摆动本来就是风越大摆得越快。
-     ⚠️ 净空已量过（probe/_lantern-clearance.mjs）：最紧的一盏（游廊 x=13.2）
-        水平净距 0.853m、摆臂 0.88m；0.16 rad 只走 0.140m，离撞柱差 6 倍，不会穿模。 */
-  /* 阵风权重 0.35（不是 0.55）：风和日丽也会起阵风（峰值 0.7~1.1），全权重会把晴天的
-     灯笼推到 4.5° —— 那已经不像"微风"。0.35 时晴天峰值 ≈3°，暴雨台风档仍吃满 0.16 rad。 */
-  const windNorm = Math.min(1, WIND.uWindGlobal.value + WIND.uWindStrength.value * 0.35);
-  const lanternSway = 0.005 + 0.155 * Math.pow(windNorm, 1.25);
-  const swayOmega = 1.05 + 2.0 * windNorm;              // 摆频：微风慢摆、狂风快摆
-  const wv = WIND.uWindVec.value;
-  for (const pivot of lanternGroups){
-    const h = hash21Lantern(pivot.position.x * 0.7, pivot.position.z * 0.7);
-    /* 摆动方向**跟随全局风向**（2026-09-18·L1 风向调度器落地后必须同步）：
-       单摆绕"水平面内垂直于风向的轴"摆，灯笼才会朝着风推的方向偏。
-       原来 x/z 两条轴各自跑一个正弦 = 又一个小椭圆，而且风向转了灯笼还在原方向摆。
-       推导：rotation.z 角 a 把绳下端推向 +x，故 rot.z = a·W.x；
-             rotation.x 角 b 把绳下端推向 −z，故 rot.x = −a·W.z（W.y 即世界 z 分量）。 */
-    const a = Math.sin(windClock * swayOmega + h * 6.28) * lanternSway;
-    pivot.rotation.z = a * wv.x;
-    pivot.rotation.x = -a * wv.y;
-  }
+  tickFrameWindLantern();
   applyPresence(ENV.cur);      // 每帧重申存在性，否则会被 GTAO pass 的 visible 还原冲掉
   /* 时光流转：hour 自己走。必须放在 ENV.t 过渡分支**之前**并自己调 applyEnv ——
      那个分支只在 ENV.t<1 时推进画面，单改 ENV.hour 没人会重申（画面会静止不动）。 */
@@ -810,128 +540,11 @@ function frameWork(){
   lapseShadowTick(dt);                          // 光阴流转期阴影 4Hz（未开时立即返回）
   // 水面涟漪（法线缓慢漂移）
   // 环境时序：3 秒缓动过渡（从当前实际画面出发，连点也不会跳）
-  if (ENV.t < 1){
-    ENV.t = Math.min(1, ENV.t + dt / ENV.dur);
-    const e = ENV.t < 0.5 ? 2*ENV.t*ENV.t : 1 - Math.pow(-2*ENV.t + 2, 2) / 2;
-    mixInto(ENV.cur, ENV.from, ENV.to, e);
-    applyEnv(ENV.cur);
-    /* 过渡中阴影图：旧版每帧强制重渲。光向在动时 applyEnv 自己会置 needsUpdate（>0.01 才算动）；
-       这里只补"投影物集合变了 / 过渡末帧 / 每 6 帧兜底"三种（2026-11-26，见 00a transitionShadowDue；
-       ?shadowtrans=all 回到每帧）。 */
-    const pr = presenceRev();
-    /* 光阴流转期（polish22）：日子每 0.1s 换一次、每次 0.2s 过渡 ⇒ done 每 0.2s 一次、6 帧兜底也在刷；
-       改由 lapseShadowTick 按 4Hz 统一出图，只有投影物集合变了才立刻补。 */
-    if (shadowLapseOn() ? pr !== _transPresRev
-        : transitionShadowDue({ mode: PERF.shadowTrans, presenceChanged: pr !== _transPresRev,
-                                done: ENV.t >= 1, frame: _transShadowN++ })){
-      renderer.shadowMap.needsUpdate = true;
-    }
-    _transPresRev = pr;
-  } else _transShadowN = 0;
+  tickFrameTransition(dt, PERF);
   /* 天气余韵（2026-11-24 · 批次 2 · C）：必须在过渡块与流转**之后** —— 它们刚把 ENV.cur（预设直出）写好、
      applyEnv 按直出值写过一遍；这里推进余韵水位并经 applySurfaces 统一重写积雪 / 湿地 / 空气含水量。
      流转按本帧走过的游戏小时一起推进（REEL.speed × dt）。稳态（无过渡无流转）也每帧走：余韵就是稳态里在变的东西。 */
-  tickLinger(dt, REEL.on ? REEL.speed * dt : 0);
-  /* 路灯烛火摇曳（2026-10-18 · 老黄："石头灯要加灯光（带随机摇曳效果）"）：
-     8 盏路灯各有确定性相位（布点序号派生，不吃随机流，保证门禁复现；2026-10-19 南门口一对撤掉）。
-     双层正弦（11.3/27.7 rad/s 两档抖）+ 偶发下凹（pow12 只在波峰附近开口，
-     烛火被风压一下的闪），合成钳在 [0.80, 1.12]，白天 lamp=0 时恒 0。
-     ⚠️ 必须放在过渡块**之后**：过渡里 applyEnv 会按旧 flick 重写 intensity，
-     这里按新 flick 再合成一次，以这里为准。 */
-  for (const L of worldLights){
-    const ph = L.userData.flickPh;
-    if (!ph) continue;
-    const f = 1 + 0.05 * Math.sin(simTime * 11.3 + ph[0])
-              + 0.035 * Math.sin(simTime * 27.7 + ph[1])
-              - 0.18 * Math.pow(Math.max(0, Math.sin(simTime * 0.63 + ph[2])), 12);
-    L.userData.flick = Math.min(1.12, Math.max(0.80, f));
-    L.intensity = L.userData.base * ENV.cur.lamp * L.userData.flick;
-  }
-  /* 电闪雷鸣（2026-09-30）：必须在 ENV 过渡块**之后**推进 —— 过渡里的 applyEnv 会覆写
-     sun/amb/hemi/曝光，顺序反了闪光会被压掉。只在 weather==='thunder' 时真正触发。 */
-  tickLightning(dt, simTime);
-  /* 春节烟花（2026-10-05 · 冬季限定）：与闪电**同一个理由**排在 ENV 过渡块之后 ——
-     它同样写 sun/amb/hemi 的强度与颜色，applyEnv 会覆写，顺序反了染光会被压掉。
-     时钟自己按仿真 dt 累加（帧率无关；与闪电/雾/云不共用相位，互不干扰）。 */
-  tickFireworks(dt);
-  /* 流星雨（2026-10-10）：排在烟花之后 —— 它**不写任何灯**（只画天上的光痕），
-     所以与闪电/烟花的顺序无关；放这里只为读起来与其它"天上效果"挨着。
-     时钟同样按仿真 dt 自己累加（帧率无关，私有相位）。 */
-  tickMeteors(dt);
-  /* 马厩那 6 匹马的"生活"（2026-10-11）：低头吃草 / 摇尾 / 抬蹄 / 抬头抖颈 / 冬天口鼻白雾。
-     ⚠️ 它只写**自己的**材质 uniform（着色器伪蒙皮）与自己的白雾实例矩阵 —— 不碰 root 的
-     visible/position/rotation，也不写任何全局灯光（与闪电/烟花/流星同一条纪律）。 */
-  updateBreathEnv();      // polish7：呵气可见度（苏州气候气温）+ 白气着雾色，人 / 马两路共用
-  tickStableLife(dt);
-  /* P1 半写实人物：只写骨骼（以绑定姿态为基准），不碰 root / 灯光 / 材质。 */
-  /* 2026-11-24 · 第 5 批：经 tickBySteps 按策略调。2026-11-25 起默认开 = 每个固定步各调一次 tickActors(1/60)；
-     ?perstep=0 ⇒ 旧口径 tickActors(simSteps×1/60) 一次（与原 tickActors(dt) 逐字相同），见 00b FIXED_STEP_POLICY。
-     simSteps 即本帧 stepSim 推进的整步数；0 步的帧开启口径不调（tickActors(0) 本来也不推进）。
-     ⚠️ 四份 legacy 重播基线锁的是"关"口径；产品默认口径由 carriage-walkback-perstep 基线锁。 */
-  actorFidgetUndo();                     // 闲时小动作：先撤回上一帧的增量，advance 看到的骨骼与无小动作时逐位相同
-  tickBySteps(simSteps, tickActors);
-  actorFidgetApply(dt);
-  /* 马夫递草料（2026-10-11）：只转他自己的肩枢轴组 —— 不碰 root、不写灯光。 */
-  tickGroomFeed(dt);
-  /* 看烟花的一家人（2026-10-05 · 老黄："大人带着孩童在左侧草皮上欣赏烟花，孩子们欢呼雀跃"）：
-     动作全部写在 root 与人体之间的 pivot 层，只写 pivot（loop 写的 root.visible/position.y/
-     rotation 一律不碰 —— 碰了就是两处互相覆盖）。门控在 pivot.visible 里，与烟花同口径。 */
-  updateWatchers(dt, simTime);
-  const rainNow = ENV.cur.rainAmount || 0;
-  WIND.uRain.value = rainNow;                 // 雨打枝叶：与风无关的那部分抖动
-  /* 风皱池面（2026-11-26 · 12a windNature ⑧）：风档大时池面跟柳条一起碎；晴 / 薄雾恒 0，低档关。 */
-  const _wn = windNature(WIND.uWindGlobal.value, ENV.cur.windMul, ENV.season, ACTIVE_QUALITY.natureFx, _wnOut);
-  const chopNow = _wn.chop;
-  waterNormalTex.offset.x += dt * (0.014 + 0.22 * rainNow + 0.10 * chopNow);
-  waterNormalTex.offset.y += dt * (0.009 + 0.17 * rainNow + 0.07 * chopNow);
-  if (waterSurface){
-    /* ⚠️ 这行与 WIND.uTime 是**同一个 uniform 对象**（水面 shader 直接引用了它，见
-       makeWater 段 `shader.uniforms.uTime = WIND.uTime`）—— 写墙钟 t 会把上面刚写进去的
-       windClock 覆盖掉，风的相位又回到"每帧跳 8.4 秒"。必须同源。 */
-    waterSurface.material.uniforms.uTime.value = windClock;
-    waterSurface.material.uniforms.uRain.value = Math.min(1, rainNow + chopNow);   // 雨点 + 风皱同一条高频扰动
-  }
-  /* 低空云雾：色随雾色、浓度随雾密度 —— 所以调环境那一处就够了，不用再来一遍。
-     ⚠️ 相位吃 windClock（累加 dt），与枝叶/水面同源：吃墙钟会在低帧率下每帧跳
-     一大段，"袅绕"变成"抽搐"（见 MEMORY 铁律）。 */
-  {
-    MIST.uTime.value = windClock;
-    MIST.uColor.value.copy(scene.fog.color);
-    /* 向白提足：雾本质是散射光，暮色的橙雾铺满水面会"脏"并拉出橙黑横条
-       （2026-09-21 走查 F5），0.22→0.34 让雾读成暖灰而不是橘色缎带。 */
-    MIST.uColor.value.lerp(MIST_WHITE, 0.34);
-    /* 浓度跟着 fogDensity 走（正午 0.0052 → 暮 0.010；mist 底浓 1.8 × 时辰档
-       mistMul 0.72~1.45 随时辰呼吸，见 12-env 的 applyWeatherTo 活雾注释）：
-       同一套 0.0045~0.011 的量表，因此晨昏天然更"雾"，正午只是淡淡一层。
-       整体基数 0.17+0.33·mt → 0.10+0.22·mt：片数减了，单片浓度也要再收，
-       否则 20 片叠透仍把远池盖白。 */
-    const mt = Math.max(0, Math.min(1, (scene.fog.density - 0.0045) / 0.0065));
-    /* 下雨时压掉：暴雨里"雨幕"已经是主角，再叠雾会糊成一片灰汤 */
-    MIST.uOpacity.value = (0.10 + 0.22 * mt) * (1 - 0.45 * Math.min(1, rainNow));
-    /* 两团"半遮半掩"活雾（正堂 / 竹林）：淡入值随时辰由 ENV 参数驱动
-       （applyWeatherTo 已按天气归零、mistMul 密度档已乘进 scene.fog）；
-       漂移相位与雾色与雾絮场同源 —— 雾团与低层纱是一体的。 */
-    FOG_BANKS.hall.uTime.value = FOG_BANKS.bamboo.uTime.value = windClock;
-    FOG_BANKS.hall.uColor.value.copy(MIST.uColor.value);
-    FOG_BANKS.bamboo.uColor.value.copy(MIST.uColor.value);
-    FOG_BANKS.hall.uOpacity.value = ENV.cur.bankHall || 0;
-    FOG_BANKS.bamboo.uOpacity.value = ENV.cur.bankBamboo || 0;
-    /* 2026-09-29 增两团：桥洞烟雨 / 假山晨雾（同上套路，随时辰淡入） */
-    FOG_BANKS.bridge.uTime.value = FOG_BANKS.rockery.uTime.value = windClock;
-    FOG_BANKS.bridge.uColor.value.copy(MIST.uColor.value);
-    FOG_BANKS.rockery.uColor.value.copy(MIST.uColor.value);
-    FOG_BANKS.bridge.uOpacity.value = ENV.cur.bankBridge || 0;
-    FOG_BANKS.rockery.uOpacity.value = ENV.cur.bankRockery || 0;
-    /* 2026-11-22 增：池面晨雾（同上套路随时辰淡入，ENV.cur.bankPond 见 12a） */
-    FOG_BANKS.pond.uTime.value = windClock;
-    FOG_BANKS.pond.uColor.value.copy(MIST.uColor.value);
-    FOG_BANKS.pond.uOpacity.value = ENV.cur.bankPond || 0;
-  }
-  // 云层缓慢漂移（天空球只有一张材质）
-  /* ⚠️ B2 修复（2026-09-20）：云的 uTime 必须吃**累加仿真时钟** windClock，不能吃墙钟 t。
-     与枝叶/水面/雾同一个坑：软渲染一帧 8.4s，墙钟每帧跳 8.4s → 云不是"飘"而是"瞬移"，
-     探针低帧率下云影采样也不稳定。真机 60fps 两者等价。 */
-  skyMesh.material.uniforms.uTime.value = windClock;
+  tickFrameEnvAtmos(dt, { steps: simSteps, time: simTime }, _wnOut);
   /* 堂前香炉的袅袅白烟（2026-10-05 · 老黄："正堂前既然加了铜炉，是不是应该有袅袅白烟"）：
      与天空/云/雾**同一个仿真时钟**（相位跟风走；不用墙钟 —— 软渲染一帧 8.4s，用墙钟烟会"瞬移"）。
      ⚠️ 2026-10-05 老黄改口径："至于香炉，我也不知道古代的香炉遇到这种天气是不是防雨的，
@@ -942,30 +555,7 @@ function frameWork(){
         snow 只算雪压不算雨打（snowAmount 计入但取同一档，雪花不会把烟打散到看不见）。
      放在这一行（而不是雾团那个 if 块里）是因为**雾团那段在条件分支里**（低档位不进），
      烟不该跟着一起消失。 */
-  CENSER_SMOKE.uTime.value = windClock;
-  /* 云影扫地（2026-11-22 · 美术批次 #11 第二轮：纹理网）──────────────────
-     第一轮是 JS 端全局遮蔽度 —— 全屏增益漂移把 reel-guard 闲置噪声底顶穿
-     （0.02 → 0.5）。改逐像素云影网（GradeShader 内采样，见 10-post）：
-     网纹漂移只重排不明暗均值。死掉的 JS 端 FBM 已删（孤儿代码不留）。
-     这里只写时间和幅度两只 uniform：T 吃 windClock（与天空云同钟），
-     Amt = 0.18 x 门控（cloudAmount x (1-diskFade) x 白天度；流转时冻结为 0，
-     见下注释）。 */
-  {
-    /* 门控搬进 12a fxGates ④（2026-11-23）：补 shadowK / diskFade / 太阳高度三条，并把 0.03 硬门槛
-       换成软起 —— 原式暴雨（diskFade 0.85）仍开 0.027、薄雾/雪也开，日落后 −2°~−4° 还在扫，
-       暮色里 0.0137→0 一帧切。 */
-    const gate = fxGates(ENV.cur, _fxOut).cloudShade;   // 复用对象（第 5 批：每帧零分配）
-    /* 时光流转时冻结（reel-guard 复盘保留结论）：流转 3s 走 1.2h，
-       云影缓变在 24x 时间里是 strobe；冻结后流转帧的云影恒零，
-       与闲置噪声底采样的静态前提一致。 */
-    const amt = REEL.on ? 0 : gate;
-    gradePass.uniforms.uCloudShadeT.value = windClock;
-    gradePass.uniforms.uCloudShadeAmt.value = amt;
-  }
-  const _heavyPrecip = (ENV.cur.rainAmount || 0) > 0.5 || (ENV.cur.snowAmount || 0) > 0.5;
-  CENSER_SMOKE.uAlpha.value = _heavyPrecip ? 0.22 : 0.40;
-  // 彩虹独立层同钟（第七轮搬出天空球，呼吸的相位要跟天空动画一致）
-  rainbowMesh.material.uniforms.uTime.value = windClock;
+  tickFrameCenserShade();
 
   // 锦鲤沿椭圆轨道游动（轨道经核算落在池内）
   const fishes = koiGroup.userData.fishes;
@@ -979,232 +569,8 @@ function frameWork(){
      的"抽搐/瞬间提速移位"；只关 cohesion 后跳位归 0，avoid/startle 无辜
      （只关它们：7917 / 5214，与基线同级）。改用"同伴 = 同帧**基准点**"后，
      推不推只由平滑推进的轨道位置决定、与偏移自身无关 ⇒ 回路断开，不抖。 */
-  const bases = _koiBases; bases.length = 0;
-  for (const f of fishes){
-    const d = f.userData;
-    /* 惊鱼加速：读取本鱼当前惊扰能量（0 起，上限约 1.6），乘进推进速度。
-       只改"走得快一点"，不改轨道形状 ⇒ 惊散后仍回到原轨道，不会迷路。 */
-    const koiE = koiStartleEnergy(f.position.x, f.position.z, t);
-    /* 2026-12-02 游姿：① koiOrbitDir —— 奇数号轨道顺时针，相邻同心轨道对向而行（不再全池同向转盘）；
-       ② koiSpeedMul —— "发力—滑行"交替（均值 1，平均周期不变）。d.smul 留给下面的摆尾用。 */
-    d.smul = koiSpeedMul(t, d.phase);
-    d.t += koiOrbitDir(d.orbit) * dt * d.speed * d.smul * (ENV.cur.koiSpeed || 1) * KOI_CRUISE_MUL * (1 + koiE * 0.5);   // 季节：冬季迟缓
-    const o = KOI_ORBITS[d.orbit];
-    /* 轨道半径慢摆：两段正弦合计仍 ≤ ±0.06（与 koi-orbit 门禁扫的 j ∈ [0.66, 1.06] 同界），但不再是单一正弦的规整呼吸。 */
-    const j = d.jitter + (Math.sin(t * 0.35 + d.phase) * 0.62 + Math.sin(t * 0.83 + d.phase * 2.3) * 0.38) * 0.06;
-    /* ⚠️ 锦鲤越岸穿模（2026-09-17 修）：holder 是 **koiGroup 的子节点**，
-       f.position 是局部坐标，父组已经在世界 z=+3（= 池心，水面/池底/驳岸三处都是这个偏移）。
-       原来这里又写了一次 `koiGroup.position.x/z`，等于把父组偏移叠加两遍 ——
-       三条轨道整体南移 3m，右瓣在 z_local≈5.97 顶到岸线（岸 6.2）、贯穿轨道在收腰处
-       z_local≈5.54 越过 4.1 的腰，鱼就骑到草皮上了。
-       轨道参数 cx/cz 本来就是**池局部坐标**，直接写即可；世界坐标由父组给。
-       （泳龟是 world 的直接子节点，没有父组偏移，所以下面那段必须保留 —— 别照抄删掉。） */
-    /* 2026-10-27 复核 C1：base/peer 对象改成每条鱼一份持久复用（d.base / d.peer），
-       不再每帧新建 —— 字段口径不变。 */
-    const b = d.base || (d.base = { f, d, o, bx: 0, bz: 0 });
-    b.o = o;
-    b.bx = o.cx + Math.cos(d.t) * o.a * j;
-    b.bz = o.cz + Math.sin(d.t) * o.b * j;
-    bases.push(b);
-  }
-  /* cohesion 的"同伴位置"＝同帧**基准点**（不含任何行为偏移）—— 见上"两遍走"注释。
-     2026-10-27 复核 C1：peer 数组与其元素对象都改为复用。 */
-  let koiPeers = null;
-  if (KOI_BEHAVIOR.cohesion){
-    koiPeers = _koiPeers; koiPeers.length = 0;
-    for (const b of bases){
-      const p = b.peer || (b.peer = { x: 0, z: 0 });
-      p.x = b.bx; p.z = b.bz;
-      koiPeers.push(p);
-    }
-  }
-  for (const { f, d, o, bx, bz } of bases){
-    const fx0 = f.position.x, fz0 = f.position.z, fy0 = f.position.y;      // 本帧起点 = 上一帧末位置
-    f.position.x = bx; f.position.z = bz;
-    /* ── 行为偏移（避障 + 惊鱼 + 聚散）叠加在轨道点之上 ──
-       ⚠️ 三条纪律：① 叠加在**基准轨道点**上，不是叠加在 f.position 上（否则逐帧累积漂移）；
-       ② 偏移量自身有界（合计 ≤2.6m）且已在 06 内过 pondClamp；
-       ③ 后面原有的 0.95×POND_RADII 夹紧与投喂路径**继续保留**，投喂优先、行为让位。
-       无行为时偏移恒为 0 ⇒ 逐字等价于原公式（koi-orbit / koi-feed 门禁不受影响）。 */
-    if (KOI_BEHAVIOR.avoid || KOI_BEHAVIOR.startle || KOI_BEHAVIOR.cohesion){
-      const bo = koiBehaviorOffset(bx, bz, t, koiPeers);
-      /* ── 二轮（2026-09-28）：给"生效偏移"加每鱼平滑趋近（帧率无关指数缓动，τ=0.25s）──
-         互推的每帧振荡修掉后，避障层还剩一处天然不连续：汀步是 11 块相连的圆阵，
-         鱼贴墙横穿时每换一块"最近石头"，推力的横向分量就翻一次向（90s 长录实测
-         鱼#2 贴墙段 24 次单帧 0.1~0.26m 跳位 ＝ 用户看到的"中线鱼从右到左瞬移"）。
-         低通把任何目标突变都摊成 ~0.25s 的滑动：回避行为不变，只是不再瞬移。
-         ⚠️ 行为全关时走 else 清零平滑态 ⇒ 重新打开不会带着旧偏移跳一下。 */
-      if (d.avox === undefined){ d.avox = 0; d.avoz = 0; }
-      const kS = 1 - Math.exp(-dt / 0.25);
-      d.avox += (bo.dx - d.avox) * kS;
-      d.avoz += (bo.dz - d.avoz) * kS;
-      f.position.x += d.avox; f.position.z += d.avoz;    // 字段是 dx/dz（已含池域夹紧）
-    } else {
-      d.avox = 0; d.avoz = 0;    // 行为全关：生效偏移清零，"无行为=逐字原公式"保持成立
-    }
-    /* 默认朝向 = 轨道切向（按本轨道方向）；真正的朝向由循环末尾"按实际位移对齐"决定，这里只给首帧 / 悬停时的初值。
-       ⚠️ 2026-12-02 删掉了 `rotation.z = sin(t*4)*0.1`：模型前向是 +x，绕 z 是俯仰 ⇒ 鱼一直在点头。
-       俯仰 / 侧倾 / 摆尾改在循环末尾按真实运动算（见"游姿"块）。 */
-    if (d.head === undefined){
-      const dir = koiOrbitDir(d.orbit);
-      d.head = Math.atan2(-(o.b * Math.cos(d.t)) * dir, -(o.a * Math.sin(d.t)) * dir);
-      d.pitch = 0; d.roll = 0; d.beat = d.phase; d.y0 = null;
-      d.depthBase = koiDepthBase(d.phase, d.jitter);
-    }
-
-    /* ── 投喂吸引（计划书 Phase 3 第 6 项）────────────────────────────────
-       有饵时把"轨道位置"按权重 `aw` 插值到饵点旁的一个**簇位**；饵到期后 aw 平滑回 0
-       ⇒ 鱼沿插值路径滑回原轨道（d.t 一直在推进 ⇒ 回位即归队，不会"迷路"）。
-       · 簇位绕饵缓慢公转（`t*0.5`）：鱼聚在饵边**打转抢食**，同时避免"到位后朝向退化"
-         （位置与目标重合 ⇒ 方向向量为 0 ⇒ 朝向会突变成 0）。
-       · 每条鱼的簇位半径/初相由 orbit+phase 定死 ⇒ 11 条不会叠在一点。
-       · **无饵时 aw=0** ⇒ 下面的插值/朝向混合全被跳过，逐字等价于原公式
-         （koi-orbit 门禁守的"鱼在各自轨道取值域内"因此不受影响）。 */
-    const bait = nearestBait(f.position.x, f.position.z);
-    if (d.aw === undefined){ d.aw = 0; d.baitAng = d.phase * 1.7; }
-    const awTarget = bait ? 1 : 0;
-    /* 斜坡：3.0s 靠拢（远者约 2m/s，够快但不瞬移）、2.5s 散开
-       ⇒ 满足验收"3 秒内 ≥3 条转向"与"散开后 10 秒内恢复轨道"。 */
-    d.aw += Math.sign(awTarget - d.aw) * dt / (awTarget > d.aw ? 3.0 : 2.5);
-    d.aw = Math.max(0, Math.min(1, d.aw));
-    if (d.aw > 0.001 && bait){
-      const cr = 0.35 + 0.45 * (((d.orbit * 0.37) + d.phase) % 1);
-      const ca = d.baitAng + t * 0.5;
-      const cx = bait.lx + Math.cos(ca) * cr, cz = bait.lz + Math.sin(ca) * cr;
-      f.position.x += (cx - f.position.x) * d.aw;
-      f.position.z += (cz - f.position.z) * d.aw;
-      /* 朝向不在这里定 —— 2026-09-29 起，鱼头统一由"本帧实际位移方向"决定
-         （fx0/fz0 已在循环顶捕获，见循环末尾的朝向兜底块）：鱼食在身后时鱼会
-         先调头、再朝前游到饵点，不再倒退着/侧滑着漂过去（老黄截图反馈）。 */
-    }
-    /* 半径夹紧：防"轨道点 → 饵点"的直线插值在葫芦形**收腰**处切出池外。
-       阈值 0.95×POND_RADII（≈0.87× 岸线）远大于轨道半径 ⇒ 无饵时不触发（不扰动门禁）。 */
-    const rr2 = Math.hypot(f.position.x, f.position.z);
-    if (rr2 > 1e-6){
-      let ang2 = Math.atan2(f.position.z, f.position.x); if (ang2 < 0) ang2 += TAU;
-      const ri2 = Math.min(POND_RADII.length - 1, Math.floor(ang2 / TAU * POND_RADII.length));
-      const cap = POND_RADII[ri2] * 0.95;
-      if (rr2 > cap){ const k2 = cap / rr2; f.position.x *= k2; f.position.z *= k2; }
-    }
-
-    // 偶尔自深处上浮，背鳍破水唼一口再潜回（2026-12-02：从"水平升降 0.11m"改为"深度插值 + 抬头 / 低头"）
-    let bw = 0;
-    if (KOI_BREACH.on && !d.rising && t >= d.riseAt){ d.rising = true; d.riseT0 = t; d.breachRippled = false; }
-    if (d.rising){
-      const e = t - d.riseT0, rd = KOI_SWIM.breachDur;
-      if (e >= rd){
-        d.rising = false;
-        /* ⚠️ 跃水**间隔**才是"涟漪泛得频繁"的真旋钮（2026-09-26 用户："鱼游出水面会泛起涟漪的频率太过频繁"）。
-           一次跃水 = 上浮 + 破水 + 沉回，破水与入水**各**触发一次落圈（见下）⇒ 事件数 = 落圈数 ÷ 2。
-           11 条鱼、间隔中位 18s ⇒ 事件 11/18×60 = 36.7 次/分、落圈 73 次/分；
-           加两只泳龟的 1.5~2.7s 尾迹（56 次/分）⇒ 池面合计 **实测 120 次/分、平均每 0.5s 一圈**，
-           池子长期有活涟漪，"偶发一记"读成了"持续不断"（见 spawnRipple 上方 REFLECT_FULL_ON_FISH 注释）。
-           取 **floor 9s + spread 48（中位 33s）**：事件 11/33×60 = **20 次/分**、落圈 **40 次/分**，
-           回到"每隔几秒偶有一条鱼破水"的合理水位，且不牺牲"游着游着忽然一条窜出水面"的生气。
-           ⚠️ `Math.random()` 调用**次数仍为 1**、**位置仍在原处**（运行期效果，不吃布局流 rr()）——
-             改的是系数不是流拓扑，全局 rnd 序列零漂移（layout-fingerprint 基线不动）。
-           ⚠️ 下界 9s 保留：不能短到"鱼刚沉回去就又窜起来"（那才叫机械）。
-           ⚠️ 初值 `riseAt`（06-vegetation 的 KOI_DRAW.rise = Math.random()*18 + 6）**未动**：
-             它只决定开场多久起第一条鱼，与稳态频率无关。 */
-        /* ÷ koiBreachRate（批次 2 · A）：冬季巡游 0.42 ⇒ 跃水频率 ×0.25（冷水鱼不跃）；夏 / 春 / 秋 = 1 逐字不变。
-           Math.random() 调用次数与位置不变（全局流拓扑零漂移，同上）。 */
-        d.riseAt = t + (KOI_BREACH.floor + Math.random() * KOI_BREACH.spread) / koiBreachRate(ENV.cur);
-      } else {
-        bw = koiBreachWeight(e, rd);          // 0→1→0：上浮 · 唼水 · 下潜
-      }
-    }
-    /* 深度：巡游深度（每鱼一个基值 + 慢潜浮）与冒头深度按 bw 插值。水面在 CFG.water + 0.06。 */
-    const cruiseD = koiCruiseDepth(t, d.phase, d.depthBase);
-    const depth = cruiseD + (KOI_SWIM.breachDepth - cruiseD) * bw;
-    f.position.y = CFG.water + 0.06 - depth;
-    /* 深水压暗：每条鱼自己的材质（06g 挂载时已逐鱼克隆），越深越偏池水色 ⇒ 俯视也看得出"潜"。 */
-    if (d.mats){
-      const k = Math.max(0, Math.min(1, (depth - 0.10) / 0.30)) * 0.22;   // 最深处也只偏 22%：要看得出深浅，但鱼不能消失
-      for (let mi = 0; mi < d.mats.length; mi++){
-        const m = d.mats[mi], c0 = d.matC0[mi];
-        m.color.setRGB(c0.r + (0.17 - c0.r) * k, c0.g + (0.29 - c0.g) * k, c0.b + (0.25 - c0.b) * k);
-      }
-    }
-    /* ⚠️ 涟漪要由**破水与入水两次穿越**触发，不能"上浮到一半时来一圈"。
-       原来只在 u≥0.5 触发一次，落回水里那一下是干的；而且鱼背的出水高度只有 ~0.12m，
-       一圈乱起在"没看清它在干什么"的时刻，看起来就是凭空的圈。
-       判据：**水面在 CFG.water+0.06（不是 CFG.water）**，用"鱼背高出水面"的符号变化判穿越。 */
-    const emerged = f.position.y + (d.halfH || 0.12) - (CFG.water + 0.06);
-    if (d.wasEmerged === undefined) d.wasEmerged = emerged > 0;
-    if ((emerged > 0) !== d.wasEmerged){
-      d.wasEmerged = emerged > 0;
-      /* 2026-12-02：只在**破水**（由下而上穿越）且本次冒头尚未起过圈时起一组 2 圈；
-         缓缓没入不再起第二组（旧版出水 3 圈 + 入水 3 圈）。koi-ripple-guard 计数口径同步为"破水 1:1"。
-         ⚠️ f.position 是 **koiGroup 的局部坐标**（koiGroup 自己在 z=+3），统一取世界坐标。 */
-      if (d.wasEmerged && !d.breachRippled){
-        d.breachRippled = true;
-        f.getWorldPosition(_swimmerWorld);
-        spawnRipple(_swimmerWorld.x, _swimmerWorld.z, t, 2);
-      }
-    }
-
-    /* ── 朝向兜底（2026-09-29 首修"鱼食撒在身后 → 鱼倒着/侧着游到饵点"）──
-       上面的切向公式只是"沿轨道时的默认朝向"；一旦有别的力让鱼改道（投喂吸引、
-       避障让位、惊鱼推离），实际位移方向就偏离切向 —— 鱼头若仍钉在切向上，
-       就会出现"位置朝饵走、头朝别处"的倒游/侧游（老黄截图实锤；实测修复前
-       鱼#0 趋饵全程中位夹角 174° = 完全倒着）。这里用本帧真实位移（帧起点→帧末）
-       校正。切向公式保留作"位移进死区时"的默认朝向。
-       ── 2026-09-30 三轮（老黄再报"投食时鱼还是会倒游"）：把"缓动"整个去掉 ──
-       二轮只把死区从 3mm 收到 0.5mm、趋饵 τ 从 0.22 收到 0.10s，量化后仍然有
-       **1.87s 连续倒游**（鱼#3）—— 根因是缓动的**稳态滞后**：鱼头朝一个每帧都在
-       变的目标以 τ 缓动，位置先走、头后追，掉头时滞后最大。位置是物理算出来的、
-       鱼头跟着已算出的位移走 ⇒ 二者天然同步 ⇒ **直接对齐**（最短角，无缓动），
-       掉头时"甩尾感"由模型本身的柔性解决，不需要靠朝向滞后伪装。
-       位移进死区（每帧 <0.5mm、几乎悬停）时保持现朝向，但趋饵时直接朝饵 ——
-       围着饵低速打转至少是对着食物的，不会看着像"丢了方向"。 */
-    const mdx = f.position.x - fx0, mdz = f.position.z - fz0;
-    const md2 = mdx*mdx + mdz*mdz;
-    const head0 = d.head;
-    if (md2 > 2.5e-7){
-      let dy = Math.atan2(-mdz, mdx) - d.head;
-      while (dy >  Math.PI) dy -= 2*Math.PI;
-      while (dy < -Math.PI) dy += 2*Math.PI;
-      d.head += dy;                             // 直接对齐（见上方三轮注释）
-    } else if (d.aw > 0.12 && bait){
-      const ax = bait.lx - f.position.x, az = bait.lz - f.position.z;
-      if (ax*ax + az*az > 1e-4){               // 位置与饵重合 → 方向退化，保持现朝向
-        let dy = Math.atan2(-az, ax) - d.head;
-        while (dy >  Math.PI) dy -= 2*Math.PI;
-        while (dy < -Math.PI) dy += 2*Math.PI;
-        d.head += dy;
-      }
-    }
-    /* ── 游姿（2026-12-02）：俯仰 / 侧倾 / 摆尾都由**真实运动**推出，不再是与运动无关的点头正弦 ──
-       欧拉序 YZX（06g 挂载时设）：先绕体轴 x 侧倾、再绕体侧 z 俯仰、最后绕世界 y 定航向。
-       · 俯仰 = 沿实际速度方向抬头 / 低头（上浮抬头、下潜低头），τ=0.35s 平滑、限 ±19°；
-       · 侧倾 = 转弯时向内微倾（航向角速度 × 0.25），限 ±7°；
-       · 摆尾 = 内层模型绕"头后 0.18m"的支点左右摆（头稳尾摆），频率 / 幅度随发力—滑行变化。
-         摆在**内层**而不是 holder 上：holder 的位置每帧用于"按位移定朝向"，摆它会把航向带抖。 */
-    if (dt > 0){
-      let dh = d.head - head0;
-      while (dh >  Math.PI) dh -= 2*Math.PI;
-      while (dh < -Math.PI) dh += 2*Math.PI;
-      const vh = Math.sqrt(md2) / dt, vy = (f.position.y - fy0) / dt;
-      const kP = 1 - Math.exp(-dt / 0.35);
-      d.pitch += (koiPitchTarget(vy, vh) - d.pitch) * kP;
-      const rollT = Math.max(-KOI_SWIM.rollMax, Math.min(KOI_SWIM.rollMax, (dh / dt) * 0.25));
-      d.roll += (rollT - d.roll) * kP;
-      const bt = koiBeat(d.smul * (1 + Math.min(1, d.aw || 0) * 0.3));
-      d.beat += dt * TAU * bt.hz * (ENV.cur.koiSpeed || 1);
-      d.beatAmp = (d.beatAmp ?? bt.amp) + (bt.amp - (d.beatAmp ?? bt.amp)) * (1 - Math.exp(-dt / 0.6));
-    }
-    f.rotation.y = d.head;
-    f.rotation.z = d.pitch;
-    f.rotation.x = d.roll;
-    if (d.inner){
-      const th = Math.sin(d.beat) * (d.beatAmp || 0), c = Math.cos(th), sn = Math.sin(th);
-      /* 内层原本 position = -c2（模型中心归零）。绕 holder 局部支点 P=(px,0,0) 转 θ：
-         pos = P − R(θ)(P + c2)。R 绕 y：(x,z) → (x c + z s, −x s + z c)。 */
-      const px = KOI_BODY_PIVOT, qx = px + d.c2x, qz = d.c2z;
-      d.inner.position.set(px - (qx * c + qz * sn), -d.c2y, -(-qx * sn + qz * c));
-      d.inner.rotation.y = th;
-    }
-  }
+  const { bases, koiPeers } = tickKoiBases(dt, t, KOI_CRUISE_MUL, _koiBases, _koiPeers, fishes);
+  tickKoiSwim(dt, t, bases, koiPeers, { breach: KOI_BREACH, bodyPivot: KOI_BODY_PIVOT, swimmerWorld: _swimmerWorld });
   updateRipples(t);
   updateRainRipples(t);
   updateBaits(t);                        // 投喂：饵粒子下沉/淡出 + 饵点到期回收
@@ -1217,754 +583,21 @@ function frameWork(){
 
   /* 蜻蜓：游弋航迹 + 高频振翅。
      ⚠️ 季节/天气把它藏起来时（dragonflyShow=0：冬季、暴雨、风雪）不必再算航迹 —— 原来照算不误。 */
-  animLodBegin();
-  for (let di = 0; di < dragonflies.length; di++){
-    const d = dragonflies[di];
-    if (!d.visible) continue;
-    if (!animLodCheck(d.position.x, d.position.y, d.position.z, 1.5, di)) continue;   // 航迹是 t 的闭式，跳帧无累积误差
-    const fl = d.userData.flight;
-    const tt = t * fl.sp + fl.ph;
-    d.position.set(
-      fl.cx + Math.cos(tt) * fl.ax + Math.sin(tt * 2.7) * 0.9,
-      fl.y0 + Math.sin(tt * 3.3 + 1.1) * 0.24,
-      fl.cz + Math.sin(tt * 1.6) * fl.az + Math.cos(tt * 3.1) * 0.7
-    );
-    const dx = -Math.sin(tt) * fl.ax + Math.cos(tt * 2.7) * 2.43;
-    const dz =  Math.cos(tt * 1.6) * fl.az * 1.6 - Math.sin(tt * 3.1) * 2.17;
-      if (Math.abs(dx) + Math.abs(dz) > 0.01) d.rotation.y = Math.atan2(dx, dz);
-      for (const w of d.userData.wings){
-        w.rotation.z = w.userData.sx * Math.sin(t * 44 + w.userData.ph) * 0.55;
-      }
-  }
-  /* 停栖蜻蜓：停在真实的花/叶锚点上，停一阵换一朵。
-     ⚠️ 必须在这里调 —— 子代理留下了 updatePerchingDragonflies 却从未调用，
-     两只蜻蜓 visible 恒为 false，等于没做。 */
-  updatePerchingDragonflies(dt, windClock, perchShowOK);
-  /* 大雁迁徙 + 鲜艳小鸟（2026-09-30）：与蜻蜓同类、同样每帧推进。
-     ⚠️ 大雁的可见性由 12-env 的季节通道（gooseShow）写，这里只管飞行动画；
-        小鸟全季节都在，不需要季节门控。 */
-  updateGooseFlock(dt, t, animLodCheck);   // 2026-11-28：大雁同走降频（?animlod=0 关）
-  updateSmallBirds(dt, t, animLodCheck);
-  /* 金刚鹦鹉：白天栖峰顶（带张望/甩尾/抖翅/理羽/小跳），夜与雨雪天起飞离场 —— 2026-10-05 */
-  updateMacaws(dt, t);
-  updateBlinds(dt);                      // 竹帘卷起/放下（到位的帧零成本直接 return）
-
-  // 乌龟缓游（同轨道，速度更慢）
-  /* 2026-11-29（polish4）：泳龟 / 鸭并入视锥外 / 远处降频（同 363706a 小鸟、b52315e 大雁：不轮到攒 dt、
-     轮到一次推进；起伏 / 张望 / 尾涡呼吸都是 t 的闭式）。耦合不破：泳龟这一帧到了留尾迹涟漪的时刻 ⇒
-     强制轮到（animLodAccum force），涟漪的时刻与位置与每帧更新时相同。?animlod=0 每帧全更新（step ≡ dt）。 */
-  for (let ti = 0; ti < swimTurtles.length; ti++){
-    const tw = swimTurtles[ti];
-    const d = tw.userData;
-    const wakeDue = TURTLE_WAKE.on && tw.visible && t >= (d.wakeAt || 0);
-    const step = animLodAccum(d, dt, animLodCheck(tw.position.x, tw.position.y, tw.position.z, 0.8, ti + 1), wakeDue);
-    if (step === 0 && dt > 0) continue;
-    d.t += step * d.speed * (ENV.cur.koiSpeed || 1);   // 季节：冬季迟缓
-    const o = KOI_ORBITS[d.orbit];
-    const j = d.jitter + Math.sin(t * 0.25 + d.phase) * 0.05;
-    tw.position.x = koiGroup.position.x + o.cx + Math.cos(d.t) * o.a * j;
-    tw.position.z = koiGroup.position.z + o.cz + Math.sin(d.t) * o.b * j;
-    /* ⚠️ 吃水深度是量出来的：模型原点在**底面**（loadAssetOnce 把底部对齐到 y=0），
-       而这只龟的"原点→壳顶" = 0.271m。原来的 -0.05 只把 18% 的身高压进水里，
-       壳顶高出水面 0.18m —— 看起来是"趴在水面上滑行"。压到 0.12 后约 44% 没入水中。 */
-    tw.position.y = CFG.water - 0.12 + Math.sin(t * 0.9 + d.phase) * 0.02;
-    /* 乌龟是"壳贴着水面游"的（实测壳顶高出水面 0.15~0.20m），
-       但原来一条尾迹都没有 —— 看起来像贴在水面上滑行。
-       按自己的节奏留圈；季节把乌龟藏起来时（冬季 turtleShow=0）不要再留。 */
-    if (wakeDue){
-      spawnRipple(tw.position.x, tw.position.z, t, 2);
-      const iv = TURTLE_WAKE.floor + Math.random() * TURTLE_WAKE.spread;
-      d.wakeAt = t + iv;
-      TURTLE_WAKE_STATS.n++; TURTLE_WAKE_STATS.sum += iv;   // 供门禁在低帧率下判节奏（见 739）
-    }
-    tw.rotation.y = Math.atan2(-(o.b * Math.cos(d.t)), -(o.a * Math.sin(d.t)));
-  }
-
-  /* 池中水禽（绿头鸭 / 鸳鸯，2026-10-04）：与泳龟同轨道、同季节系数，
-     但**不落涟漪** —— 每只挂的是常驻尾涡圈（几何随鸭走，见 08 的装配注释）。
-     水面涟漪事件额度是用户拍板过的（锦鲤链 + 泳龟链 ≈30 次/分），水禽不再加一条链。 */
-  for (let di = 0; di < swimDucks.length; di++){
-    const dk = swimDucks[di];
-    const d = dk.userData;
-    const step = animLodAccum(d, dt, animLodCheck(dk.position.x, dk.position.y, dk.position.z, 0.8, di + 3));   // 降频见上方泳龟注释
-    if (step === 0 && dt > 0) continue;
-    d.t += step * d.speed * (ENV.cur.koiSpeed || 1);
-    const o = KOI_ORBITS[d.orbit];
-    const j = d.jitter + Math.sin(t * 0.18 + d.phase) * 0.03;
-    dk.position.x = koiGroup.position.x + o.cx + Math.cos(d.t) * o.a * j;
-    dk.position.z = koiGroup.position.z + o.cz + Math.sin(d.t) * o.b * j;
-    /* ⚠️ 几何原点 y=0 **就是水面线**（吃水约体高 45%，见 07-ground makeDuckGeo）。
-       这里只加一点随水起伏 —— 幅度必须小，大了就读成"在水里上下窜"。 */
-    dk.position.y = CFG.water + Math.sin(t * 1.15 + d.phase) * 0.011;
-    /* 朝向取轨道切向，再叠一个很慢的左右张望（±0.16rad ≈ ±9°）：
-       纯切向朝向有"编队感"，而真鸭子是一边沲一边偏头的。 */
-    const head = Math.atan2(-(o.b * Math.cos(d.t)), -(o.a * Math.sin(d.t)));
-    dk.rotation.y = head + d.yawOff + Math.sin(t * 0.31 + d.phase * 1.7) * 0.16;
-    if (d.wake){                                   // 尾涡圈随划水节奏轻微呼吸（不扩散）
-      const s = 1 + Math.sin(t * 0.9 + d.phase) * 0.07;
-      d.wake.scale.set(s, 1, s);
-    }
-  }
+  tickFrameFauna(dt, t, { TURTLE_WAKE, TURTLE_WAKE_STATS, animLodBegin, animLodCheck });
 
   // 人物日程（第十四轮）：天气门禁 + 时段 + 散步缓行
   // ⚠️ 大事：**有效天气**取 effectiveWeather()（冬+storm=winterrain），不要只查 ENV.weather
-  const effW = effectiveWeather();
-  const goodWeather = effW !== 'storm' && effW !== 'snow' && effW !== 'winterrain';
+  tickFramePeople(dt, t, { fireflies, lensWeather, motesOn: MOTES_ON, ngOut: _ngOut, lensWindOut: _lensWindOut, lensWindV2: _lensWindV2 });
 
-  /* ── 氛围粒子驱动（2026-09-20）──
-     萤火：夏 · 夜 · 晴/薄雾 才亮（雨夜虫不聚光，月光被云遮住也差点意思），uOpacity 平滑淡入淡出。
-     镜前雨雪：强度直接跟解析后的 rainAmount / snowAmount —— 冬·狂风细雨（0.62）天然比夏雨（1.0）疏。
-     风向向量传进去给雨丝倾斜用。 */
-  {
-    /* 2026-11-24（批次 2 · A）：判据收进 12a natureGates —— 加上夏细雨（= 梅雨，萤火盛期，×0.55）与雨后初晴；
-       夜判据由 time==='night' 改为 starAmount 连续量（夜锚点 =1 ⇒ 门禁的"夏夜晴 0.9"不变）。 */
-    const fireWant = natureGates(ENV.cur, ENV.season, effW, _ngOut).fireflies;   // 复用对象（第 5 批）
-    const fu = fireflies.material.uniforms.uOpacity;
-    fu.value += (fireWant - fu.value) * Math.min(1, dt * 1.6);
-    /* 晨昏光尘（2026-12-01）：复用萤火粒子的第二路不透明度 uMoteOpacity，零新增 draw call。
-       门禁（webdriver）默认关：晨/暮的像素门不该被新增的粒子改写；?motes=1 可在门禁下强开。 */
-    const mu = fireflies.material.uniforms.uMoteOpacity;
-    const moteWant = sunMoteOpacity({
-      hour: ENV.hour, rain: rainNow, snow: ENV.cur.snowAmount || 0,
-      fog: scene.fog ? scene.fog.density : 0, starAmount: ENV.cur.starAmount || 0, enabled: MOTES_ON,
-    });
-    mu.value += (moteWant - mu.value) * Math.min(1, dt * 1.4);
-    fireflies.visible = fu.value > 0.01 || mu.value > 0.01;
-    /* A-01（2026-11-29）：世界风 → 屏幕风（投到相机右向量上），?rainwind=0 回原样传世界向量。
-       matrixWorld 第 0 列 = 相机右向量（世界）；此处是上一帧的相机矩阵，差一帧对雨丝倾向无感。 */
-    const _wv = WIND.uWindVec.value, _me = camera.matrixWorld.elements;
-    lensWindScreen(_wv.x, _wv.y, _me[0], _me[2], RAIN_WIND.on, _lensWindOut);
-    _lensWindV2.set(_lensWindOut.x, _lensWindOut.y);
-    lensWeather.update(dt, camera.aspect,
-      Math.min(1, ENV.cur.rainAmount || 0),
-      Math.min(1, ENV.cur.snowAmount || 0),
-      _lensWindV2);
-  }
-  for (const f of figures){
-    // 呼吸（衣袍微起伏）
-    const b = Math.sin(t * 1.7 + f.userData.breathPhase) * 0.006;
-    f.userData.robe.scale.set(1 + b, 1 + b * 0.45, 1 + b);
-    // 时段门禁：晨读（7.5~12）/ 午茶（12~18）/ 夜步（18~23）；无时段 = 全天（旧样稿）
-    const sl = f.userData.slot;
-    let inSlot = !sl || (ENV.hour >= sl.h0 && ENV.hour < sl.h1);
-    /* 2026-11-07 老黄："夜间人物应该都休息了，不出现；只有灯会和烟花的场景夜间才出现人物"。
-       低模人物本来有 slot 时段（"夜步" 18~23 那一档仍会在夜里出现），但夜景下园子里
-       站一排人仍然不合逻辑 ⇒ 夜里（starAmount ≥ 0.5 判夜，与 12-env 的夜色深度同源）
-       一律收工，**除非**灯会或烟花正在放（那是老黄指定的例外）。
-       ⚠️ 用 ENV.cur.starAmount 判"夜"而不是 ENV.time === 'night'：时段滑杆是连续量，
-          21:42 这种非锚点时刻 time 仍是 'night' 但过渡中 starAmount 才真的代表暗到什么程度；
-          反过来 18:30 天还没黑透，starAmount 也还没起来，人还在外面是合理的。 */
-    const nightNow = (ENV.cur.starAmount || 0) >= 0.5;
-    const festNow = !!ENV.festival || !!(HOOKS.fireworksOn && HOOKS.fireworksOn());
-    if (nightNow && !festNow) inSlot = false;
-    /* 探针逃生门（2026-11-07，同 16-actors 的 actorVisibleNow）：festival-lanterns-guard
-       量"灯会 draw calls 增量"时要把人物在两态都按住，否则差值里混进一整队人。 */
-    if (HOOKS.pinPeopleHidden) inSlot = false;
-    f.visible = goodWeather && inSlot;
-    /* 步态（2026-09-18）：原来散步**只有 position 平移**、姿态仍是站桩负手 —— 读起来是"滑行"。
-       算一遍才发现更硬的问题：z 振幅 5.1m、ω = sp·TAU·2 = 1.382 rad/s → 周期 4.55s
-       → 一个来回 10.2m / 4.55s = **2.24 m/s**（≈8km/h），是慢走（0.6~0.9）的两倍半，
-       姿态再站桩，读作"滑行"是必然。所以 sp 0.11 → 0.027（均速 0.55 m/s，往返 18.5s）。
-       步相按**走过的距离**推进（不是按时间）：掉头时不会出现倒退的步频。
-       步幅 0.42m/步 → 0.55/0.42 ≈ 1.3 步每秒（78 步/分，正是缓行的步频）。
-       人只有裙摆没有腿，走路感只能靠 起伏 + 左右摆 + 前倾 三件套。 */
-    if (sl && sl.stroll && f.visible){
-      const s2 = sl.stroll;
-      /* ⚠️ 散步相位必须吃**累加仿真时间**（dt 序列），不能吃顶部的 `t`（timer 原始墙钟）。
-         软渲染一帧 8.4s → `t` 每帧跳 8.4 → 人在两次采样之间瞬移 3.8m：探针"解算机位时人还在
-         z=-3.48、快门时已跑到画面外（NDC y=0.93）且被 mergedStatic 挡住 0.60m"就是这个。
-         锦鲤用的是 `d.t += dt` 累加、只有抖动项吃原始 `t` —— 这里统一成同一口径。
-         真机 60fps 下 dt 累加 ≡ 墙钟，观感不变；软渲染下与风/水一样慢放，且探针可复现。 */
-      f.userData.strollT = (f.userData.strollT || 0) + dt;
-      const stt = f.userData.strollT;
-      const ph = Math.sin(stt * s2.sp * TAU * 2 + f.userData.breathPhase);
-      const nx = s2.a + (s2.b - s2.a) * 0.5 * (1 + Math.sin(stt * s2.sp * TAU + 1.7));
-      const nz = s2.z0 + (0.5 + 0.5 * ph) * (s2.z1 - s2.z0);
-      const lp = f.userData.lastPos;
-      const ddx = lp ? nx - lp.x : 0, ddz = lp ? nz - lp.z : 0;
-      const dist = Math.hypot(ddx, ddz);
-      f.position.x = nx; f.position.z = nz;
-      /* 2026-10-27 复核 C1：lastPos 对象复用，不再每帧新建。 */
-      if (lp){ lp.x = nx; lp.z = nz; }
-      else f.userData.lastPos = { x: nx, z: nz };
-      /* 朝向必须跟着**行进方向**（模型正面 = +z → `atan2(dx, dz)`）。
-         ⚠️ 日程里的 `yaw` 只管首帧：`D_SCHEDULES[2].yaw = π/2` 是"面朝 +x"，而人沿 z 轴来回走
-         —— 那就是**侧着身子平移**。它和"相机解算漂移"是两个**互相独立**的缺陷
-         （一个让样张空无一人、一个让动作不成立），共同点是都不报错、都不影响任何断言，只能看图发现。
-         首帧直接定死朝向（否则会停在 π/2 上慢慢转过去，样张恰好拍成半转身）；
-         之后按 dt 平滑，掉头时才不会瞬间翻 180°。 */
-      if (dist > 1e-4){
-        const want = Math.atan2(ddx, ddz);
-        if (f.userData.strollDir == null){
-          f.rotation.y = want; f.userData.strollDir = 1;
-        } else {
-          let d = want - f.rotation.y;
-          d = Math.atan2(Math.sin(d), Math.cos(d));       // 归一到 (-π, π]，否则掉头瞬间翻 180°
-          f.rotation.y += d * Math.min(1, dt * 4);
-        }
-      }
-      f.userData.stepPhase = (f.userData.stepPhase || 0) + dist / 0.42 * Math.PI;
-      const st = f.userData.stepPhase;
-      /* ⚠️ 2026-10-04：脚底高度必须回到 `userData.baseY`，不能写死 0 ——
-         人物不全站在 y=0 的平地上：草地上是 −0.14~−0.21，水榭台基顶面是 0.62。
-         原来这里每帧把 y 清零/归到 0，08 里就算算对了落脚高度也会被当场抹掉
-         （典型的"改了一处、被另一处每帧覆盖"）。 */
-      f.position.y = (f.userData.baseY || 0) + Math.abs(Math.sin(st)) * 0.028;   // 迈步起伏
-      f.rotation.x = 0.05;                             // 前进时躯干微前倾
-      f.rotation.z = 0.03 + Math.sin(st) * 0.035;      // 左右轻摆（含原本的重心微偏 0.03）
-    } else {
-      /* ⚠️ 2026-10-05：`rotation.x` 不再写死 0 —— 观鱼人（前俯看水）/仕女（俯身汲水）要一个
-         静态前倾角，而这条支路每帧都会把它清零（"改一处被另一处每帧覆盖"的老坑）。
-         角度由 08 的 makeScholar 写进 `userData.leanX`；没给就是 0（其余角色逐字不变）。 */
-      f.position.y = f.userData.baseY || 0;
-      f.rotation.x = f.userData.leanX || 0;
-      f.rotation.z = 0.03;
-    }
-    /* 动作层（2026-10-21）：作揖/抚琴/对弈/品茗/孩童小跳。
-       ⚠️ 必须放在上面两段**之后**：它只写 08b 新加的 pivot（figSpine / figArmR,L / figHop），
-       root 的 position.y / rotation.x / rotation.z / visible 仍由上面几行独占 ——
-       两处写同一个量就是"谁后跑谁赢"，改完看不见效果也不报错（本项目的老坑）。
-       角色不可见时函数内部直接 return，不推进相位：切回来是接着做，不瞬跳。 */
-    tickFigureAction(f, dt);
-  }
-  /* polish7：人物呵气（冷天才有，节拍与上面衣袍呼吸同一条正弦）。只写自己的白气实例，不碰 root。 */
-  tickFigureBreath(dt, figures);
-
-  if (SEASON_DEMO.on) advanceSeasonDemo(dt);
-  tickStandaloneReveal(dt);
-  if (WALK.state.active){ WALK.update(dt); VISTA.update(); }
-  else {
-    updateCamFly(dt);
-    updateTour(dt);
-    updateDemo(dt);
-    updateIntro(dt);
-    controls.update();
-    VISTA.hide();
-  }
-  _enforceRevealVisibility();
-  afterIntroTick();   // V2/V4：放在分支外 —— 运镜中途进入步行也算"被打断"，不能漏判
-  /* 自适应改档在这里落地（不是在上帧渲染完之后）：画布与 RT 的重建必须发生在
-     本帧 composer.render() **之前**，否则浏览器会合成一张刚清空、还没画过的缓冲 ——
-     那就是老黄 2026-11-02 报的"左键拖动出现黑框/黑屏闪烁"。 */
-  QOS.flush();
-  /* 相机一切就位后再判"是否静止"：自动运镜/巡游/四季演示的飞行都会被认成运动，
-     于是升采样只发生在真正的静观时刻（这正是它最该生效的地方）。 */
-  AA.tick();
-  renderer.info.reset();
-  tickLampVol(performance.now() * 0.001);   // 体散射/地面光斑的时间源
-  /* 场景矩阵每帧只算一次（2026-11-26，PERF.matrixOnce，逃生口 ?matrix=auto）：
-     composer 一帧里调 renderer.render 约 3 次（主 pass、水面反射、GTAO），加上后面的折射共 4 次，
-     three 每次开头都 scene.updateMatrixWorld() 全场重算 —— 而从这里到折射渲完，没有任何代码再动变换
-     （Reflector/折射相机 parent 为 null，three 仍会单独更新它们；主相机挂在 scene 下，这一次已算到）。
-     所以先手动算一次、渲染期间关自动更新，结果逐像素相同。
-     ⚠️ 必须 try/finally 还原：渲染抛错时若停在 false，之后所有移动都不再进矩阵（画面冻结且不报错）。 */
-  const _mOnce = PERF.matrixOnce;
-  if (_mOnce){ scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; }
-  try { composer.render(); }
-  finally { if (_mOnce) scene.matrixWorldAutoUpdate = true; }
-
-  /* 音景每 0.25 秒跟一次环境值（setTargetAtTime 自己会平滑，不需要每帧） */
-  sndAcc += dt;
-  if (sndAcc >= 0.25){ sndAcc = 0; Snd.tick(ENV.cur); }
-  /* 脚步声（批次 #17）：走模式里按实际步数触发 —— 每帧都调（不能放进
-     0.25s 的音景节流里，否则步频被量化成 4Hz 的上限，快步时会丢步）。
-     Snd 内部自带 on/ctx 守卫，音景没开就是空转一行判据。 */
-  Snd.tickFootsteps(WALK.state.steps, camera.position.x, camera.position.z, WALK.state.active);
-  /* 声音方位要贴**本帧**视线：composer.render() 之前已把相机摆好，这里取一次即可。 */
-  refreshViewYaw();
-  Snd.tickPondProximity(camera.position.x, camera.position.z, WALK.state.active, dt);
-
-  /* 统计（每 0.5 秒刷新一次，避免频繁写 DOM）
-     ⚠️ 必须用 rawDt：用被钳到 50ms 的 dt 记账，真实 10fps 会被显示成 20fps ——
-     右下角这个数字是性能判断的依据，不能是安慰剂。 */
-  acc += rawDt; frames++;
-  if (acc >= 0.5){
-    fps = Math.round(frames / acc);
-    const info = renderer.info;
-    /* 帧率自适应：把 stats 已算好的真实 fps 交给 QOS（软渲染下 QOS 自动免疫） */
-    QOS.sample(fps);
-    const q = QOS.state();
-    /* ── 右下角这块文字：**操作提示给所有人，技术指标只给调试态**（2026-11-12）──
-       老黄把项目发到 Cloudflare Pages 给朋友体验，截图里右下角挂着
-       「fps / draw calls / triangles / geometries / textures」——那是给开发看的，
-       普通访客看到只会觉得"这是半成品"。
-       但整块删掉也不行：下面三行操作提示（复位视角 / 拖动缩放 / 双击聚焦）是**唯一**
-       告诉用户"这个画面可以动"的常驻线索，删了更不知所措。
-       判据复用 GARDEN_DEBUG（= isDebugSurface）：`?debug=1` / 被自动化驱动 / 本机打开
-       （localhost 与 file://）时仍显示全量 —— 老黄本机调试体验一位不变；
-       从公网访问 ⇒ 只留操作提示。
-       ⚠️ 隐藏技术指标**不影响** QOS：QOS.sample(fps) 在上一行照常跑，
-          只是不再把那一串数字写进 DOM。 */
-    const techOnly = GARDEN_DEBUG
-      ? `${fps} fps\n` +
-        `draw calls  ${info.render.calls}\n` +
-        `triangles   ${info.render.triangles.toLocaleString()}\n` +
-        `geometries  ${info.memory.geometries}\n` +
-        `textures    ${info.memory.textures}\n` +
-        `${weatherTag()} · ${timeLabelNow()}${ENV_SEASON[ENV.season].label}\n` +
-        `画质 ${q.mode === 'auto' ? '自动' : q.mode === 'high' ? '高' : q.mode === 'balanced' ? '均衡' : '性能'} · ${q.tierLabel}档 · ${q.ao ? 'GTAO' : '无 AO'} · 超采样 ${SUPERSAMPLE}x · QoS L${q.level}\n`
-      : '';
-    statsEl.textContent =
-      techOnly +
-      (guideTouchUI()
-        /* 触屏档（2026-12-09 · polish15）：手机上既没滚轮也没右键，写桌面操作等于教人做不到的事。
-           判据与引导文案同源（guideTouchUI 支持 ?touch=1/0 显式覆盖）。 */
-        ? `单指拖动转视角 · 双指捏合推近拉远（可推到 1.6m）\n` +
-          `双击任意物体＝聚焦到它 · 两指同向拖动＝平移（走到院角看细节）`
-        : `按 0 复位视角 · 拖动旋转 / 滚轮缩放（可推到 1.6m）\n` +
-          `双击任意物体＝聚焦到它 · 右键拖动＝平移（走到院角看细节）`);
-    acc = 0; frames = 0;
-  }
-
-  /* 水面真折射（P2-5）：放在 composer.render() **之后** ——
-     ① 阴影此时已按本帧更新过（折射 pass 关掉自动更新就不会每帧多重渲一张 6144² 阴影图，
-        尤其在环境过渡期 needsUpdate 每帧都为 true）；
-     ② 水面用的是**上一帧**的池底贴图 —— 鱼游得慢，一帧延迟肉眼无感。
-     ⚠️ 在 composer 之前调会把 stats 的 draw call 记账顺序打乱（reset 在 composer 前）。
-     矩阵同上（PERF.matrixOnce）：composer 前已算过，其间只有音景/统计文案，不动变换 ⇒ 不再全场重算。 */
-  if (_mOnce) scene.matrixWorldAutoUpdate = false;
-  try { renderRefraction(); }
-  finally { if (_mOnce) scene.matrixWorldAutoUpdate = true; }
-  _tickHover();
+  tickFrameFinish(dt, rawDt, { perf: PERF, snd: Snd, vista: VISTA, walk: WALK, gardenDebug: GARDEN_DEBUG, statsEl, refreshViewYaw, tickHover: _tickHover });
 }
 
-/* ── 首帧那 5 秒怎么治（2026-09-20 · B3）────────────────────────
-   病灶：启动分段里"首帧"一段独占 ~5s —— 57 个 shader program 的编译+链接全挤在
-   第一次 render 里同步完成，主线程整段冻结，加载页只剩合成线程的滑条在动。
-
-   试过的弯路：`compileAsync` 提前编 —— 当时实测**负优化**（program 63→101、首帧更慢 1.8s）。
-   根因（2026-11-26 已查明，见下方"并行预编"）：调用时**渲染目标为 null**，three 按 null 目标定
-   outputColorSpace（sRGB）与 toneMapping（ACES）两条宏；而生产帧的 RenderPass 画进 composer 的
-   HalfFloat RT（线性、无色调映射）—— 色彩空间与色调映射开关不一致 ⇒ 几乎每个材质编两份。
-   不是"compileAsync 本身慢"：把目标切到 composer.readBuffer 再编，宏即与生产帧对齐（?precompile=1）。
-
-   最终方案（两步）：
-   ① 减 program：风材质的 amp/speed/mode/maxDisp 从编译期常量降为 uniform，
-      program 63→57（首段 5785→5016ms，-13%，见 01-materials.addWind）。
-   ② 分帧暖编译（下面 warmBoot）：把全部可见对象按材质重量分 12 桶，逐帧揭示，
-      走**真实 composer.render()**——灯/雾/阴影/色调映射与生产帧完全一致，
-      program 宏严格对齐，绝不重编。编译总量不变，但每帧只卡 0.3~0.6s，
-      帧间加载页进度文案/进度条照常推进，"死等 5 秒"变成"看得到进度的十几帧"。 */
-const WARM_STAGES = ['立屋架', '铺黛瓦', '叠山石', '引池水', '植花竹', '起烟云'];
-const _warmRaf2 = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-function collectWarmBuckets(){
-  /* ── 装箱度量：按**渲染签名分组 + 轮转摊开"首现"**（2026-09-24 配平）─────────────
-     为什么换掉原来的"材质重量"模型：实测（outputs/_diag/warm-buckets2.mjs）各桶权重都是 ~100，
-     编译耗时却从 5ms 到 1943ms —— 权重几乎无预测力（r=0.199）。真正的成本是
-     "该帧**首次编译的 program 数**"（r=0.940，全场 36~42 个 program）：program 编过一次，
-     之后复用它的对象免费（这正是靠后的桶几乎不花时间的原因）。
-     用什么当 program 的代理：**渲染签名**（材质类型 + 有无各类贴图 + side/transparent/alphaTest/
-     vertexColors/flatShading + 是否实例化/投影/收影）。离线用真实 program 身份验证过
-     （outputs/_diag/warm-scheme.mjs，同一页对比四种方案，判据是"每桶新增 program 数"）：
-       现行重量贪心 [1,18,7,2,2,1,1,3,1,0] 最大 18
-       材质 uuid   [1,11,3,4,5,5,3,3,1,0] 最大 11
-       **签名       [1,7,7,6,3,2,4,1,3,2] 最大 7**   ← 采用
-       oracle      [1,6,4,4,4,4,4,4,4,1] 最大 6
-     签名数 34 ≈ program 数 36（几乎一一对应），所以按它摊开首现就能把最坏帧从 18 个 program
-     压到 7 个。桶数仍 10、循环结构不变（加载页进度更新次数也不变）。
-     ⚠️ 若将来某个桶又变重：先看是不是新增了"同签名但不同 program"的用法（如新的材质变体）。 */
-  const sig = (o, m) => [
-    m.type, !!m.map, !!m.normalMap, !!m.alphaMap, !!m.aoMap, !!m.roughnessMap, !!m.metalnessMap,
-    !!m.emissiveMap, m.side, m.transparent ? 1 : 0, (m.alphaTest || 0) > 0 ? 1 : 0,
-    m.vertexColors ? 1 : 0, m.flatShading ? 1 : 0,
-    o.isInstancedMesh ? 1 : 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0,
-  ].join(',');
-  const items = [];
-  scene.traverse(o => {
-    if (!(o.isMesh || o.isPoints || o.isLine)) return;
-    if (o.visible === false) return;             // 萤火虫/镜前雨等初始隐藏：用到时再编
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    items.push({ o, key: mats.filter(Boolean).map(m => sig(o, m)).join('+') });
-  });
-  const groups = new Map();
-  for (const it of items){
-    if (!groups.has(it.key)) groups.set(it.key, []);
-    groups.get(it.key).push(it);
-  }
-  const N = 10;
-  const buckets = Array.from({ length: N }, () => ({ list: [], firsts: 0 }));
-  /* 天空独占第一桶（天空球 shader 是全场最重之一，且它只有一个对象） */
-  const skyItem = items.find(it => it.o === skyMesh);
-  if (skyItem){
-    buckets[0].list.push(skyItem.o); buckets[0].firsts++;
-    const g = groups.get(skyItem.key);
-    g.splice(g.indexOf(skyItem), 1);
-  }
-  /* 组按大小降序，首现只摊到桶 1..N-1（桶 0 留给天空：它自己的 program 就 ~250ms，
-     再塞别的首现会变成最重桶）；**余下对象塞进"首现最少"的桶**。
-     ⚠️ 别改成"余下对象也轮转摊匀"：实测那样会让每桶新增 program 从最大 10 涨到 17
-     （签名是 program 的**近似**，同签名的对象仍可能引入新 program；把它们摊开反而打乱了首现的摊布）。
-     实测（outputs/_diag/warm-buckets-ab.mjs 连跑 3 轮，program 分布逐轮相同）：
-       本方案           每桶新增 [5,10,4,3,4,3,2,5,4,0] 最大 10 ｜ 最重桶 1189ms
-       余下对象也轮转   每桶新增 [5,17,6,1,0,4,1,3,2,1] 最大 17 ｜ 最重桶 2885ms
-       原始重量贪心     每桶新增 [1,18,7,2,2,1,1,3,1,0] 最大 18 ｜ 最重桶 1751~1943ms */
-  const order = [...groups.values()].filter(g => g.length).sort((a, b) => b.length - a.length);
-  let rot = 0;
-  for (const g of order){
-    const b = buckets[1 + (rot++ % (N - 1))];
-    b.list.push(g[0].o); b.firsts++;
-    for (let k = 1; k < g.length; k++){
-      let light = buckets[1];
-      for (let j = 1; j < N; j++) if (buckets[j].firsts < light.firsts) light = buckets[j];
-      light.list.push(g[k].o);
-    }
-  }
-  return buckets.filter(b => b.list.length > 0).map(b => ({ list: b.list, w: b.firsts }));
-}
-
-/* ══ 两段进度合成（2026-09-27 · 高精资产预载）════════════════════════════
-   下载段占前 PRELOAD_SHARE（45%），暖编译 10 桶占后 55% —— 合成一条单调不减的进度。
-   ⚠️ 为什么不直接分两条：两条各自推进再相加会出现"下载占 45% 后卡住不动"的观感，
-      而合成一条后，每一段的推进都在同一条 bar 上可见（这才是"下载好再开园"的感觉）。
-   ⚠️ 文案红线：下载段的文案**不许带 %**（见 13-preload.describe 的说明），
-      只有暖编译段才产出 `营 造 中 · <WARM_STAGES 值> <pct>%` —— 那是 loading-guard 认的格式。 */
-const PRELOAD_SHARE = 45;   // 下载段占前 45%，暖编译占后 55%
-const _ldTxt = () => document.querySelector('#loading .ld-text');
-const _ldProg = () => document.querySelector('#loading .ld-prog');
-const _ldNote = () => document.querySelector('#loading .ld-note');
-
-/* 下载段：把 13-preload 的聚合进度画成 0→45%。
-   采样合并由 preloadPhase 保证（≥250ms + 整数百分比去重），这里只负责渲染。
-   ⚠️ silent（零等待分支）：不碰 DOM 任何一样 —— 让暖编译段从 45% 自己的第一桶起铺，
-      避免"0 → 45 跳一下 → 45 → 51…"这种无信息量的抖动。
-   ⚠️ 2026-12-11：silent 标记**在零等待分支里根本没被设上**（13-preload 第 460 行直接
-      `return { settledEarly: true, promise: Promise.resolve(pre) }`，没有 `silent` 字段），
-      所以这段 `if (a && a.silent) return` 在"零等待"路径上从来没生效过 —— 但也没有害处：
-      零等待时 preloadPhase 根本不会调用 onTick，setPreloadUI 一次都不会被调。
-      保留它只为防将来有人在零等待分支里补一次 onTick。 */
-function setPreloadUI(a){
-  if (a && a.silent) return;
-  const prog = _ldProg();
-  const pct = Math.min(PRELOAD_SHARE, Math.round(a.pct * PRELOAD_SHARE));
-  if (prog) prog.style.width = pct + '%';
-  const txt = _ldTxt();
-  if (txt) txt.textContent = preloadDescribe(a);
-  const note = _ldNote();
-  if (note){
-    const s = a.notice || slowNotice();
-    /* 慢网提示挂 .ld-note（常驻小字）而不是 .ld-text ——
-       loading-guard 用 MutationObserver 记录 .ld-text 的 textContent 变更序列，
-       把提示塞进去会被算进"文案序列"、干扰"收尾文案 == 即将开园"的判定。 */
-    note.textContent = s ? s.text : '';
-    note.classList.toggle('on', !!s);
-  }
-}
-
-/* 暖编译段：格式与文案**逐字不变**（loading-guard 依赖它）。done/total 仍是桶进度。 */
-function setWarmUI(done, total){
-  const txt = _ldTxt();
-  const prog = _ldProg();
-  const pct = Math.min(100, Math.round(PRELOAD_SHARE + (done / total) * (100 - PRELOAD_SHARE)));
-  if (prog) prog.style.width = pct + '%';
-  if (txt){
-    const stage = WARM_STAGES[Math.min(WARM_STAGES.length - 1,
-      Math.floor(done / total * WARM_STAGES.length))];
-    txt.textContent = done >= total ? '即 将 开 园' : `营 造 中 · ${stage} ${pct}%`;
-  }
-}
-
-/* == 静默"先用基础版进入"（2026-09-27 · 用户拍板②）============================
-   慢网/大资产时用户要等很久，唯一的出口就是"先看程序化替身"。
-   刻意**不在进度条上放显眼按钮**（用户明确要求）：那会诱人跳过，
-   精心做的"营造中"就白做了。所以规则是：
-     · 只在用户**第一次主动动手**（pointerdown / wheel）之后才淡入 ——
-       被动移动鼠标不算（那是"用户在读页面"，不是"用户不耐烦了"）；
-     · 给 2.5s 可交互窗口，之后自己消失；
-     · 记 localStorage 标记，之后**完全不再打扰**（连出现都不出现）。
-   -- 点了之后跑的是**完整场景**，不是空场景 ---------------------------------
-   这是本条最容易被做错的地方：若只是提前 `loading.classList.add('done')` 收层，
-   用户会看到"一个能转但没内容的园子"—— 那不是"基础版"，那是"坏了"。
-   正确做法是**让预载段不再等**：把还在飞的资产立刻结算掉（替身随即上场），
-   然后照常走完整个 warmBoot -> 首帧流程。这样点完之后用户拿到的仍是
-   满配程序化场景（柳/竹/立峰/远香堂/荷池…全在），只少了 4 个高模 GLB。 */
-const QKEY = 'sg.basicEntered';        // localStorage 标记
-const basicEntered = () => { try { return localStorage.getItem(QKEY) === '1'; } catch (e){ return false; } };
-const markBasicEntered = () => { try { localStorage.setItem(QKEY, '1'); } catch (e){ /* 隐私模式 */ } };
-
-let quickArmed = false;
-/* 武装：监听**第一次主动交互**。capture + passive 挂在 window 上，
-   指针落在 loading 层任何子元素上都能收到。 */
-function armQuickEntry(){
-  if (quickArmed || basicEntered()) return;
-  quickArmed = true;
-  const fire = () => { showQuickEntry(); cleanup(); };
-  const cleanup = () => {
-    window.removeEventListener('pointerdown', fire, true);
-    window.removeEventListener('wheel', fire, { capture: true, passive: true });
-  };
-  window.addEventListener('pointerdown', fire, true);
-  window.addEventListener('wheel', fire, { capture: true, passive: true });
-}
-
-function showQuickEntry(){
-  const btn = document.getElementById('ld-quick');
-  /* 前提断言（铁律 4）：DOM 不在 / 已用过 / 已开园 => 什么都不做。
-     尤其"已开园"：开园后再弹这个按钮是纯 bug（用户已拿到完整场景）。 */
-  if (!btn || basicEntered()) return;
-  if (document.getElementById('loading')?.classList.contains('done')) return;
-  btn.hidden = false;
-  void btn.offsetWidth;                       // 强制回流，保证 hidden->display 也吃到 transition
-  btn.classList.add('show');
-  /* 用户已主动表示想进入后，入口保持到其选择；默认未交互时仍静默。
-     不设短时自动隐藏，避免用户错过唯一入口后长期困在加载页。 */
-  btn.addEventListener('click', () => {
-    btn.classList.remove('show');
-    btn.hidden = true;
-    enterBasic();
-  }, { once: true });
-}
-
-/* 提前开园：让还在飞的资产**立刻结算成失败** -> 替身上场 -> 照常走完 warmBoot。
-   **不跳步**：这里只结束**下载**的等待，暖编译 10 桶一个不少地跑完。
-   少跑暖编译 => 首帧整批重编（实测 37->87 program，比不暖机更慢），
-   也就是说"跳过下载"绝不能变成"跳过编译"，那会让页面更卡而不是更快。 */
-function enterBasic(){
-  markBasicEntered();
-  preloadEnterBasic?.();
-}
-
-/* ── 并行预编（2026-11-26 · 执行效率批 · 启动/场景切换；默认关，见 00a perfFlags）──────────────────
-   为什么上面那条"compileAsync 负优化（program 63→101）"不再成立：当时 compileAsync 是在**渲染目标为 null**
-   时调的。three@0.184 的 WebGLPrograms.getParameters 按"当前渲染目标"定两条宏 ——
-   outputColorSpace（null ⇒ sRGB，RT ⇒ 线性）与 toneMapping（null ⇒ ACES，RT ⇒ 无）—— 而生产帧的
-   RenderPass 画进 composer.readBuffer（HalfFloat RT）。宏不一致 ⇒ 几乎每个材质编两份，正是 63→101。
-   这里先把渲染目标切到 composer.readBuffer 再 compile，宏与生产帧对齐；只交给 three 一个"假场景"
-   （只有 traverse，列表由调用方挑），灯与雾仍取真场景（targetScene = scene），与真实渲染同口径。
-   KHR_parallel_shader_compile 在时，compile 只发起编译不等结果，驱动在后台线程编；随后分桶帧/切换帧
-   拿到的是已编好的 program。扩展不在时 compileAsync 退化成"发起 + 10ms 轮询"，不会更慢。
-   ⚠️ 收益只有真 GPU 能量（无头 SwiftShader 没有并行编译），所以默认关；量法见交接文档。 */
-const PRECOMPILE = { runs: [] };
-function renderableList(wantVisible){
-  const out = [];
-  const visChain = (o) => { for (let p = o; p; p = p.parent) if (p.visible === false) return false; return true; };
-  scene.traverse(o => {
-    if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
-    if (visChain(o) === wantVisible) out.push(o);
-  });
-  return out;
-}
-async function parallelPrecompile(label, list){
-  const t0 = performance.now(), p0 = (renderer.info.programs || []).length;
-  const fake = { traverse(f){ for (const o of list) f(o); }, traverseVisible(){} };
-  const prevRT = renderer.getRenderTarget();
-  /* ⚠️ 渲染目标必须**保持到 await 结束之后**（2026-11-27 修）。
-     原写法把 setRenderTarget(prevRT) 放在 try/finally 的 finally 里 —— finally 在
-     `await pending` **之前**就执行了，于是：compileAsync 用 KHR_parallel_shader_compile
-     发起异步编译后立即返回 promise，此时目标已还原成 null，而编译在后台线程继续。
-     three 决定 outputColorSpace / toneMapping 两条宏的时机在 **getParameters()**，
-     那是在 compileAsync 内部同步遍历时就做完了 —— 所以多数 program 没问题；
-     但 acquireProgram 在链接完成后的收尾里还会读一次当前目标状态 ⇒ 少数 program
-     的宏与生产帧不一致，彩排帧仍要重编一遍（实测首帧 467→520~560ms，约 +12%）。
-     把目标还原挪到 await 之后：编译全程目标都是 composer.readBuffer，宏稳定对齐。
-     ⚠️ 万一 await 抛错，finally 仍负责还原（不能因为异常把目标留在半路）。 */
-  let pending = null;
-  try {
-    renderer.setRenderTarget(composer.readBuffer);
-    pending = renderer.compileAsync(fake, camera, scene);
-    await pending;
-  } finally { renderer.setRenderTarget(prevRT); }
-  const rec = { label, objects: list.length, ms: +(performance.now() - t0).toFixed(1),
-                programsBefore: p0, programsAfter: (renderer.info.programs || []).length,
-                parallelExt: !!renderer.extensions.get('KHR_parallel_shader_compile') };
-  PRECOMPILE.runs.push(rec);
-  console.log(`[并行预编·${label}] ${rec.objects} 个对象 ${rec.ms}ms ｜ program ${p0} → ${rec.programsAfter}` +
-              (rec.parallelExt ? '' : ' ｜ 无 KHR_parallel_shader_compile'));
-  return rec;
-}
-
-async function warmBoot(){
-  /* ── 阶段 0：资产预载（2026-09-27 · 高精资产批次）────────────────────────
-     4 个 GLB 在**模块求值期**就发起了（08-assemble/06 的 loadAssetOnce），本函数
-     是在它们之后才被调用的 —— 所以这里不是"开始下载"，而是**等它们到位**，
-     并把等待如实播报成 0→45% 的进度（1.1 MB 实测余量 9456/3220ms，本来就被
-     暖编译窗口完全掩盖；10 MB 目标下不再能掩盖，这才必需）。
-     ⚠️ preloadPhase 永不 reject：预载失败不是启动失败，降级继续开园才是正解。
-     ⚠️ **零等待分支（用户拍板①）**：GLB 全部到位时 preloadPhase 同步返回（连一帧都不让），
-        于是 collectWarmBuckets 的拍快照时刻与"加预载段之前"逐帧一致 ⇒ 本地/SW 预缓存档
-        零行为变化。实测这把预载段代价从 +4.0% 压到 ~0（见 outputs/_diag/）。 */
-  armQuickEntry();                                 // 静默入口：先武装，等用户第一次主动动手
-  await preloadPhase(setPreloadUI).promise;
-  /* ?warm=par：分桶之前先并行预编当前可见的全部对象（与 collectWarmBuckets 同一口径：visible 链上全为真）。
-     分桶帧照旧走真实 composer.render() —— 宏没对上的零星 program 仍在那里补编，最坏退回旧行为。 */
-  if (PERF.warmPar){
-    try { await parallelPrecompile('暖机前', renderableList(true)); }
-    catch (e){ console.warn('[并行预编] 失败，退回分桶暖编译：', e); }
-  }
-
-  const buckets = collectWarmBuckets();
-  const saved = [];
-  for (const b of buckets) for (const o of b.list) saved.push(o);
-  /* 暖机期全部先隐藏（保持视锥剔除开启：禁用剔除会让 12 帧都过一遍全场景顶点，
-     实测多烧 ~0.5s；家位视角外的少数材质，首转视角时再编，只是零星小卡顿）。 */
-  for (const o of saved) o.userData.__warmVis = o.visible, o.visible = false;
-  /* 分桶帧只编主 pass：阴影图与水面反射都是"全场景再渲一遍"的重 pass，
-     12 桶各跑一次会多烧 ~1.4s —— 全部压到最后的"彩排帧"一次编齐。 */
-  const prevAuto = renderer.shadowMap.autoUpdate;   // 生产态恒为 false
-  const prevWaterHook = waterSurface ? waterSurface.onBeforeRender : undefined;
-  const _warmNoop = () => {};   // ⚠️ 不能赋 null：three 只判 `!== undefined`，null 照样被当函数调用
-  const _prevBloom = bloom.enabled;
-  if (gtaoPass) gtaoPass.enabled = false;   // 分桶期不跑 bloom/GTAO（省全链/整场景法线），彩排帧统一开回
-  const restore = () => {
-    for (const o of saved){ o.visible = o.userData.__warmVis; delete o.userData.__warmVis; }
-    renderer.shadowMap.autoUpdate = prevAuto;
-    renderer.shadowMap.needsUpdate = true;
-    bloom.enabled = _prevBloom;
-    /* 暖机暂关 AO，结束时按当前 QOS 档还原：保存的性能模式和暖机期间的改档都不能被覆盖。 */
-    if (gtaoPass) gtaoPass.enabled = QOS.desiredAO();
-    if (waterSurface) waterSurface.onBeforeRender = prevWaterHook;
-  };
-  try {
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = false;
-    if (waterSurface) waterSurface.onBeforeRender = _warmNoop;
-    bloom.enabled = false;
-    /* ⚠️ 2026-10-18 · P3：**第 1 桶必须让 shadow map 建出来**。
-       分桶期 needsUpdate=false 是为了省掉 12 次整场景阴影 pass（注释见上方），
-       但代价是：此刻 `sun.shadow.map` 还是 **null**，而 WebGL2 的材质着色器里
-       shadowMap 声明成 `sampler2DShadow`；渲染器给空的 shadow uniform 绑的是默认
-       RGBA 纹理 ⇒ 每一笔 drawElements 都报
-       `GL_INVALID_OPERATION: Mismatch between texture format and sampler type`。
-       实测（outputs/_diag/gl-warn-baseline/trace/ab/prog）：
-         · 启动期 3713 次绘制报错，浏览器控制台截到 256 条后停止上报；
-         · 报错的 program 全是 STANDARD 材质 + `sampler2DShadow` +
-           `samplerCubeShadow`（gl-warn-prog.mjs 的宏组合）；
-         · 修法只给**第一桶**开一次 needsUpdate：深度纹理一次性建好，多花一次当前可见
-           集的阴影 pass（远小于"12 桶全开"的 +1.4s），GL 错误从 256 → 0。
-       试过"提前分配一张带 DepthTexture 的 RenderTarget"，结果不行：three.js 在
-       WebGL2 shadow 路径上把 `shadow.map.texture`（不是 depthTexture）绑给 uniform，
-       那张 RGBA 颜色纹理与 sampler2DShadow 仍然对不上。开关 needsUpdate 才能
-       走 WebGLShadowMap 的内部 createMap() 把 depthTexture 接好。 */
-    for (let i = 0; i < buckets.length; i++){
-      for (const o of buckets[i].list) o.visible = true;
-      setWarmUI(i, buckets.length);
-      await _warmRaf2();                         // 先让加载页把新进度画出来，再卡这一帧编译
-      /* 必须走真实 composer 渲染（不能用 renderer.compile 预编）：program key 含
-         灯组/阴影/输出色彩空间等渲染期状态，裸 compile 编出的 program 与 RenderPass
-         宏组合对不上，彩排帧会整批重编（实测 37→87，比不暖机更慢）。 */
-      if (i === 0) renderer.shadowMap.needsUpdate = true;   // 见上方 P3 注释
-      composer.render(0.016);
-      if (i === 0) renderer.shadowMap.needsUpdate = false;
-    }
-    /* 彩排帧：对象已全部揭示，走完整生产路径——后处理链 + 阴影图 + 水面反射 + 主 pass
-       + 折射——剩余 program（bloom/GTAO/depth/反射/折射变体）一次编完，animate 首帧零编译。 */
-    bloom.enabled = _prevBloom;
-    /* ⚠️ 2026-12-12 复核修：原来这里硬写 `gtaoPass.enabled = true`。
-       彩排帧要编 GTAO 的 program 是对的，但**编完必须回到当前 QOS 档**：
-       否则「启动期就连降 4 档」的机器（核显 + 大屏，QOS 判据常在暖机前就跑完）
-       会带着一个被强行打开的 AO 一路跑到 `restore()`；而 `restore()` 里那句
-       `enabled = QOS.desiredAO()` 只在那次暖机能走到 finally 时生效，
-       且此后 `st.level` 没再变化 ⇒ `apply()` 不再被调用 ⇒ **AO 永久开着**。
-       实测证据（2026-12-12）：level=4（设计上 AO 必须关）而 aoActive()=true；
-       手动 `setQos(4)` 一下立刻变 false —— 证明 apply() 是对的，漏的是这里。
-       修法：彩排帧照常开（编 program），紧跟着按 QOS 当前档还原。 */
-    if (gtaoPass) gtaoPass.enabled = true;
-    if (waterSurface) waterSurface.onBeforeRender = prevWaterHook;
-    /* 彩排帧前先按当前时段把人物显隐摆好（只写 holder.visible + 标脏阴影盒，不推进 _t），
-       让彩排帧编到的 program 与 animate 首帧一致。?firstwarm=0 可关掉，用于对照。 */
-    if (!/[?&]firstwarm=0(?:&|#|$)/.test(location.search)) prewarmActors();
-    /* 2026-12-08：道具/blob/castShadow 临时全开，让彩排帧一并编到它们的 program；
-       finally 里原样还回 visible 与 castShadow。?actorwarm=0 关掉，用于对照。 */
-    const _propRestore = /[?&]actorwarm=0(?:&|#|$)/.test(location.search)
-      ? null : prewarmActorProps(renderer, camera);
-    try {
-      renderer.shadowMap.needsUpdate = true;
-      setWarmUI(buckets.length - 1, buckets.length);
-      await _warmRaf2();
-      composer.render(0.016);
-      renderRefraction();
-    } finally {
-      if (_propRestore) _propRestore();
-      /* 彩排帧编完就把 AO 交还给 QOS 当前档（见上方长注）。放在这里而不是只靠外层
-         restore()：restore() 会一起还原 bloom/阴影/水钩子，任何一步抛异常都会让它
-         半途而废；这一句只碰一个 bool，单独紧跟彩排帧最稳。幂等，多写一次无害。 */
-      if (gtaoPass) gtaoPass.enabled = QOS.desiredAO();
-    }
-    setWarmUI(buckets.length, buckets.length);
-    await _warmRaf2();
-    bootMark('暖机');
-  } finally {
-    restore();
-  }
-}
-
-function startAfterWarm(){
-  finishRefreshProbe();                  // 加载页阶段的刷新率测量到此收口（主循环帧会被长帧/负载污染）
-  animate();
-
-  /* 首帧（暖机后第一帧几乎零编译）渲染完成后：**先补装延迟批，再收加载层**。
-     2026-11-02 老黄报障："资源加载完成后会卡在这个界面很长时间，画面无法响应，
-     连界面上的按钮都无法点击"（截图里正停在首次引导气泡上）。
-     取证（outputs/_diag/postboot-stall.mjs）：延迟批（立峰/马厩/柳/桃/梅/兰/竹 共 30 批）
-     是**首帧之后**才创建的对象，材质从未进过暖机；它们第一次被渲染时要现场编译着色器 ——
-     每张慢帧都伴随 +5~15 个 program，单帧最长 2.8s，合计约 9s 全程同步阻塞主线程。
-     旧顺序是"先收加载层 → 再 runDeferredBoot"⇒ 用户正好盯着一个冻住的园子、
-     按不动的引导按钮，而他并不知道后台在编着色器。
-     改成"先补装、编译完再收层"：总时长不变（编译本来就要付），但这段阻塞发生在
-     加载页背后（封面是合成线程动画，主线程被占住时它照样在动），
-     用户看到的是"即将开园"多等一会儿，而不是一块点不动的画面。 */
-  requestAnimationFrame(()=>{
-    requestAnimationFrame(()=>{
-      /* ⚠️ 这个刻度必须在**收层之前**打：warmboot-guard 用它量"首帧里编着色器"的耗时
-         （判据：暖机 → 首帧 ≤ FIRST_BUDGET）。它量的是首帧，不是"用户能点动"的时刻。
-         `[启动分段]` 这一行也必须在这里打印：延迟批会在后面几帧里追加自己的刻度
-         （如"立峰几何"），晚打就会把"末刻度=首帧"这条门禁判据顶掉。 */
-      bootMark('首帧');
-      console.log('[启动分段] ' + BOOT.marks.map(([n, t]) => n + ' ' + t + 'ms').join(' → ') +
-                  ' ｜ 合计 ' + (performance.now() - BOOT.t0).toFixed(0) + 'ms' +
-                  (assetFailures ? ' ｜ 资产失败 ' + assetFailures + ' 个' : ''));
-      runDeferredBoot();
-      /* 再让两帧渲完最后一批的编译，才收层（markBootDone 发信号时最后一帧还没渲染）。 */
-      bootDonePromise.then(()=>{
-        requestAnimationFrame(()=>{
-          requestAnimationFrame(()=>{
-            document.getElementById('loading').classList.add('done');
-            /* 开场运镜：loading 层淡出的 0.7s 正好遮住起幅跳切。探针/减弱动效默认不播（?intro=1 强制）。 */
-            /* 第 4 批：带分享 hash 打开 ⇒ 先按链接落景（环境走 applyState、机位直接就位），
-               用上了就不再放开场运镜 —— 收链接的人要看的是"那一幅画"，不是开场飞行。 */
-            // 自测先于收层启动；固定采样中的机位/环境不再被开场或分享落景覆盖。
-            /* 跟随真实节令（2026-12-07，默认关）：先按 URL / 存储落"今天"，分享链接若带季节随后接管（applyState ②'）。 */
-            const selftest = /[?&]selftest=1(?:&|#|$)/.test(location.search);
-            if (!selftest) realSeasonBoot();
-            if (!selftest && !applySharedView(location.hash)) introMaybeAuto();
-            /* ?precompile=1：开园后等主线程空下来，把"初始隐藏"的对象（雨/雪/萤火/镜前雨/烟花…）并行预编掉，
-               让第一次切到雨/雪/夜/灯会时不再现场编译着色器（见 parallelPrecompile 注释）。 */
-            if (PERF.precompile){
-              const go = () => parallelPrecompile('隐藏对象', renderableList(false))
-                .catch(e => console.warn('[并行预编] 隐藏对象失败（不影响运行）：', e));
-              if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 4000 });
-              else setTimeout(go, 1500);
-            }
-            /* 首次引导：首帧之后才弹（早于此时画布还是白的，教人转视角没有意义）。
-               ⚠️ 探针每次都是全新的 localStorage → 引导**一定会**出现。它非模态且首次交互即消失，
-                 所以不会挡住任何门禁的点击。 */
-            /* V2：运镜在播 ⇒ 交给主循环的 afterIntroTick 等它结束再弹；没放运镜（自动化 / 减弱动效 /
-               ?intro=0 / 分享链接）⇒ 照旧立刻弹，否则引导永远出不来。?viewer=0 走原路径。 */
-            if (!VIEWER_OFF && introActive()) markAfterIntroPending();   // 批四十二：原 `_afterIntroPending = true;`（导入绑定只读，改走 11h 的写口）
-            else { guideMaybeAuto(); poolInviteOnce(); }
-            /* `?demo=1`：收层之后自动开演（见 08d 的 DEMO_STEPS）。放在引导之后 ——
-               演示模式下引导会被 demoStart 里的字幕盖掉，先弹再盖看不出闪烁。 */
-            demoMaybeAuto();
-            /* 用户真正能动手的时刻（延迟批的着色器编译都在这之前付清）。
-               ⚠️ 不往 BOOT.marks 里塞新刻度：warmboot-guard 断言"末刻度=首帧"，
-                 那是对"暖机→首帧"这条链的契约，不该为了日志好看去改它。 */
-            console.log('[启动分段·收层] ' + (performance.now() - BOOT.t0).toFixed(0) + 'ms');
-            /* polish11 · HOT-3：从这一刻起"暖机分桶直接改 visible"这段已经彻底结束，
-               12f 的存在性重写才允许在"无 GTAO + 无通道翻转"时整段省掉。
-               （aoActive 同理走 HOOKS：12f 不能静态 import 本模块/10-post —— 会成环。） */
-            _warmDone = true;
-            console.log('[远香堂] 场景就绪', {
-              GPU档位: GPU_TIER, 超采样: SUPERSAMPLE, GTAO: AO_ENABLED,
-              meshes: registry.meshes,
-              drawCalls: renderer.info.render.calls,
-              triangles: renderer.info.render.triangles,
-            });
-          });
-        });
-      });
-    });
-  });
-}
+/* 批一百零五：暖机/首屏分段 + 快速入口整段（原 830-1266 行）原样搬入 11n-boot-warm.js（initBootWarm 注入 PERF/animate/_warmDone） */
+setBootCtx({
+  get PERF(){ return PERF; },
+  get animate(){ return animate; },
+  warmDone: { get v(){ return _warmDone; }, set v(x){ _warmDone = x; } },
+});
 
 /* 暖机失败绝不允许拖死启动（加载页会永久卡住）：报警后按老路径直接进主循环 */
 warmBoot().then(startAfterWarm, (err) => {
@@ -1975,254 +608,22 @@ warmBoot().then(startAfterWarm, (err) => {
 // 供外部检查使用（smoke 测试与采集脚本都从这里驱动）
 /* ⚠️ 名字带 __GARDEN_FULL：本块只是**构造**，最终挂到 window 上的是文件末尾那段
    GARDEN_DEBUG 分流（生产环境只挂只读快照）。不要在这里直接 window.__garden = ... */
-const __GARDEN_FULL = { scene, camera, renderer, composer, controls, THREE, ENV, setEnv, settleEnv, applyEnv,
-                  MAT,   // 材质表：门禁要按材质身份断言（如冬季紫藤花穗 count=0），别让探针靠启发式猜
-                  WIND, PRECIP, AMBIENT, weatherAllowed, effectiveWeather, weatherMutexReason, resetCamera,
-                  /* T0：装配完成信号（2026-09-23）。⚠️ bootDone 是 08-assemble 的 `let` 活绑定，
-                     必须用 getter 函数读 —— 直接写 `bootDone` 会在建这个对象时把 false 定格，
-                     探针就永远等不到"已完成"。bootDonePromise 可直接 await。 */
-                  bootDone: () => bootDone, bootDonePromise,
-                  /* 执行效率批（2026-11-26）：当前开关 + 并行预编记录（?warm=par / ?precompile=1 时才有条目） */
-                  perfFlags: () => PERF, animLodState: () => ({ frame: _lodFrame, skips: _lodSkips }), actorFidgets: actorFidgetState, precompileState: () => PRECOMPILE.runs.slice(),
-                  /* 循环内错误账本（2026-10-30）：单帧兜错后 pageerror 不再是可靠信号，
-                     门禁断言"零报错"改看这里：`__garden.loopErrors().count === 0`。 */
-                  loopErrors: () => ({ count: _loopErrCount, recent: _loopErrs.slice(-3) }),
-                  health: healthSnapshot,   // B3（2026-11-29）运行时健康摘要，零网络
-                  /* 上下文恢复协调者状态（2026-11-28 · context-restore-guard 读）：on=false 即 ?ctxrestore=0 旧接线 */
-                  ctxRestoreState: () => ({ on: CTX_ON, ...CTX.state() }),
-                  /* 反射按需更新（2026-09-24）：把"水面是否活跃"暴露给门禁 ——
-                     门禁必须先**断言**这个前提（晴 + 无涟漪）才能测"观景态降频"，
-                     否则测到的可能是"有涟漪/在下雨"下的满速（那是正确行为）。 */
-                  waterBusy: () => HOOKS.waterBusy ? HOOKS.waterBusy() : false,
-                  /* 门禁用：强制折射/反射每帧刷新（见上方 _waterBusyForce 的说明）。
-                     只在调试面上挂 —— 生产只读快照里没有它，线上没人能从控制台改。 */
-                  setWaterBusy: (v) => { _waterBusyForce = !!v; return _waterBusyForce; },
-                  ripplesActive,
-                  lastRippleAge: () => lastRippleAge,   // 供门禁/诊断读"距最近一次起涟漪多久"
-                  /* 风的调度器（2026-09-18）：门禁要断言"风向真的是 16 档之一、风力真的是四档之一"，
-                     以及"档位保持时长够久"。靠读 uniform 反推不出档位号，必须显式暴露。
-                     ⚠️ updateWindDir / updateWindForce 也要暴露：软渲染下一帧 8.4s，
-                     靠墙钟等 30 秒的换向间隔根本等不到（而且模拟时间只走真实的 1/20）——
-                     探针必须能**手动步进**状态机（本项目既定范式）。 */
-                  WIND_DIR, WIND_FORCE, FORCE_TIERS, DIR_N, DIR_STEP,
-                  forceBand, windGain, updateWindDir, updateWindForce,
-                  flyTo, gotoViewpoint, VIEWPOINTS, HERO_POS, lanternGroups,
-                  /* 人物（2026-09-18）：门禁要读各角色服色与步态。**必须显式暴露**——
-                     靠 traverse 猜对象会漏（灯笼那次就踩过"引用没暴露 → found:false"）。 */
-                  figures, FIG_PALETTE, FIG_HAIR,
-                  /* 人物显隐按住（2026-11-07）：festival-lanterns-guard 的"灯会 draw calls
-                     增量"判据要求两态只差灯会层，而昼夜人物门控会让夜里的人物在一个态出现、
-                     另一态消失（实测把增量从 +10 推到 +109）。true = 所有人一律隐藏，
-                     探针量完自己置回 false。产品路径不碰它。 */
-                  pinPeopleHidden: (v) => { HOOKS.pinPeopleHidden = !!v; },
-                  GLB_LOTUS_STEM_H,          // 杆高设计常量（wind-audit 断言"杆顶盖住花底"，防花悬空）
-                  koiGroup, swimTurtles, swimDucks, KOI_ORBITS, insidePond, POND_RADII, POND_PTS,
-                  /* 电闪雷鸣（2026-09-30）：门禁要断言"闪电网格先出现、照亮随之"的时序、
-                     flash 归零、非 thunder 天气零触发 —— 显式暴露（本项目范式：不靠 traverse 猜）。
-                     lightningStrikeNow() = 下一次 tick 立刻打一条闪电（探针定时用）。 */
-                  lightning: () => ({ on: LIGHTNING.on, flash: LIGHTNING.flash, strikes: LIGHTNING.strikes,
-                                      boltT: LIGHTNING.boltT, lastThunder: LIGHTNING.lastThunder,
-                                      next: LIGHTNING.next, active: ENV.weather === 'thunder',
-                                      boltVisible: !!(LIGHTNING._group && LIGHTNING._group.visible
-                                                      && LIGHTNING._bolt && LIGHTNING._bolt.visible),
-                                      skyFlash: skyMesh.material.uniforms.uFlash.value }),
-                  setLightning: (v) => { LIGHTNING.on = !!v; },
-                  /* 把闪电事件时钟按住在某个 tau 秒（null = 放行）：探针定格峰值帧用。
-                     见 12-env 的 LIGHTNING.hold —— 必须是产品侧开关，页内重调 tick 无效。 */
-                  setLightningHold: (t) => { LIGHTNING.hold = (t === null || t === undefined) ? null : +t; },
-                  lightningStrikeNow,
-                  thunderState: () => Snd.thunder(),
-                  sndThunderNow: (sx, sz) => Snd.thunderNow(sx, sz),   // 批次 #27：按给定落点立刻打一声
-                  perchingDragonflies, perchingAnchors, updatePerchingDragonflies,
-                  /* 游弋蜻蜓（2026-10-02）：legibility-guard 要"整组一句柄可整体隐藏"地量
-                     它在默认机位的像素贡献 —— 停栖的那组早已暴露，游弋的这组漏了
-                     （探针 [..G.dragonflies] 直接 not iterable）。 */
-                  dragonflies,
-                  /* 大雁/小鸟（2026-09-30）：门禁要按季节数雁、按行为看小鸟，必须**显式暴露**
-                     —— 靠 traverse 猜不到（体/翅都是无名的 Group）。 */
-                  geese, GOOSE, smallBirds, smallBirdMeshRef,
-                  perchShow: () => perchShowOK, PERCH_LIFT,
-                  camFly: () => CAM_FLY.on,
-                  camFlyState: () => ({ on: CAM_FLY.on, owner: CAM_FLY.owner, t: CAM_FLY.t, dur: CAM_FLY.dur }),
-                  /* 本次飞行落位后要恢复的 OrbitControls 最小半径。暴露给门禁做**确定性**断言：
-                     "gotoViewpoint 是否真的把机位自带的 minDist 交给了 flyTo" —— 这条一旦断，
-                     近观机位会被静默弹回 9m（方位正确、行程走完、不报错，只有量落位距离才看得见）。 */
-                  camFlyMinDist: () => CAM_FLY.minDist,
-                  /* 阴影（2026-09-18）：门禁要断言「阴影视体真的罩住了园子」——
-                     这是"阴影静默失效"类缺陷（盒外的地不做阴影测试 → 影子被切成一条亮缝，
-                     不报错、不崩、只有量盒边界才看得见）。暴露量不是布尔值而是拟合结果。 */
-                  fitShadowCamera, refreshCasterBox, casterBox,
-                  shadowFit: () => sun.userData.fitInfo,
-                  shadowCam: () => { const c = sun.shadow.camera;
-                    return { left:c.left, right:c.right, top:c.top, bottom:c.bottom, near:c.near, far:c.far }; },
-                  shadowCamObj: () => sun.shadow.camera,
-                  sunLight: () => sun,
-                  /* 湿地：门禁要断言"湿 ≠ 变成金属镜面"。给的是逐材质的干/湿对照，
-                     不是布尔值 —— 判据（湿度提升幅度）得在探针里算。 */
-                  wetMats: () => WET_MATS.map(m => ({ name: m.name || m.uuid.slice(0, 6),
-                    rough: +m.roughness.toFixed(4), dryRough: m.userData.dryRough,
-                    metal: +m.metalness.toFixed(4), dryMetal: m.userData.dryMetal })),
-                  wetNow: () => wetApplied,
-                  tourStart, tourStop, tourPlan, horseLifeState, horseLifeDebug, actorState, actorWalk, actorStep, actorPose,
-                  actorRig, actorTune, actorVisit,
-                  /* 马车版到访（2026-10-23）：探针要能读车/辕马状态、并手动摆位做 A/B */
-                  stableTravel, travelCarriagePlace, travelCarriagePark, travelCarriageVisible, travelCarriageTied,
-                  tourState: () => ({ on: TOUR.on, idx: TOUR.idx }),
-                  tourCaption: () => { const el = captionEl(); return el ? el.querySelector('b').textContent : ''; },
-                  /* 演示动线（2026-12-10 · `?demo=1`）：门禁/控制台要能读当前第几站、能起停。
-                     与巡游分开暴露 —— 两套状态机各自独立（见 08d 的 DEMO_STEPS 注释）。 */
-                  demoState: () => ({ on: DEMO.on, idx: DEMO.idx, total: DEMO_STEPS.length,
-                                      title: DEMO.on ? (DEMO_STEPS[DEMO.idx] || {}).title || '' : '',
-                                      waiting: !!DEMO.pending }),
-                  demoStart, demoStop, demoToggle,
-                  demoRevealSet: setRevealStage,
-                  demoFrameState: () => !!(_frameEl && _frameEl.classList.contains('show')),
-                  /* 园签（polish22）：yuanqian-guard 读挂没挂、代理是否都找得到原按钮，并能开指定卡 */
-                  yuanqianState, yuanqianOpen,
-                  qosState: () => QOS.state(), setQos: (lv) => QOS.apply(lv),
-                  qualityState: () => QOS.state(), setQualityMode: (m) => QOS.setMode(m),
-                  qosSample: (fps) => QOS.sample(fps),
-                  /* polish20：锁档门的正例臂要真跑自适应 —— 只在调试面（__garden 本身就只在调试面暴露）。 */
-                  qosFlush: () => QOS.flush(), qosLiftImmune: (v) => QOS.liftImmune(v),
-                  hidden: () => pageHidden, gpuName: GPU_NAME, softwareGL: SOFTWARE_GL,
-                  /* 固定步长仿真（2026-09-25）：门禁要在**低帧率**下验证“仿真速度不膨胀”，
-                     但无头浏览器很难稳定造出 20fps ⇒ 暴露纯函数让它直接按指定 dt 步进。 */
-                  simClock: () => simTime, stepSim, windClockNow: () => windClock,
-                  simState: () => ({ simTime, steps: simSteps, perStep: FIXED_STEP_POLICY.perStep, accum: simAccum, fixed: FIXED_DT, maxSteps: MAX_STEPS,
-                                      snap: FIXED_STEP.snap, maxFrame: FIXED_STEP.maxFrame, dropped: simDropped }),
-                  /* 涟漪容量：门禁要断言"暴雨+密集点击+鱼跃"不抢不到槽（2026-09-25 由 20 提到 64） */
-                  rippleCapacity,
-                  /* 渐进超采样（2026-09-26）：门禁要断言"静止升档/一动回落/性能档不上探/
-                     QOS 降档后停手"，这些都不能靠像素差看出来，只能读状态。
-                     ⚠️ aaSetEnabled 是**作者/环境开关**，不是"解除免疫"：QOS_IMMUNE 下调
-                     setEnabled(true) 依然不升档（见 AA.setEnabled 注释）。 */
-                  aaState: () => AA.state(), aaSetStep: (s) => AA.setStep(s),
-                  aaSetEnabled: (v) => AA.setEnabled(v), aaEnabled: () => AA.state().allowed,
-                  setGradeSoftenConfig: (c) => setGradeSoftenConfig(c),  gradeSoftenState: () => gradeSoftenState(),
-                  /* PMREM 四时段缓存：门禁要断言"切时段时反射色变了但只烘一次" */
-                  envBakeState,
-                  probeDriven: PROBE_DRIVEN, qosImmune: QOS_IMMUNE,
-                  queuePostcard, postcardData, toggleSound, sndState: () => Snd.on,
-                  /* 长曝光明信片：门禁要能触发并量 uStarRot 是否归零（叠完忘复位=星星天天靠它转） */
-                  longExposure: queueLongExposurePostcard, longExposureData,
-                  postcardSeasons: takeSeasonsPostcard, postcardSeasonsData: seasonsPostcardData,
-                  lxpConfig: () => PC.lxpConfig(), lxpStarRot: () => skyMesh.material.uniforms.uStarRot.value,
-                  /* 音景（2026-09-19）：门禁要能读**分层计划**（纯函数，不依赖真的出声）
-                     和**真实节点电平**（判"接上了"）。只给 sndState 一个布尔值守不住
-                     "该响的时候没响"这类全静默失效。 */
-                  sndPlan: (p) => Snd.plan(p || ENV.cur), sndLevels: () => Snd.levels(),
-                  sndFootsteps: () => Snd.footsteps(), sndFootSplashes: () => Snd.footSplashes(),
-                  /* 天气余韵 / 空气含水量（2026-11-24 · 批次 2）：surface() 读当前有效湿度 / 两档积雪 / 空气系数；
-                     aftermath(true) 让 setEnv（api 路径）也带余韵 —— 默认关，门禁要的是各天气的稳态。 */
-                  surface: () => surfaceState(), aftermath: (on) => setAftermathApi(on),
-                  linger: () => ({ ...ENV.linger, hold: ENV.lingerHold, api: ENV.lingerApi }),
-                  /* 余韵冻结（门禁自检开关，setLightningHold 同款）：true = tickLinger 跳过推进。
-                     只给 afterrain-guard 的"连渲两次"自检用 —— 余韵活着时前后两帧本来就该不一样。 */
-                  setLingerFreeze: (v) => { ENV.lingerFreeze = !!v; },
-                  sndPondProximity: () => Snd.pondProximity(),
-                  sndPondPan: () => Snd.pondPan(),   // 批次 #24：水声当前左右（-1 全左 / +1 全右）
-                  sndCtxState: () => Snd.ctxState(), sndBirds: () => Snd.species(),
-                  sndChimes: () => Snd.chimes(),
-                  sndChimeNow: () => Snd.chimeNow(),   // 批次 #26：门禁立刻敲一声
-                  sndChimePan: () => Snd.chimePan(),   // 批次 #26：最近一声风铃的左右
-                  /* 叶鼓声源（2026-12-07 · 花圃粉墙芭蕉纳入）：表 / 某处会选哪丛 / 立刻敲一记 / 最近一记的源与左右 / 计数 */
-                  sndDrumSources: () => Snd.drumSources(), sndDrumSourceAt: (x, z) => Snd.drumSourceAt(x, z),
-                  sndDrumNow: (k) => Snd.drumNow(k), sndDrumSpot: () => Snd.drumSpot(),
-                  sndDrumPan: () => Snd.drumPan(), sndDrums: () => Snd.drums(),
-                  sndPlops: () => Snd.plops(), sndPlopsByKind: () => Snd.plopsByKind(),
-                  sndPlopPan: () => Snd.plopPan(),   // 批次 #25：最近一记点水声的左右
-                  sndFrogPan: () => Snd.frogPan(),   // 批次 #27：蛙声当前左右（贴池岸）
-                  sndThunderPan: () => Snd.thunderPan(),   // 批次 #27：最近一声雷的左右
-                  sndVolume: () => Snd.volume, sndSetVolume: (v) => Snd.setVolume(v),
-                  /* 首次引导（2026-09-19）：门禁要能读步序、翻页、收起，并验"非模态 + 首次交互即消失" */
-                  guideState: () => ({ on: GUIDE.on, i: GUIDE.i, steps: GUIDE_STEPS.length }),
-                  guideStart, guideNext, guideStop,
-                  /* 水面真折射（P2-5）：门禁要能把折射贴图读出来验证「鱼真的被渲进了池底贴图、
-                     且 UV 映射方向没反」—— 这两件事都只能靠读像素，状态/几何都看不出来。 */
-                  refractInfo, refractRT: () => refractInfo().on ? getRefractRT() : null,
-                  /* 晴午水面太阳波光（2026-09-21）：门禁/样张要能断言「正午晴天 uSunVis>0、
-                     晨昏/夜/雨=0」—— 这是"白天水面白刺一片"静默缺陷的量测通道。 */
-                  sunVisWater: () => (waterSurface && waterSurface.material.uniforms.uSunVis)
-                                        ? waterSurface.material.uniforms.uSunVis.value : null,
-                  REEL, toggleReel,   // 时光流转：门禁要能开关并读 hour 推进量
-                  /* 开场运镜（2026-09-20）：门禁要能强制播/中途取消/读状态。
-                     只给 active 一个布尔值守不住"飞到一半停了""落位没恢复 minDistance"——
-                     intro-guard 要读段号/进度，并比对落位点与 VIEWPOINTS 的 overview 是否一致。 */
-                  introStart, introCancel, introActive,
-                  introState: () => ({ on: INTRO.on, seg: INTRO.seg, t: INTRO.t }),
-                  camMinDist: () => CAM_MIN_DIST,
-                  /* 水位（2026-10-04）：水禽门禁要判"整圈都贴着水面线"（浮空/沉底都读得出）——
-                     探针拿不到 CFG（不是每个门都该去 import 一次配置），
-                     按本项目范式在这里显式暴露真值，别让探针去猜。 */
-                  waterY: () => CFG.water,
-                  /* 偶得随机景色：门禁要能抽取并读回三轴结果；TIME_ANCHORS 用于验 hour 的 ±0.6h 抖动幅度 */
-                  randomScene: () => HOOKS.randomScene(),
-                  TIME_ANCHORS,
-                  /* 丁达尔体积光（2026-09-21）：形态退化（球形弥散团 → 向下聚光锥）不报错、不崩，
-                     只有读几何类型才拦得住；setLampVol 是阳性对照用的"只改 uLamp"后门。 */
-                  lampVolState, setLampVol,
-                  /* 氛围粒子：门禁断言"夏夜晴有萤火 / 暴雨有镜前雨" */
-                  fireflyOpacity: () => fireflies.material.uniforms.uOpacity.value,
-                  moteOpacity: () => fireflies.material.uniforms.uMoteOpacity.value,
-                  lensLevel: () => lensWeather.level(),
-                  clickRippleLast: () => lastClickRipple,
-                  /* 涟漪声（批次 #22）：门禁要能按 kind/strength 三类分别触发一次，
-                     验「点击有投石声、拖拽轻、鱼跃中、雨滴不叠声」。走**同一个** spawnRipple 入口，
-                     不另开后门 —— 这样测的就是玩家真实经过的那条链路。 */
-                  spawnRipple,
-                  /* 拖拽划水（2026-11-10）：门禁断言"按住拖过水面会留下水痕" */
-                  dragRippleLast: () => lastDragRipple,
-                  /* 荷叶水珠（2026-11-10）：门禁断言"雨后叶盘上有水珠、会滚到盘沿落下" */
-                  lotusDrops: () => LOTUS_DROPS,
-                  /* 投喂（计划书 Phase 3 第 6 项）：门禁要断言"饵落水 / 鱼转向 / 不游上岸 /
-                     散后归队"。**必须显式暴露** —— 靠 traverse 猜对象会漏（灯笼那次踩过）。 */
-                  dropBait, baitsActive, BAITS,
-                  /* 锦鲤跃水节奏（2026-09-26）：门禁要断言"破水事件频率落在水位内"，
-                     并做**负例自检**（把 spread 改回旧的 18 ⇒ 频率必须飙红）。
-                     **必须显式暴露权威开关**（铁律 3）—— 探针里改 f.userData.riseAt 会被
-                     下一帧 11-loop 的自增覆盖，冻不住。 */
-                  setKoiBreachConfig, koiBreachConfig,
-                  /* 泳龟尾迹间隔（D2）：与锦鲤同套路，权威开关供门禁做负例自检。 */
-                  setTurtleWake, turtleWakeConfig, resetTurtleWakeStats,
-                  /* ── 资产预载（2026-09-27 · 高精资产批次）────────────────────────
-                     探针要断言的是**"进度不撒谎"**：相邻两次更新间隔 ≥ coalesceMs、
-                     只在整数百分比变化时更新、进度单调不减。必须在**页内**读，
-                     所以把聚合状态与两个权威开关（配置 + 强制重置）一并暴露。
-                     ⚠️ preloadReset 是权威开关而不是"再调一次产品函数"——
-                        13-preload 的 items 是模块级 Map，在页内调 settle/report
-                        只会被后续真实事件覆盖（项目老教训：探针自己骗自己）。 */
-                  preloadState: () => ({
-                    ...preloadAggregate(), degraded: degradedList(),
-                    notice: slowNotice(), manifest: PRELOAD_MANIFEST,
-                    totalBytes: PRELOAD_TOTAL_BYTES, offlineUrl: OFFLINE_URL,
-                  }),
-                  setPreloadConfig, preloadConfig,
-                  /* 上元灯会（计划书 Phase 3 第 7 项）：门禁要断言"河灯/灯串的实例数与落点、
-                     真光源没被加多、避开桥/汀步/立峰"—— 显式暴露，不靠 traverse 猜。
-                     tickFestival 暴露是为了门禁做**负例自检**（冻结 t ⇒ 河灯不动 ⇒ 漂移判据必须报红）。 */
-                  toggleFestival, festivalState, tickFestival, setFestivalFreeze,
-                  /* 春节烟花（2026-10-05 · 冬季限定）：门禁要断言"冬季夜里有花 / 别的季节或
-                     白天没有"、以及"绽放真的把庭院照亮了"，并要能**强制开关**做对照
-                     ⇒ 显式暴露状态 + 产品侧权威开关（不在探针里重调产品函数）。 */
-                  fireworksState, setFireworksForce, fireworksFinaleNow,
-                  /* 流星雨（2026-10-10 · 四季 + 晴朗夜间）：门禁要断言"白天/雨雪雾没有、夜晴有、
-                     四季都有、辐射点随季节变、且真的画进像素" ⇒ 同样显式暴露状态 + 权威开关。 */
-                  meteorState, setMeteorsForce,
-                  /* 金刚鹦鹉作息 + 动作（2026-10-05）：门禁要断言"夜里/雨雪天不在、
-                     白天在、且栖停时有动作"，靠 traverse 猜不可判 ⇒ 显式暴露状态。 */
-                  macawState, macawSpots, macawWantPerch,
-                  /* 竹帘升降（2026-10-05）：门禁要断言"按钮按下后帘条真的变短、卷捆跟着走"。 */
-                  blindState: () => ({ rolled: blindsRolled(), r: blindsRoll() }),
-                  setBlindsRoll,
-                  /* 四季自动演示：专项门禁用加速参数跑完整顺序，用户默认仍为 7s 飞行 + 3.5s 停留。 */
-                  startSeasonDemo, stopSeasonDemo, toggleSeasonDemo, seasonDemoState, seasonDemoCaption,
-                  /* 跟随真实节令（2026-12-07）：realSeason() 读节气 / 候 / 季节 / doy；setRealSeason(true|false) 开关（会写 localStorage）。 */
-                  realSeason: realSeasonState, setRealSeason,
-                  /* 高度雾总闸（2026-09-26）：uEnabled 是 pass 自己的 uniform、**刻意没进**
-                     HFOG 共享表（它是"要不要开这层"、不是雾的形状参数）。不显式暴露的话，
-                     门禁与诊断只能伸手去抠 heightFogPass 内部 —— 而抠 pass 正是本项目反对的
-                     做法：探针里重调会被下一帧的参数覆盖。 */
-                  setHFogEnabled };
+const __GF_CTX = {
+  CTX, CTX_ON, FIXED_DT, MAX_STEPS, PC, PERF, PRECOMPILE, Snd,
+  get _frameEl(){ return getFrameEl(); },
+  get _lodFrame(){ return _lodFrame; }, get _lodSkips(){ return _lodSkips; },
+  get _loopErrCount(){ return _loopErrCount; }, get _loopErrs(){ return _loopErrs; },
+  get _waterBusyForce(){ return _waterBusyForce; }, set _waterBusyForce(v){ _waterBusyForce = v; },
+  fireflies, healthSnapshot, koiBreachConfig,
+  get lastClickRipple(){ return getLastClickRipple(); },
+  get lastDragRipple(){ return lastDragRipple; },
+  lensWeather, longExposureData, get pageHidden(){ return pageHidden; }, postcardData, queueLongExposurePostcard, queuePostcard,
+  resetTurtleWakeStats, seasonsPostcardData, setKoiBreachConfig, setTurtleWake,
+  get simAccum(){ return simAccum; }, get simDropped(){ return simDropped; },
+  get simSteps(){ return simSteps; }, get simTime(){ return simTime; },
+  stepSim, takeSeasonsPostcard, toggleSound, turtleWakeConfig,
+};
+const __GARDEN_FULL = createGardenFull(__GF_CTX);
 
 /* ── 生产环境收起调试接口（2026-10-30 · 架构收口）────────────────────────────
    `__garden` 现在挂着 100+ 个内部对象（scene / 材质表 / 导演状态 / 各种 setXxx 后门），
@@ -2288,203 +689,17 @@ if (GARDEN_DEBUG){
    仅 matchMedia('（hover:hover）') 且非窄屏时启用；触屏/手机版式不启用。
    Raycaster 节流（每 6 帧一次），不对全场景每帧射线。
    文案挂场景里现有的实体命名（VIEWPOINTS 的 label 与材质名同源）。 */
-const _hoverEl = document.getElementById('hover-label');
-const _hoverRay = new THREE.Raycaster();
-const _hoverNdc = new THREE.Vector2();
-let _hoverX = 0, _hoverY = 0;
-let _hoverFrame = 0;
-const _HOVER_INTERVAL = 6;
-const _hoverTargets = [];
-let _hoverTried = false;
-/* 2026-10-27：鼠标没动就不必重算射线。原来每 6 帧无条件打一次，而这批目标里含
-   mergeStatics 合并出来的大网格（材质兜底分支按 MAT.marble/lily/taihu… 认，
-   合并网格沿用原材质 ⇒ 会被收进表），递归射线打在大几何上是毫秒级开销 ——
-   鼠标停在画面上也照样每 6 帧烧一次。改成"移动才重算"，静止时零成本。 */
-let _hoverDirty = true;
-let _hoverObjs = null;      // 目标表对应的 obj 数组（重建表时才重算，别每次 map）
-let _hoverLabels = new Map();   // obj → label（_labelOf 一次查祖先即可，不再逐目标 traverseAncestors）
-let _hoverCamSig = null;        // 上次射线时的相机位姿（相机动了也要重算，否则运镜时标签不跟手）
-/* 聚焦名字（polish11 · T3.7）：02-scene 的双击聚焦只拿到命中对象，中文名表在本模块
-   （_hoverLabels 就是悬停提示用的"对象 → 中文标签"）。走 HOOKS 反问一次，
-   比在 02-scene 里复制一份命名规则可靠；返回空串 = 没收录，调用方兜底「此处」。 */
-HOOKS.focusLabel = (obj) => {
-  for (let o = obj; o; o = o.parent){ const lb = _hoverLabels.get(o); if (lb) return lb; }
-  return '';
-};
-
-/* 构建可拾取目标表：obj → label（2026-10-14 深夜扩面 · 用户真机反馈"只看到池水"）。
-   根因有三，前两条都在旧版这 8 行里：
-   ① 时机：表只在首帧建一次（_hoverTried 一次性闸），而立峰在 deferBootFirst 延迟批
-     （11-loop 首帧后才 runDeferredBoot）、锦鲤是 GLB 异步挂载（06g onLoad）——
-     首帧时 taihuHero 还不在 world、koiGroup 还是空 Group ⇒ traverse 什么都找不到。
-   ② 覆盖：陆上物体（荷叶/荷花/石凳/桥/灯笼/马厩/远香堂/假山/树）根本不在表里。
-   ③ 水面恒最近：raycast 按距离排序，水面永远在鱼/水下物之前 —— 旧版只看 hits[0]，
-     指向水下任何东西的射线都会先撞水面、读成"池水"（命中判定处一并修）。
-   修法：name 精确匹配 + 材质兜底匹配双通道挂标签（不硬编码坐标）；表在首帧先建兜底版，
-   bootDonePromise 兑现后重建（延迟批与 GLB 都已进场）；命中判定改"按距离序找第一个
-   有标签的命中"，水面不再是永久赢家。 */
-function _buildHoverTargets(){
-  _hoverTargets.length = 0;
-  if (waterSurface) _hoverTargets.push({ obj: waterSurface, label: '池水' });
-  if (koiGroup) _hoverTargets.push({ obj: koiGroup, label: '锦鲤' });
-  for (const pivot of (lanternGroups||[])) _hoverTargets.push({ obj: pivot, label: '灯笼' });
-  /* 用 scene.traverse 而非 world.traverse（2026-10-15）：折射克隆（KoiFish 等）挂在
-     scene 下不在 world 里 —— 用 world 只建出"正主"表，克隆命中链全落空。 */
-  scene.traverse(o => {
-    if (o.name === 'taihuHero' || o.name === 'taihuCompanion') _hoverTargets.push({ obj: o, label: '太湖石' });
-    else if (o.name === 'stoneLantern') _hoverTargets.push({ obj: o, label: '石灯笼' });
-    /* ⚠️ 锦鲤的命中体是折射克隆：renderRefraction 把水下克隆挂在主 scene 下渲染 RT，
-       它们的祖先链里没有 koiGroup ⇒ traverseAncestors 匹配不到 —— 必须按 mesh 自带名
-       'KoiFish' 直挂（06g 的 GLB 节点名）。主树里的正主仍走 koiGroup 分支。 */
-    else if (o.name === 'KoiFish') _hoverTargets.push({ obj: o, label: '锦鲤' });
-    else if (o.name === 'taihuPeak' || o.name === 'taihuBoulder') _hoverTargets.push({ obj: o, label: '假山' });
-    else if (o.name === 'bridgeBody') _hoverTargets.push({ obj: o, label: '石拱桥' });
-    else if (o.name === 'plaque') _hoverTargets.push({ obj: o, label: '匾额「远香堂」' });
-    else if (o.name === 'pavilionPlaque') _hoverTargets.push({ obj: o, label: '匾额「荷风四面」' });
-    else if (o.name === 'propTableTop' || o.name === 'propTablePed' || o.name === 'propStool'
-          || o.name === 'propQinStool') _hoverTargets.push({ obj: o, label: '石桌石凳' });
-    else if (o.name === 'lotusStem' || o.name === 'lotusCalyx') _hoverTargets.push({ obj: o, label: '荷花' });
-    /* 荷花系小件（茎/萼/瓣/蓬）会被 mergeStatics 并进合并网格而丢名 —— name 分支
-       命中率有限，真正兜住它们的是材质匹配（lotus/lily/lotusPod 系都是单例）。 */
-    else if (o.name === 'lotusBud') _hoverTargets.push({ obj: o, label: '荷花苞' });
-    else if (o.name === 'podHouse' || o.name === 'podFace') _hoverTargets.push({ obj: o, label: '莲蓬' });
-    else if (o.name && /^horse(Cheek|Muzzle|Ear|ManeTuft|Hoof|Saddle|Girth)$/.test(o.name))
-      _hoverTargets.push({ obj: o, label: '马' });
-    else if (o.name && /^carriage(Bed|Side|Back|Front|Canopy|Pole|Yoke|Shaft|Axle)/.test(o.name))
-      _hoverTargets.push({ obj: o, label: '马车' });
-    else if (o.name && !/^stableRoad/.test(o.name)
-          && /^(stable|stall|hay|feed|fence|hitch|yard|trough|plinth|stableRoof|stableRidge|stableGable|stableBeam)/.test(o.name))
-      _hoverTargets.push({ obj: o, label: '马厩' });
-    else if (o.name === 'terraceLower' || o.name === 'terraceUpper') _hoverTargets.push({ obj: o, label: '远香堂' });
-    else {
-      /* 材质兜底（树系大多没有 group name）：柳/桃/梅/竹/芭蕉 ——
-         材质是 01-materials 的模块级单例，比对 identity 零开销。 */
-      const mk = o.material || null;
-      if (mk === MAT.willowBark || mk === MAT.willowLeaf) _hoverTargets.push({ obj: o, label: '柳树' });
-      else if (mk === MAT.peachLeaf || mk === MAT.peachBlossom || mk === MAT.peachFruit) _hoverTargets.push({ obj: o, label: '桃树' });
-      else if (mk === MAT.plumTrunk || mk === MAT.plumLeaf || mk === MAT.plumBlossomRed
-            || mk === MAT.plumBlossomYellow || mk === MAT.plumBud) _hoverTargets.push({ obj: o, label: '梅树' });
-      else if (mk === MAT.bambooB && o.name === 'bambooBranch') _hoverTargets.push({ obj: o, label: '竹子' });
-      else if (mk === MAT.banana) _hoverTargets.push({ obj: o, label: '芭蕉' });
-      else if (mk === MAT.marble) _hoverTargets.push({ obj: o, label: '石拱桥' });   // 桥身独占材质（mergeStatics 并名后靠材质认）
-      else if (mk === MAT.taihuLobe || mk === MAT.taihuLobeDark || mk === MAT.taihu || mk === MAT.taihuDark) _hoverTargets.push({ obj: o, label: '假山' });
-      else if (mk === MAT.lotus) _hoverTargets.push({ obj: o, label: '荷花' });
-      else if (mk === MAT.lily) _hoverTargets.push({ obj: o, label: '荷叶' });
-      else if (mk === MAT.lotusPod || mk === MAT.lotusPodAged || mk === MAT.lotusPodDark
-            || mk === MAT.lotusSeed) _hoverTargets.push({ obj: o, label: '莲蓬' });
-    }
-  });
-  /* 表变了 ⇒ 派生缓存一起作废（obj 数组 + obj→label 映射 + 脏标记） */
-  _hoverObjs = _hoverTargets.map(t => t.obj);
-  _hoverLabels = new Map(_hoverTargets.map(t => [t.obj, t.label]));
-  _hoverDirty = true;
-}
-
-/* matchMedia 每次调用都要按 query 字符串查一遍，而这里每帧要问两次 ——
-   把 MediaQueryList **对象**缓存住即可：它的 .matches 会随视口/输入设备变化自动更新，
-   所以缓存对象不会让判据变陈旧（缓存 .matches 才会）。 */
-const _mqHover = (() => { try { return matchMedia('(hover:hover)'); } catch { return null; } })();
-const _mqNarrow = (() => { try { return matchMedia('(max-width:768px)'); } catch { return null; } })();
-function _hoverEnabled(){
-  if (!_mqHover || !_mqNarrow) return false;
-  return _mqHover.matches && !_mqNarrow.matches;
-}
-
-renderer.domElement.addEventListener('pointermove', (e)=>{
-  _hoverX = e.clientX; _hoverY = e.clientY;
-  const r = renderer.domElement.getBoundingClientRect();
-  _hoverNdc.set(((e.clientX - r.left) / r.width) * 2 - 1,
-               -((e.clientY - r.top) / r.height) * 2 + 1);
-  _hoverDirty = true;                 // 鼠标动了才需要重算射线（见 _hoverDirty 注释）
-  /* 拖拽划水：按住 + 命中水面 + 位移够 + 节流 70ms ⇒ 补一圈小涟漪（不抢转视角手势）。 */
-  if (_pondTap.dragging(e) && waterSurface){
-    const now = performance.now();
-    if (now - _dragAt > 70){
-      _pondRay.setFromCamera(_hoverNdc, camera);
-      const h = _pondRay.intersectObject(waterSurface, false)[0];
-      if (h && insidePond(h.point.x, h.point.z - 3.0)){
-        const dx = h.point.x - _dragX, dz = h.point.z - _dragZ;
-        if (_dragAt === 0 || dx * dx + dz * dz > 0.12){        // ~0.35m 一跳，避免原地抖动堆圈
-          spawnRipple(h.point.x, h.point.z, frameT, 2, 0.55, 'drag');
-          _dragX = h.point.x; _dragZ = h.point.z; _dragAt = now;
-          lastDragRipple = { at: now, x: h.point.x, z: h.point.z };
-        }
-      }
-    }
-  }
+/* 批一百零四：悬停小字标签整段（含 _buildHoverTargets/_hoverEnabled/pointermove/_labelOf/_tickHover）原样搬入 11l-hover.js；
+   _tickHover 仍按原名字调用（frameWork 里），这里从 initHover 的返回值接回。 */
+const { tickHover: _tickHover } = initHover({
+  koiGroup, lanternGroups,
+  get _dragAt(){ return _dragAt; }, set _dragAt(v){ _dragAt = v; },
+  get _dragX(){ return _dragX; }, set _dragX(v){ _dragX = v; },
+  get _dragZ(){ return _dragZ; }, set _dragZ(v){ _dragZ = v; },
+  get frameT(){ return frameT; },
+  _pondTap, _pondRay, insidePond, spawnRipple,
+  lastDragRipple: { set v(x){ lastDragRipple = x; }, get v(){ return lastDragRipple; } },
 });
-
-function _labelOf(hit){
-  /* 一次沿祖先链上溯，命中表里的第一个即可 —— 原来是"对每个目标各跑一遍
-     traverseAncestors"，命中表有上百项时，一次悬停判定要跑上百次祖先遍历。 */
-  let o = hit.object;
-  while (o){
-    const lb = _hoverLabels.get(o);
-    if (lb !== undefined) return lb;
-    o = o.parent;
-  }
-  return null;
-}
-
-function _tickHover(){
-  if (!_hoverEl) return;
-  if (!_hoverEnabled()){ _hoverEl.classList.remove('show'); return; }
-  if (!_hoverTried){
-    _buildHoverTargets(); _hoverTried = true;
-    /* 延迟批（柳/竹/立峰）与 GLB（锦鲤/石灯笼 holder）都在首帧后才进场 ——
-       bootDone 兑现后重建一次表，兜底版作废。幂等：重复 resolve 无副作用。 */
-    import('./08-assemble.js').then(m => m.bootDonePromise).then(() => {
-      _hoverTargets.length = 0;
-      _buildHoverTargets();
-      /* GLB 异步件（石灯笼 holder / 锦鲤）可能晚于 bootDone 才进场 —— 5s 后补建一次，
-         覆盖"重建时机早于 GLB 回调"的窗口（石灯笼悬停空标签的根因）。 */
-      return new Promise(r2 => setTimeout(r2, 5000));
-    }).then(() => {
-      _hoverTargets.length = 0;
-      _buildHoverTargets();
-    }).catch(() => {});
-  }
-  if (!_hoverTargets.length) return;
-  /* 每 6 帧一次只是"上限"：真跑的条件是**鼠标动了**（或相机在动 —— 运镜/拖拽时
-     屏幕上的像素在变，同一个 NDC 指向的物体也变了）。都没有就直接跳过。 */
-  const camSig = camera.position.x + camera.position.y * 7.1 + camera.position.z * 13.7
-               + camera.quaternion.x * 31.3 + camera.quaternion.y * 47.9 + camera.quaternion.z * 61.7;
-  if (!_hoverDirty && camSig === _hoverCamSig) return;
-  if (++_hoverFrame % _HOVER_INTERVAL !== 0) return;
-  _hoverDirty = false; _hoverCamSig = camSig;
-  _hoverRay.setFromCamera(_hoverNdc, camera);
-  const objs = _hoverObjs || (_hoverObjs = _hoverTargets.map(t => t.obj));
-  const hits = _hoverRay.intersectObjects(objs, true);
-  if (!hits.length){ _hoverEl.classList.remove('show'); return; }
-  /* 按**距离序**取第一个有标签的命中 —— 修"只看到池水"：水面（透明）在射线上的距离
-     恒近于水下的一切（鱼/水草/莲蓬），旧版只看 hits[0] 就让池水成了永久赢家。
-     现在水下命中可以透过水面被读到；而陆上小物体（荷叶/石凳）不会被更远的
-     大物件抢走提示。上限 8 个命中足够覆盖"水+鱼+水草"的叠层。 */
-  /* 盖面物让位（2026-10-15 复盘）：水面/荷叶在射线距离上恒近于鱼/莲蓬，"第一个有标签"
-     仍会让它们永久赢 —— 与旧版只看 hits[0] 同病。规则：若首个命中是池水/荷叶，
-     向后扫 1.2m 找更深的鱼/莲蓬/荷花命中；找不到才回落到盖面物标签。 */
-  let label = null;
-  const l0 = _labelOf(hits[0]);
-  if (l0 === '池水' || l0 === '荷叶'){
-    const d0 = hits[0].distance;
-    for (let h = 1; h < hits.length && h < 12; h++){
-      if (hits[h].distance - d0 > 1.2) break;
-      const lb = _labelOf(hits[h]);
-      if (lb && lb !== '池水' && lb !== '荷叶'){ label = lb; break; }
-    }
-    if (!label) label = l0;
-  } else {
-    for (let h = 0; h < hits.length && h < 8; h++){
-      label = _labelOf(hits[h]);
-      if (label) break;
-    }
-  }
-  if (!label){ _hoverEl.classList.remove('show'); return; }
-  _hoverEl.textContent = label;
-  _hoverEl.style.left = (_hoverX + 14) + 'px';
-  _hoverEl.style.top = (_hoverY - 10) + 'px';
-  _hoverEl.classList.add('show');
-}
 
 if (!PROBE_DRIVEN){
   addEventListener('keydown', (e) => {
@@ -2498,11 +713,11 @@ if (!PROBE_DRIVEN){
       else startStandaloneReveal();
     } else if (e.key === 'o' || e.key === 'O'){
       e.preventDefault();
-      if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
+      if (getFrameEl() && getFrameEl().classList.contains('show')) hideFramePreview();
       else HOOKS.demoShowFrame?.('seasons');
     } else if (e.key === '['){
       e.preventDefault();
-      if (_frameEl && _frameEl.classList.contains('show')) hideFramePreview();
+      if (getFrameEl() && getFrameEl().classList.contains('show')) hideFramePreview();
       else HOOKS.demoShowFrame?.('long');
     } else if (e.key === 'f' || e.key === 'F'){
       e.preventDefault();

@@ -42,10 +42,7 @@ import {
 export { FG, DRIFTS, GARDEN2_ON };
 
 /** 建花圃（08-assemble 的延迟批「花圃」调用）。返回组；userData.species 供 tick 与探针读。 */
-export function makeFlowerGarden(){
-  const g = new THREE.Group(); g.name = 'flowerGarden';
-  const prng = mulberry32(20261203);
-
+function flowerGardenNorthWall(g, gy){
   /* ① 北墙：粉墙黛瓦 + 三扇漏窗，两端各折回 returnLen。墙脚埋进最低处地面以下。 */
   {
     const len = FG.x1 - FG.x0;
@@ -154,7 +151,9 @@ export function makeFlowerGarden(){
       const rc = makeWallCap(rl, 0.3, rH); rc.rotation.y = Math.PI / 2; rc.position.set(sx, base, zc); g.add(rc);
     }
   }
+}
 
+function flowerGardenRocks(g, prng, gy){
   /* ② 湖石：牡丹台两层叠石 + 各花境半埋勾边 + 入口一对。6 种石形，全部合成一张网格。 */
   const stoneVar = [0, 1, 2, 3, 4, 5].map(i => stoneGeo(i * 3.7));
   const rockParts = [];
@@ -207,7 +206,10 @@ export function makeFlowerGarden(){
   const mossMat = new THREE.MeshStandardMaterial({ color: 0x4A5634, roughness: 0.98 });
   registerWeatherRoles(mossMat, { snow: 1, wet: 1 });
   g.add(Object.assign(terraceTop(terTop, mossMat), { name: 'fgTerraceTop' }));
+  return terTop;
+}
 
+function flowerGardenPath(g, gy){
   /* ③ 曲径（冰裂纹）+ 台前花街小场（海棠纹 · 正中梅花）+ 两只石鼓凳 */
   const iceMat = new THREE.MeshStandardMaterial({ map: iceCrackTex(), roughness: 0.9 });
   registerWeatherRoles(iceMat, { snow: 1, wet: 1 });
@@ -224,7 +226,10 @@ export function makeFlowerGarden(){
     s.position.set(x, gy(x, z) + 0.22, z); s.name = 'fgStool'; s.castShadow = true; s.receiveShadow = true;
     g.add(s);
   }
+  return curve;
+}
 
+function flowerGardenPlants(g, prng, gy, terTop){
   /* ④ 花木 */
   const species = [];
   const D = Object.fromEntries(DRIFTS.map(d => [d.id, d]));
@@ -253,7 +258,10 @@ export function makeFlowerGarden(){
     narc.push([nx, nz]);
   }
   species.push(plantSpecies('narcissus', narc, prng));
+  return { species, D };
+}
 
+function flowerGardenGroundcover(g, prng, gy, curve, species, D, terTop){
   /* ⑤ 书带草（沿阶草）：常绿地被，镶在曲径两侧、各花境外缘与牡丹台台面 —— 冬天也不露土 */
   const tufts = [];
   {
@@ -283,6 +291,26 @@ export function makeFlowerGarden(){
   /* 0 实例的花头网格（书带草 perHead 0）不进场景：空 instanceMatrix 会让 layout-fingerprint 等
      按 getMatrixAt(0) 取样的门禁读到 undefined（2026-12-03 实测探针异常），也白占一个 draw 槽位。 */
   for (const s of species){ g.add(s.leaves); if (s.heads.count > 0) g.add(s.heads); if (s.twigs) g.add(s.twigs); }
+}
+
+function flowerGateOffsetU(U, d, dl){
+  const L = [];
+  for (let i = 0; i < U.length - 1; i++){
+    const [x1, y1] = U[i], [x2, y2] = U[i + 1], l = Math.hypot(x2 - x1, y2 - y1);
+    const nx = -(y2 - y1) / l, ny = (x2 - x1) / l;
+    L.push([x1 + nx * d, y1 + ny * d, x2 - x1, y2 - y1]);
+  }
+  const out = [[L[0][0], 0]];
+  for (let i = 0; i < L.length - 1; i++){
+    const [px, py, ux, uy] = L[i], [qx, qy, vx, vy] = L[i + 1];
+    const den = ux * vy - uy * vx, s = ((qx - px) * vy - (qy - py) * vx) / den;
+    out.push([px + ux * s, py + uy * s]);
+  }
+  const e = L[L.length - 1]; out.push([e[0] + e[2], 0]);
+  return out.map(([x, y]) => [x + dl, y]);
+}
+
+function flowerGardenGateWall(g, gy){
   /* ⑥ 南缘洞门花墙（2026-12-07 · 老黄："花圃入口立一段粉墙，开个洞门，门楣嵌砖额"）
      苏式做法：曲径进园处立一段**短花墙**（粉墙黛瓦，不围死花圃，只在正对曲径的一段上作"门"），
      墙上开**长八角地穴**（砖细门框的八角洞门；比月洞门窄而高，适合"夫人带丫鬟"一前一后穿过），
@@ -314,22 +342,7 @@ export function makeFlowerGarden(){
     const { hw, cb, ct } = GATE, a = hw - cb;
     const U = [[-a, 0], [-a, g0], [-hw, g0 + cb], [-hw, doorTop - ct], [-hw + ct, doorTop],
                [hw - ct, doorTop], [hw, doorTop - ct], [hw, g0 + cb], [a, g0], [a, 0]];
-    const offsetU = (d) => {
-      const L = [];
-      for (let i = 0; i < U.length - 1; i++){
-        const [x1, y1] = U[i], [x2, y2] = U[i + 1], l = Math.hypot(x2 - x1, y2 - y1);
-        const nx = -(y2 - y1) / l, ny = (x2 - x1) / l;
-        L.push([x1 + nx * d, y1 + ny * d, x2 - x1, y2 - y1]);
-      }
-      const out = [[L[0][0], 0]];
-      for (let i = 0; i < L.length - 1; i++){
-        const [px, py, ux, uy] = L[i], [qx, qy, vx, vy] = L[i + 1];
-        const den = ux * vy - uy * vx, s = ((qx - px) * vy - (qy - py) * vx) / den;
-        out.push([px + ux * s, py + uy * s]);
-      }
-      const e = L[L.length - 1]; out.push([e[0] + e[2], 0]);
-      return out.map(([x, y]) => [x + dl, y]);
-    };
+    const offsetU = (d) => flowerGateOffsetU(U, d, dl);
     /* 两方小漏窗（墙局部坐标；方窗边长 2r，西 套方、东 菱花） */
     const wy = g0 + 1.45;
     const wins = [{ x: (-len / 2 + (dl - hw - GATE.fw)) / 2, r: 0.3, pat: 'fang' },
@@ -403,7 +416,12 @@ export function makeFlowerGarden(){
     frame.position.copy(wall.position); frame.name = 'fgGateFrame';
     frame.castShadow = true; frame.receiveShadow = true;
     g.add(frame);
+    return { GATE, base, plH, plW, plY, hw, brickMat };
+  }
+}
 
+function flowerGardenGatePlaque(g, gy, species, _m4, gate){
+  const { GATE, base, plH, plW, plY, hw, brickMat } = gate;
     /* 砖额：磨砖方砖拼贴的额板（磨砖底 + 凸起线脚边框 + 阴刻字），嵌在门框之上、只朝外一面。
        字按旧式**自右向左**排（题额通例）；字体同 01b 匾额（楷体回落宋体）。 */
     const text = [...SITE_LABELS.gardenGate];
@@ -450,8 +468,9 @@ export function makeFlowerGarden(){
       if (n){ im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere && im.computeBoundingSphere(); }
     }
     g.userData.gate = { x: GATE.dx, z: GATE.z, hw, h: GATE.h, x0: GATE.x0, x1: GATE.x1 };
-  }
+}
 
+function flowerGardenExtras(g, gy, blobEdge, TER, D, species, terTop, FG, GARDEN_BANANA){
   /* ⑦ 花圃补档（polish21，见 SPECIES.jasmine 一段）：放在最后、走独立流 prng2 —— 上面每一株一位不变。
      位置都避开南缘洞门墙（z > −8.6 的点丢掉）与既有的灌木根部。 */
   if (GARDEN2_ON){
@@ -471,7 +490,20 @@ export function makeFlowerGarden(){
     add.push(plantSpecies('begonia', south(['SW', 'SE'].flatMap(k => scatterDrift(D[k], 0.34, prng2, 0.85))), prng2));
     for (const s of add){ g.add(s.leaves); if (s.heads.count > 0) g.add(s.heads); if (s.twigs) g.add(s.twigs); species.push(s); }
   }
+}
 
+export function makeFlowerGarden(){
+  const g = new THREE.Group(); g.name = 'flowerGarden';
+  const prng = mulberry32(20261203);
+
+  flowerGardenNorthWall(g, gy);
+  const terTop = flowerGardenRocks(g, prng, gy);
+  const curve = flowerGardenPath(g, gy);
+  const { species, D } = flowerGardenPlants(g, prng, gy, terTop);
+  flowerGardenGroundcover(g, prng, gy, curve, species, D, terTop);
+  const gate = flowerGardenGateWall(g, gy);
+  flowerGardenGatePlaque(g, gy, species, _m4, gate);
+  flowerGardenExtras(g, gy, blobEdge, TER, D, species, terTop, FG, GARDEN_BANANA);
   g.userData.species = species;
   g.userData.flowerGarden = true;
   g.userData.walk = FG.path.slice();

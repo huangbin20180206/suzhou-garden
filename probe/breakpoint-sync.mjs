@@ -40,7 +40,7 @@ const check = (name, ok, detail = '') => {
 const NARROW_FILES = [
   'index.html',
   'src/main.js',
-  'src/11-loop.js',
+  'src/11l-hover.js',   // 批一百零四：悬停段（含 _mqNarrow 的 matchMedia）自 11-loop 搬入 11l-hover.js
   'src/11h-guide.js',
   'src/11c-ux.js',
   'probe/mobile-panel-guard.mjs',
@@ -91,7 +91,8 @@ function run(sources, { quiet = false } = {}){
 
   /* B2 CSS 与 JS 两侧都覆盖 */
   const cssHas = [...found].some(([f, v]) => f.endsWith('.html') && v.has(truth));
-  const jsHas = ['src/main.js', 'src/11-loop.js'].every(f => found.get(f)?.has(truth));
+  /* 批一百零四：_mqNarrow 的 matchMedia 在 11l-hover.js（自 11-loop 搬出） */
+  const jsHas = ['src/main.js', 'src/11l-hover.js'].every(f => found.get(f)?.has(truth));
   if (!quiet) check('B2 CSS 与 JS 两侧都钉了同一个断点', cssHas && jsHas,
     `CSS=${cssHas ? '✓' : '✗'}  main/11-loop=${jsHas ? '✓' : '✗'}`);
 

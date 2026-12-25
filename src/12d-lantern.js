@@ -182,110 +182,7 @@ export function makeLanterns(){
      衰减、受 fbm 湍流与微尘调制（随时间漂移）。晴朗夜空下它只是拢着灯的一层薄辉，
      到雨夜/薄雾（uRain ↑）散射增强、才显成有颗粒感的丁达尔光团 —— 这才符合物理。
      uLamp 白天=0 → alpha 全 0，等效成本仅一个空 mesh；高档位才挂（核显不开）。 */
-  const lampVolMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: { uLamp: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0xFFAA33) } },
-    vertexShader: `
-      varying vec3 vP;
-      varying vec3 vViewPos;     // 本片元在视图空间的位置（相机在原点）
-      varying vec3 vCenterView;  // 光团球心在视图空间的位置
-      varying float vRadView;    // 球半径在视图空间的长度（等比例缩放 ⇒ 取矩阵第一列的长度）
-      void main(){
-        vP = position;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = mv.xyz;
-        vCenterView = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        vRadView = length(modelViewMatrix[0].xyz);
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `
-      uniform float uLamp; uniform float uRain; uniform float uTime; uniform vec3 uTint;
-      varying vec3 vP;
-      varying vec3 vViewPos; varying vec3 vCenterView; varying float vRadView;
-      float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-      float vnoise(vec3 x){
-        vec3 i = floor(x), f = fract(x);
-        f = f * f * (3.0 - 2.0 * f);
-        float n000=hash13(i), n100=hash13(i+vec3(1.0,0.0,0.0)), n010=hash13(i+vec3(0.0,1.0,0.0)), n110=hash13(i+vec3(1.0,1.0,0.0));
-        float n001=hash13(i+vec3(0.0,0.0,1.0)), n101=hash13(i+vec3(1.0,0.0,1.0)), n011=hash13(i+vec3(0.0,1.0,1.0)), n111=hash13(i+vec3(1.0,1.0,1.0));
-        return mix(mix(mix(n000,n100,f.x), mix(n010,n110,f.x), f.y),
-                   mix(mix(n001,n101,f.x), mix(n011,n111,f.x), f.y), f.z);
-      }
-      float fbm(vec3 p){
-        float s = 0.0, a = 0.55;
-        for (int i = 0; i < 3; i++){ s += a * vnoise(p); p = p * 2.07 + 7.31; a *= 0.5; }
-        return s;
-      }
-      void main(){
-        /* 各向同性径向散射：光随距离指数衰减，拢着灯向外快快散开 —— 不是向下收窄的光束。
-           ⚠ 2026-11-10 修：原写法 atten = exp(-rl * 3.0) 里 rl 是**球面片元到球心的距离**，
-           而光团是单位球（SphereGeometry(1,…)，等比缩放）⇒ rl 恒等于 1 ⇒ atten 恒等于
-           exp(-3)=0.0498，注释说的"随距离衰减"从未生效，整团光是一片均匀涂层（没有芯亮边暗）。
-           现在改量**撞击参数**：球心到"相机→本片元"这条视线的垂距 b（视图空间），
-           rn = b / 球半径 ∈[0,1] —— 视线正穿球心时 rn=0（穿过最厚的一层光），擦过边缘时 rn=1。
-           atten = 0.28 × exp(-rn × 3.0)：中心 0.28、边缘 0.014，指数衰减这才真的在跑。
-           0.28 这个系数不是随手写的：使全盘面积加权均值 = 0.28 × 2∫₀¹ r·e^(-3r)dr = 0.0498，
-           与原实现的总光量一致 ⇒ 门禁的抬亮读数不该因为是"修 bug"而整体位移。 */
-        vec3 rayDir = normalize(vViewPos);
-        float impact = length(cross(vCenterView, rayDir));   // 球心到该视线的垂距
-        float rn = clamp(impact / max(vRadView, 1e-4), 0.0, 1.0);
-        float atten = 0.28 * exp(-rn * 3.0);
-        /* 微弱下偏：灯要照亮脚下空气与地面，但只偏一点点（下半略亮、上半仍有光），
-           不会构成"反光碗聚光"的方向性。 */
-        float dn = normalize(vP).y;
-        float downBias = 0.80 + 0.20 * smoothstep(-1.0, 0.0, dn);
-        /* 大尺度空气湍流：把"亮空气"搅成明暗气团，随 uTime 缓慢漂移（正在呼吸） */
-        float macro = fbm(vP * 2.2 - uTime * 0.045);
-        /* 细颗粒微尘：中高频 fbm，随时间漂移 → 光团里裹着流动的尘埃 */
-        vec3 gp = vec3(vP.x * 5.0, vP.y * 4.0 - uTime * 0.05, vP.z * 5.0);
-        float grain = fbm(gp) * 0.6 + fbm(gp * 2.4 + 13.7) * 0.5;
-        /* 密度 = 距离衰减 × 略偏下 × 湍流 × 微尘，留出暗隙（0.30 下限）→ 不是均匀一团 */
-        float den = atten * downBias * (0.30 + 0.70 * macro) * (0.5 + 0.5 * grain);
-        den *= 1.0 + uRain * 1.2;                            // 雨夜/薄雾：空气颗粒多 → 光更显形（丁达尔）
-        float a = uLamp * 0.36 * den;
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(uTint * (0.55 + 0.35 * grain + 0.22 * macro), a);
-      }`,
-  });
-  lampVolMat.userData.uLamp = lampVolMat.uniforms.uLamp;   // 由 applyEnv 每切时段刷新为 p.lamp
-  _lampVol = lampVolMat;
-
-  /* 地面光斑（写实增强）：灯笼脚下被点亮的正圆形光晕 —— 解决"光锥悬空、没落在地上"。
-     加性圆斑：径向高斯衰减 + 一点点噪声柔化边缘 + 时间微闪烁 + 雨夜更亮。
-     uLamp=0 白天全透明，同挂高档位。 */
-  const groundSplashMat = new THREE.ShaderMaterial({
-    /* 2026-09-29 修"连廊灯光透过屋顶可见"（老黄截图）：光斑原来 depthTest:false
-       （当年只有堂前两盏、头顶无屋顶，关深度无碍）；游廊挂灯后，光斑从廊屋顶面
-       "透"了出来（高处看屋顶上浮着橙黄光晕、檐下反而暗）。改回参与深度遮挡：
-       光斑贴地 +0.06m 不会与地面 z-fighting，而屋顶/廊身会正常把它挡住。 */
-    transparent: true, depthWrite: false, depthTest: true,    // 光池贴地发光，但**必须被屋顶等遮挡**
-    blending: THREE.AdditiveBlending,
-    uniforms: { uLamp: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0xFFB45A) } },
-    vertexShader: `
-      varying vec2 vC;
-      void main(){ vC = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform float uLamp; uniform float uRain; uniform float uTime; uniform vec3 uTint;
-      varying vec2 vC;
-      float hash12(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-      void main(){
-        float d  = length(vC);
-        if (d > 1.0) discard;
-        float g  = exp(-d * d * 3.2);                      // 径向高斯光晕
-        float nz = (hash12(vC * 21.0 - uTime * 3.0) - 0.5) * 0.18;   // 边缘微颗粒抖动
-        /* polish8c：0.50 → 0.36、色 ×0.78 —— 近看游廊灯下的墙面/地面光斑在 bloom 里过曝成白块（沙箱夜景近景）。
-           烛光落在地上是一团"暖"，不是一块"亮"。 */
-        float a  = uLamp * 0.36 * g * (0.9 + nz) * (1.0 + uRain * 0.5);
-        if (a < 0.004) discard;
-        gl_FragColor = vec4(uTint * (0.43 + 0.35 * g), a);
-      }`,
-  });
-  groundSplashMat.userData.uLamp = groundSplashMat.uniforms.uLamp;
-  _groundSplashMat = groundSplashMat;
-  _groundSplashGeo = new THREE.CircleGeometry(1, 22);
-  const volGeo = new THREE.SphereGeometry(1, 24, 16);   // 弥散光团：以灯芯为源的各向同性散射，非向下聚光锥
-  const WITH_VOL = ACTIVE_QUALITY.volume;
+  const { lampVolMat, groundSplashMat, groundSplashGeo, volGeo, WITH_VOL } = makeLanternVolumeAssets();
   let capsGeo = null;   // HOT-11 合并后的 c1+c2+knob（懒建、五盏共享）
   for (const [x, y, z, hang] of lanternSpots){
     const pivot = new THREE.Group();          // 摆动支点 = 挂点
@@ -315,44 +212,7 @@ export function makeLanterns(){
     grp.add(cord);
     pivot.position.set(x, hang, z);
     
-    /* 灯笼点光：让「灯笼照亮廊下石板 / 堂前台阶」成立 —— 灯自己发亮不等于照亮了什么。
-       · 五盏全给（堂前 2 + 游廊 3），**灯数在启动时一次性定死**，运行期只改 intensity，
-         绝不 add/remove、也不切 visible（灯数一变，全场材质重编译着色器，几百毫秒卡顿）。
-       · ⚠️ castShadow 一律 false：PointLight 的阴影是 **6 面立方体贴图**，一盏顶六盏平行光，
-         原来堂前两盏开着它 = 每帧多渲 12 张深度图，纯亏不赚。
-       · distance 收紧（堂前 8m / 游廊 5m）+ decay=2：光只落在灯笼脚下那一圈，
-         不会把整座园子染成橘色。 */
-    /* 灯笼聚光灯（2026-09-25）：PointLight 改 SpotLight —— 灯笼本来就往下照，
-       聚光灯更贴物理且阴影成本从 6 面降到 1 张。高画质档允许前 3 盏（堂前 2 + 游廊 1）
-       开投影；低档与 QOS 降档后由 applyQuality 关掉。 */
-    const isHall = (z === -7.1);
-    const useSpot = true;
-    let spot;
-    if (useSpot){
-      spot = new THREE.SpotLight(0xFFAA33, 0, isHall ? 9.0 : 6.5, Math.PI * 0.22, 0.55, 2.0);
-      spot.target = new THREE.Object3D();
-      spot.target.position.set(0, 0, 0);
-      grp.add(spot.target);
-      spot.position.set(0, -0.21, 0);
-      // 堂前 2 盏 + 游廊第一盏 = 3 盏有投影，high 档才开；QOS 降档后由 11-loop 统一关闭
-      const lightIndex = worldLights.length;
-      spot.castShadow = ACTIVE_QUALITY.ao && lightIndex < 3;
-      if (spot.castShadow){
-        spot.shadow.mapSize.set(512, 512);
-        spot.shadow.camera.near = 0.5;
-        spot.shadow.camera.far = 12;
-        spot.shadow.bias = -0.003;
-      }
-    } else {
-      spot = new THREE.PointLight(0xFFAA33, 0, isHall ? 8.0 : 5.0, 2.0);
-      spot.position.set(0, -0.21, 0);
-      spot.castShadow = false;
-    }
-    /* 强度必须按 **1/d² 反算**：堂前 4.85m 高 → 6.5；游廊 2.3m → 2.8。
-       SpotLight 同为物理单位（坎德拉），衰减参数一致。 */
-    spot.userData.base = isHall ? 6.5 : 2.8;
-    grp.add(spot);
-    worldLights.push(spot);
+    makeLanternSpot(grp, z);
     if (WITH_VOL){
       /* 弥散光团：球心≈灯笼发光中心（≈底盖上方一点），向四周包裹灯笼散开。
          uLamp=0 时全透明，白天就是一个不许渲染的空 mesh。 */
@@ -385,51 +245,203 @@ export function makeLanterns(){
     world.add(pivot);
     lanternGroups.push(pivot);
 
-    /* 墙面光斑（2026-11-10）：灯笼的光该落在**墙**上，不只在脚下地面。
-       做法：从灯芯朝 ±x / ±z 各打一条 3.2m 的射线，命中的第一个"近似竖直的面"
-       （|法线.y| < 0.35）且距离 > 0.6m，就在那个面上贴一张圆斑。
-       · 复用地面光斑的材质与几何（`_groundSplashMat` / `_groundSplashGeo`）——
-         uLamp / uTime 由既有 tickLampVol 统一喂，不新增 uniform、不新增接线点；
-         同一盏灯照出去的光不该有两种脾气（亮度/闪烁必须一致）。
-       · 一盏灯只贴**最近的一面**墙（命中即 break）：两面都贴会读成"两头亮"，
-         而且走廊两侧对穿的光斑比没有更假。
-       · 过滤：屋顶/树冠/别的灯笼/已贴的光斑都不是"被照亮的墙"，一律跳过。
-       · 代价：每盏灯 4 条射线、只在建场期跑一次（约 8 盏 × 4），不进每帧路径。 */
-    if (WITH_VOL && _groundSplashMat){
-      const _from = new THREE.Vector3(x, y, z);
-      const _dirs = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
-                     new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
-      const _wr = new THREE.Raycaster();
-      _wr.far = 3.2;
-      for (const dir of _dirs){
-        _wr.set(_from, dir);
-        const hits = _wr.intersectObject(world, true);
-        let hit = null;
-        for (const h of hits){
-          if (!h.face) continue;
-          if (h.object.name === 'wallSplash' || h.object.name === 'lampVol') continue;
-          if (h.object.material === _groundSplashMat || h.object.material === lampVolMat) continue;
-          if (h.distance <= 0.6) continue;
-          const ny = Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).y);
-          if (ny >= 0.35) continue;                    // 只认近似竖直的面
-          hit = h; break;
-        }
-        if (!hit) continue;
-        const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-        const patch = new THREE.Mesh(_groundSplashGeo, _groundSplashMat);
-        patch.position.copy(hit.point).addScaledVector(n, 0.02);
-        patch.lookAt(_from);                            // 圆面朝向灯芯
-        const pr = Math.min(1.35, 0.5 + (3.2 - hit.distance) * 0.35);
-        patch.scale.set(pr, pr, pr);
-        patch.name = 'wallSplash';
-        patch.userData.lampPos = [+x, +y, +z];   // 探针要判"离自己的灯多近"（射程 3.2m）
-        world.add(patch);
-        _wallSplashMeshes.push(patch);
-        break;
-      }
-    }
+    addLanternWallSplash(x, y, z, lampVolMat, groundSplashMat, groundSplashGeo, WITH_VOL);
   }
 }
+function makeLanternVolumeAssets(){
+  const lampVolMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  uniforms: { uLamp: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0xFFAA33) } },
+  vertexShader: `
+    varying vec3 vP;
+    varying vec3 vViewPos;     // 本片元在视图空间的位置（相机在原点）
+    varying vec3 vCenterView;  // 光团球心在视图空间的位置
+    varying float vRadView;    // 球半径在视图空间的长度（等比例缩放 ⇒ 取矩阵第一列的长度）
+    void main(){
+      vP = position;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vViewPos = mv.xyz;
+      vCenterView = (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+      vRadView = length(modelViewMatrix[0].xyz);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform float uLamp; uniform float uRain; uniform float uTime; uniform vec3 uTint;
+    varying vec3 vP;
+    varying vec3 vViewPos; varying vec3 vCenterView; varying float vRadView;
+    float hash13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    float vnoise(vec3 x){
+      vec3 i = floor(x), f = fract(x);
+      f = f * f * (3.0 - 2.0 * f);
+      float n000=hash13(i), n100=hash13(i+vec3(1.0,0.0,0.0)), n010=hash13(i+vec3(0.0,1.0,0.0)), n110=hash13(i+vec3(1.0,1.0,0.0));
+      float n001=hash13(i+vec3(0.0,0.0,1.0)), n101=hash13(i+vec3(1.0,0.0,1.0)), n011=hash13(i+vec3(0.0,1.0,1.0)), n111=hash13(i+vec3(1.0,1.0,1.0));
+      return mix(mix(mix(n000,n100,f.x), mix(n010,n110,f.x), f.y),
+                 mix(mix(n001,n101,f.x), mix(n011,n111,f.x), f.y), f.z);
+    }
+    float fbm(vec3 p){
+      float s = 0.0, a = 0.55;
+      for (int i = 0; i < 3; i++){ s += a * vnoise(p); p = p * 2.07 + 7.31; a *= 0.5; }
+      return s;
+    }
+    void main(){
+      /* 各向同性径向散射：光随距离指数衰减，拢着灯向外快快散开 —— 不是向下收窄的光束。
+         ⚠ 2026-11-10 修：原写法 atten = exp(-rl * 3.0) 里 rl 是**球面片元到球心的距离**，
+         而光团是单位球（SphereGeometry(1,…)，等比缩放）⇒ rl 恒等于 1 ⇒ atten 恒等于
+         exp(-3)=0.0498，注释说的"随距离衰减"从未生效，整团光是一片均匀涂层（没有芯亮边暗）。
+         现在改量**撞击参数**：球心到"相机→本片元"这条视线的垂距 b（视图空间），
+         rn = b / 球半径 ∈[0,1] —— 视线正穿球心时 rn=0（穿过最厚的一层光），擦过边缘时 rn=1。
+         atten = 0.28 × exp(-rn × 3.0)：中心 0.28、边缘 0.014，指数衰减这才真的在跑。
+         0.28 这个系数不是随手写的：使全盘面积加权均值 = 0.28 × 2∫₀¹ r·e^(-3r)dr = 0.0498，
+         与原实现的总光量一致 ⇒ 门禁的抬亮读数不该因为是"修 bug"而整体位移。 */
+      vec3 rayDir = normalize(vViewPos);
+      float impact = length(cross(vCenterView, rayDir));   // 球心到该视线的垂距
+      float rn = clamp(impact / max(vRadView, 1e-4), 0.0, 1.0);
+      float atten = 0.28 * exp(-rn * 3.0);
+      /* 微弱下偏：灯要照亮脚下空气与地面，但只偏一点点（下半略亮、上半仍有光），
+         不会构成"反光碗聚光"的方向性。 */
+      float dn = normalize(vP).y;
+      float downBias = 0.80 + 0.20 * smoothstep(-1.0, 0.0, dn);
+      /* 大尺度空气湍流：把"亮空气"搅成明暗气团，随 uTime 缓慢漂移（正在呼吸） */
+      float macro = fbm(vP * 2.2 - uTime * 0.045);
+      /* 细颗粒微尘：中高频 fbm，随时间漂移 → 光团里裹着流动的尘埃 */
+      vec3 gp = vec3(vP.x * 5.0, vP.y * 4.0 - uTime * 0.05, vP.z * 5.0);
+      float grain = fbm(gp) * 0.6 + fbm(gp * 2.4 + 13.7) * 0.5;
+      /* 密度 = 距离衰减 × 略偏下 × 湍流 × 微尘，留出暗隙（0.30 下限）→ 不是均匀一团 */
+      float den = atten * downBias * (0.30 + 0.70 * macro) * (0.5 + 0.5 * grain);
+      den *= 1.0 + uRain * 1.2;                            // 雨夜/薄雾：空气颗粒多 → 光更显形（丁达尔）
+      float a = uLamp * 0.36 * den;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(uTint * (0.55 + 0.35 * grain + 0.22 * macro), a);
+    }`,
+});
+lampVolMat.userData.uLamp = lampVolMat.uniforms.uLamp;   // 由 applyEnv 每切时段刷新为 p.lamp
+_lampVol = lampVolMat;
+
+/* 地面光斑（写实增强）：灯笼脚下被点亮的正圆形光晕 —— 解决"光锥悬空、没落在地上"。
+   加性圆斑：径向高斯衰减 + 一点点噪声柔化边缘 + 时间微闪烁 + 雨夜更亮。
+   uLamp=0 白天全透明，同挂高档位。 */
+const groundSplashMat = new THREE.ShaderMaterial({
+  /* 2026-09-29 修"连廊灯光透过屋顶可见"（老黄截图）：光斑原来 depthTest:false
+     （当年只有堂前两盏、头顶无屋顶，关深度无碍）；游廊挂灯后，光斑从廊屋顶面
+     "透"了出来（高处看屋顶上浮着橙黄光晕、檐下反而暗）。改回参与深度遮挡：
+     光斑贴地 +0.06m 不会与地面 z-fighting，而屋顶/廊身会正常把它挡住。 */
+  transparent: true, depthWrite: false, depthTest: true,    // 光池贴地发光，但**必须被屋顶等遮挡**
+  blending: THREE.AdditiveBlending,
+  uniforms: { uLamp: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0xFFB45A) } },
+  vertexShader: `
+    varying vec2 vC;
+    void main(){ vC = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform float uLamp; uniform float uRain; uniform float uTime; uniform vec3 uTint;
+    varying vec2 vC;
+    float hash12(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    void main(){
+      float d  = length(vC);
+      if (d > 1.0) discard;
+      float g  = exp(-d * d * 3.2);                      // 径向高斯光晕
+      float nz = (hash12(vC * 21.0 - uTime * 3.0) - 0.5) * 0.18;   // 边缘微颗粒抖动
+      /* polish8c：0.50 → 0.36、色 ×0.78 —— 近看游廊灯下的墙面/地面光斑在 bloom 里过曝成白块（沙箱夜景近景）。
+         烛光落在地上是一团"暖"，不是一块"亮"。 */
+      float a  = uLamp * 0.36 * g * (0.9 + nz) * (1.0 + uRain * 0.5);
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(uTint * (0.43 + 0.35 * g), a);
+    }`,
+});
+groundSplashMat.userData.uLamp = groundSplashMat.uniforms.uLamp;
+_groundSplashMat = groundSplashMat;
+_groundSplashGeo = new THREE.CircleGeometry(1, 22);
+const volGeo = new THREE.SphereGeometry(1, 24, 16);   // 弥散光团：以灯芯为源的各向同性散射，非向下聚光锥
+const WITH_VOL = ACTIVE_QUALITY.volume;
+  return { lampVolMat, groundSplashMat, groundSplashGeo:_groundSplashGeo, volGeo, WITH_VOL };
+}
+
+function makeLanternSpot(grp, z){
+    /* 灯笼点光：让「灯笼照亮廊下石板 / 堂前台阶」成立 —— 灯自己发亮不等于照亮了什么。
+   · 五盏全给（堂前 2 + 游廊 3），**灯数在启动时一次性定死**，运行期只改 intensity，
+     绝不 add/remove、也不切 visible（灯数一变，全场材质重编译着色器，几百毫秒卡顿）。
+   · ⚠️ castShadow 一律 false：PointLight 的阴影是 **6 面立方体贴图**，一盏顶六盏平行光，
+     原来堂前两盏开着它 = 每帧多渲 12 张深度图，纯亏不赚。
+   · distance 收紧（堂前 8m / 游廊 5m）+ decay=2：光只落在灯笼脚下那一圈，
+     不会把整座园子染成橘色。 */
+/* 灯笼聚光灯（2026-09-25）：PointLight 改 SpotLight —— 灯笼本来就往下照，
+   聚光灯更贴物理且阴影成本从 6 面降到 1 张。高画质档允许前 3 盏（堂前 2 + 游廊 1）
+   开投影；低档与 QOS 降档后由 applyQuality 关掉。 */
+const isHall = (z === -7.1);
+const useSpot = true;
+let spot;
+if (useSpot){
+  spot = new THREE.SpotLight(0xFFAA33, 0, isHall ? 9.0 : 6.5, Math.PI * 0.22, 0.55, 2.0);
+  spot.target = new THREE.Object3D();
+  spot.target.position.set(0, 0, 0);
+  grp.add(spot.target);
+  spot.position.set(0, -0.21, 0);
+  // 堂前 2 盏 + 游廊第一盏 = 3 盏有投影，high 档才开；QOS 降档后由 11-loop 统一关闭
+  const lightIndex = worldLights.length;
+  spot.castShadow = ACTIVE_QUALITY.ao && lightIndex < 3;
+  if (spot.castShadow){
+    spot.shadow.mapSize.set(512, 512);
+    spot.shadow.camera.near = 0.5;
+    spot.shadow.camera.far = 12;
+    spot.shadow.bias = -0.003;
+  }
+} else {
+  spot = new THREE.PointLight(0xFFAA33, 0, isHall ? 8.0 : 5.0, 2.0);
+  spot.position.set(0, -0.21, 0);
+  spot.castShadow = false;
+}
+/* 强度必须按 **1/d² 反算**：堂前 4.85m 高 → 6.5；游廊 2.3m → 2.8。
+   SpotLight 同为物理单位（坎德拉），衰减参数一致。 */
+spot.userData.base = isHall ? 6.5 : 2.8;
+grp.add(spot);
+worldLights.push(spot);
+}
+
+function addLanternWallSplash(x, y, z, lampVolMat, groundSplashMat, groundSplashGeo, WITH_VOL){
+    /* 墙面光斑（2026-11-10）：灯笼的光该落在**墙**上，不只在脚下地面。
+   做法：从灯芯朝 ±x / ±z 各打一条 3.2m 的射线，命中的第一个"近似竖直的面"
+   （|法线.y| < 0.35）且距离 > 0.6m，就在那个面上贴一张圆斑。
+   · 复用地面光斑的材质与几何（`_groundSplashMat` / `_groundSplashGeo`）——
+     uLamp / uTime 由既有 tickLampVol 统一喂，不新增 uniform、不新增接线点；
+     同一盏灯照出去的光不该有两种脾气（亮度/闪烁必须一致）。
+   · 一盏灯只贴**最近的一面**墙（命中即 break）：两面都贴会读成"两头亮"，
+     而且走廊两侧对穿的光斑比没有更假。
+   · 过滤：屋顶/树冠/别的灯笼/已贴的光斑都不是"被照亮的墙"，一律跳过。
+   · 代价：每盏灯 4 条射线、只在建场期跑一次（约 8 盏 × 4），不进每帧路径。 */
+if (WITH_VOL && _groundSplashMat){
+  const _from = new THREE.Vector3(x, y, z);
+  const _dirs = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+                 new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
+  const _wr = new THREE.Raycaster();
+  _wr.far = 3.2;
+  for (const dir of _dirs){
+    _wr.set(_from, dir);
+    const hits = _wr.intersectObject(world, true);
+    let hit = null;
+    for (const h of hits){
+      if (!h.face) continue;
+      if (h.object.name === 'wallSplash' || h.object.name === 'lampVol') continue;
+      if (h.object.material === _groundSplashMat || h.object.material === lampVolMat) continue;
+      if (h.distance <= 0.6) continue;
+      const ny = Math.abs(h.face.normal.clone().transformDirection(h.object.matrixWorld).y);
+      if (ny >= 0.35) continue;                    // 只认近似竖直的面
+      hit = h; break;
+    }
+    if (!hit) continue;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
+    const patch = new THREE.Mesh(_groundSplashGeo, _groundSplashMat);
+    patch.position.copy(hit.point).addScaledVector(n, 0.02);
+    patch.lookAt(_from);                            // 圆面朝向灯芯
+    const pr = Math.min(1.35, 0.5 + (3.2 - hit.distance) * 0.35);
+    patch.scale.set(pr, pr, pr);
+    patch.name = 'wallSplash';
+    patch.userData.lampPos = [+x, +y, +z];   // 探针要判"离自己的灯多近"（射程 3.2m）
+    world.add(patch);
+    _wallSplashMeshes.push(patch);
+    break;
+  }
+}}
+
 /* 每帧喂时间给体积光/地面光斑（驱动湍流漂移与微闪烁）。渲染循环里 composer.render 前调用。
    白天 uLamp=0 alpha 全 0，time 跑与否不影响任何像素。
    ⚠️ 白天摘 visible（2026-11-26）：uLamp=0 的光团/光斑是**纯空绘制**（AdditiveBlending +

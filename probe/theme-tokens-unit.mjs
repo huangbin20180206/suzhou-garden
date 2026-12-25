@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const ENVJS = fs.readFileSync(path.join(ROOT, 'src', '12-env.js'), 'utf8');
+/* 批一百零三：applyEnvUiTheme 原样搬入 12n-env-math.js（断言不变，只换读源） */
+const ENVMATH = fs.readFileSync(path.join(ROOT, 'src', '12n-env-math.js'), 'utf8');
 
 /* ── 工具：取 index.html 的 <style> 段（只在这段里找规则，避免命中 body 里的注释） ── */
 function styleBlock(){
@@ -124,9 +126,9 @@ test('② 面板/按钮/描边/字色规则里已无裸 var(--江南-米白/木�
 /* ══ ③ 12-env 的夜间分支里有暗值写入 ══════════════════════════════════ */
 test('③ src/12-env.js 的夜间主题分支写入了新令牌暗值', () => {
   /* 定位 applyEnv 里那段 `if (dark !== uiLastDark){ ... }` */
-  const i = ENVJS.indexOf('dark !== uiLastDark');
+  const i = ENVMATH.indexOf('dark !== uiLastDark');
   assert.ok(i > 0, '应能找到夜间主题的翻转判定');
-  const seg = ENVJS.slice(i, i + 3000);
+  const seg = ENVMATH.slice(i, i + 3000);
   for (const t of [...NEW_TOKENS, 'ui-bubble-bg', 'ui-bubble-fg', 'ui-line-wash']){
     assert.ok(seg.includes(`--${t}`), `夜间分支没写 --${t}`);
   }
@@ -157,8 +159,8 @@ const TOKEN_DIR = {
 };
 
 function darkValues(){
-  const i = ENVJS.indexOf('dark !== uiLastDark');
-  const seg = ENVJS.slice(i, i + 3000);
+  const i = ENVMATH.indexOf('dark !== uiLastDark');
+  const seg = ENVMATH.slice(i, i + 3000);
   const out = new Map();
   const re = /setProperty\('(--[\w-]+)'\s*,\s*dark\s*\?\s*'([^']+)'/g;
   let m;

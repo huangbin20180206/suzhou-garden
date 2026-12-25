@@ -69,13 +69,17 @@ test('② 长曝堆积读取活时钟与活水面，结束后复位', () => {
   } finally { globalThis.document = g; }
 });
 
-test('③ 11-loop 包装与 HOOKS 登记保留', () => {
+test('③ 11-loop 包装与 HOOKS 登记保留（批一百零六：包装/实例搬入 11p-postcard-preview.js，两卷同查）', () => {
   const loop = read('src/11-loop.js');
-  for (const name of ['queuePostcard', 'longExposureData', 'queueLongExposurePostcard', 'seasonsLayout', 'seasonsPostcardData', 'takeSeasonsPostcard'])
-    assert.ok(new RegExp('export function ' + name + '\\(').test(loop), name + ' 导出包装缺失');
+  const pv = read('src/11p-postcard-preview.js');
+  for (const name of ['queuePostcard', 'longExposureData', 'queueLongExposurePostcard', 'seasonsLayout', 'seasonsPostcardData', 'takeSeasonsPostcard']){
+    const inLoop = new RegExp('(export function |const \\{[^}]*\\b)' + name + '(\\b|\\()').test(loop);
+    const inPv = new RegExp('function ' + name + '\\(').test(pv);
+    assert.ok(inLoop || inPv, name + ' 导出包装缺失（11-loop / 11p 皆无）');
+  }
   for (const h of ['HOOKS.postcard = queuePostcard;', 'HOOKS.longExposure = queueLongExposurePostcard;', 'HOOKS.postcardSeasons = takeSeasonsPostcard;', 'HOOKS.postcardSeasonsData = seasonsPostcardData;'])
     assert.ok(loop.includes(h), h);
-  assert.ok(loop.includes('getWindClock: () => windClock') && loop.includes('getWaterSurface: () => waterSurface'));
+  assert.ok(pv.includes('getWindClock: () => ctx.windClock') && pv.includes('getWaterSurface: () => ctx.waterSurface'));
   const code = strip(read('src/11e-postcard.js'));
   assert.ok(!/[^.\w]windClock\b/.test(code) && !/[^.\w]waterSurface\b/.test(code), '模块内不得裸读活绑定');
 });

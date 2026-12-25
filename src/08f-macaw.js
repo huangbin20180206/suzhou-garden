@@ -135,41 +135,7 @@ export function macawWantPerch(){
   return rain < 0.08;
 }
 /* 每帧推进：起飞/落地/栖停三态 + 栖停小动作。由 11-loop 调用（那里已经有 dt/t）。 */
-export function updateMacaws(dt, t){
-  if (!MACAWS.length) return;
-  const want = macawWantPerch();
-  for (const m of MACAWS){
-    const h = m.holder;
-    if (h.rotation.order !== 'YXZ') h.rotation.order = 'YXZ';   // 先偏航再绕机体横轴俯仰（见 MACAW_FLY_POSE 注释 ①）
-    if (m.mode === 'perch' && !want){ m.mode = 'depart'; m.mt = 0; }
-    else if (m.mode === 'away' && want){ m.mode = 'arrive'; m.mt = 0; }
-    m.mt += dt;
-    /* 翅膀角：把上一帧各分支写入的**目标值**（m.wingT）以固定速率跟随并写进 uniform。
-       放在循环顶而不是各分支尾部 —— 三个飞行分支都以 continue 收场，这里统一做
-       状态切换的缓动，落地收翅/起飞展翅都不会"啪"一下跳变。 */
-    m.wingV += ((m.wingT || 0) - m.wingV) * Math.min(1, dt * MACAW_WING.follow);
-    if (m.matWing) m.matWing.value = m.wingV;
-
-    /* ── 内部换点飞行：白天在 MACAW_SPOTS 各峰顶间弧线移动 ──
-       ⚠️⚠️ 2026-10-14 运动学校对（macaw-guard：roll/pitch ≤8、yaw ≤22 rad/s，按仿真时钟
-       计量、与帧率无关）。三处不变量，改前必读：
-       ① 航向取**最短角**（见触发处 flyYaw）：东↔西原始 atan2 差可达 7.2rad，直接混
-          会让起飞段 yaw ≈41 rad/s；
-       ② 振翅相位用全程累积 flightT，**不随 mt 复位**：mt 每换态归零，sin(mt*26) 会从
-          sin(36.4)=−0.96 跳回 0，单帧 Δroll≈0.17rad≈10.3 rad/s（撞 roll≤8）；
-       ③ 俯仰沿**路径解析斜率**连续：起降段端点 = 巡航贝塞尔在 v=0/1 的斜率，换态处
-          严格相等（老写法 takeoff 收尾 −0.34、巡航起步 +0.24，单帧跳 0.58rad≈34）。
-       ④ 弧顶高 flyYMid 在 trigger 处**算一次存字段**、三分支共用：距离缩放
-          （dist/8 钳 0.2~1）。同源是闭合性的构造保证 —— 各分支各算一遍正是
-          41.7 rad/s 那类"两处公式抄不一致"bug 的成因。
-       ⚠️ 飞行时长常数 MACAW_TAKEOFF/FLY_DUR/LANDING **必须同比例改**（2026-10-28 起
-          0.50/2.0/0.80，原 0.35/1.4/0.55 是为了降速 30%）—— 上面三处连续性靠这组
-          时长的**相对比例**闭合（起降端点斜率 = 巡航端点斜率）；只改其中一两段就会
-          在换态处产生俯仰/航向的阶跃。**节拍阈值不在此列**：它在下方 trigger 处，
-          2026-10-14 由"8~22s/次"改为"首飞 10/14/18s、之后 60~120s/次"（改因：
-          旧节拍下 40s 窗末必然有鸟在天上，macaw-guard ① 连挂）。
-       ⚠️⚠️ 改节拍必须重跑 macaw-guard **两遍**且两遍都得绿 —— ① 是节拍稳定性判据，
-           单遍绿可能是运气（旧节拍下线前实测两遍全挂在①）。 */
+function tickMacawFlight(m, h, want, dt){
     if (m.mode === 'takeoff'){
       m.flightT += dt;
       const u = Math.min(1, m.mt / MACAW_TAKEOFF);
@@ -188,7 +154,7 @@ export function updateMacaws(dt, t){
       /* 扇翅相位用 flightT（全程累积、换态不复位 —— 与 roll 同一来源，见上方不变量②） */
       m.wingT = MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.flightT * MACAW_WING.freqFly + m.phase);
       if (u >= 1){ m.mode = 'cruise'; m.mt = 0; }
-      continue;
+      return true;
     }
     if (m.mode === 'cruise'){
       m.flightT += dt;
@@ -210,7 +176,7 @@ export function updateMacaws(dt, t){
                      FP.roll * Math.sin(m.flightT * fp));
       m.wingT = MACAW_WING.baseFly + MACAW_WING.ampFly * Math.cos(m.flightT * MACAW_WING.freqFly + m.phase);
       if (u >= 1){ m.mode = 'land'; m.mt = 0; }
-      continue;
+      return true;
     }
     if (m.mode === 'land'){
       m.flightT += dt;
@@ -244,7 +210,7 @@ export function updateMacaws(dt, t){
           m.yaw = m.yawT = m.yaw0;
         }
       }
-      continue;
+      return true;
     }
 
     if (m.mode === 'depart' || m.mode === 'arrive'){
@@ -277,11 +243,12 @@ export function updateMacaws(dt, t){
           m.yaw = m.yawT = m.yaw0;
         }
       }
-      continue;
+      return true;
     }
-    /* 隐身期间先把朝向转到进场航向（AWAY_YAW+π），晨来第一帧现身时不会有 π 的单帧偏航跳变。 */
-    if (m.mode === 'away'){ h.visible = false; h.rotation.y = AWAY_YAW + Math.PI; continue; }
+  return false;
+}
 
+function tickMacawPerchTrigger(m, h, want, dt){
     /* ── 栖停：事件驱动（含内部换点起飞） ── */
     h.visible = true;
     /* 白天偶尔换峰：落点只在 MACAW_SPOTS 内跳，弧线往返。
@@ -350,10 +317,14 @@ export function updateMacaws(dt, t){
           m.flightT = 0;
           m.flown = 1;                                    // 首飞之后转"稀"节拍（见上）
           m.mode = 'takeoff'; m.mt = 0;
-          continue;
+          return true;
         }
       }
     }
+  return false;
+}
+
+function tickMacawPerchPose(m, h, dt, t){
     m.evT -= dt;
     if (m.evT <= 0){
       const r = h01(m.i * 7 + 3, m.c * 5 + 1);
@@ -423,7 +394,50 @@ export function updateMacaws(dt, t){
     }
     m.wingT = wTgt;
     h.position.set(m.base.x, y, m.base.z);
-    h.rotation.set(pitch, m.yaw, roll);
+    h.rotation.set(pitch, m.yaw, roll);}
+
+export function updateMacaws(dt, t){
+  if (!MACAWS.length) return;
+  const want = macawWantPerch();
+  for (const m of MACAWS){
+    const h = m.holder;
+    if (h.rotation.order !== 'YXZ') h.rotation.order = 'YXZ';   // 先偏航再绕机体横轴俯仰（见 MACAW_FLY_POSE 注释 ①）
+    if (m.mode === 'perch' && !want){ m.mode = 'depart'; m.mt = 0; }
+    else if (m.mode === 'away' && want){ m.mode = 'arrive'; m.mt = 0; }
+    m.mt += dt;
+    /* 翅膀角：把上一帧各分支写入的**目标值**（m.wingT）以固定速率跟随并写进 uniform。
+       放在循环顶而不是各分支尾部 —— 三个飞行分支都以 continue 收场，这里统一做
+       状态切换的缓动，落地收翅/起飞展翅都不会"啪"一下跳变。 */
+    m.wingV += ((m.wingT || 0) - m.wingV) * Math.min(1, dt * MACAW_WING.follow);
+    if (m.matWing) m.matWing.value = m.wingV;
+
+    /* ── 内部换点飞行：白天在 MACAW_SPOTS 各峰顶间弧线移动 ──
+       ⚠️⚠️ 2026-10-14 运动学校对（macaw-guard：roll/pitch ≤8、yaw ≤22 rad/s，按仿真时钟
+       计量、与帧率无关）。三处不变量，改前必读：
+       ① 航向取**最短角**（见触发处 flyYaw）：东↔西原始 atan2 差可达 7.2rad，直接混
+          会让起飞段 yaw ≈41 rad/s；
+       ② 振翅相位用全程累积 flightT，**不随 mt 复位**：mt 每换态归零，sin(mt*26) 会从
+          sin(36.4)=−0.96 跳回 0，单帧 Δroll≈0.17rad≈10.3 rad/s（撞 roll≤8）；
+       ③ 俯仰沿**路径解析斜率**连续：起降段端点 = 巡航贝塞尔在 v=0/1 的斜率，换态处
+          严格相等（老写法 takeoff 收尾 −0.34、巡航起步 +0.24，单帧跳 0.58rad≈34）。
+       ④ 弧顶高 flyYMid 在 trigger 处**算一次存字段**、三分支共用：距离缩放
+          （dist/8 钳 0.2~1）。同源是闭合性的构造保证 —— 各分支各算一遍正是
+          41.7 rad/s 那类"两处公式抄不一致"bug 的成因。
+       ⚠️ 飞行时长常数 MACAW_TAKEOFF/FLY_DUR/LANDING **必须同比例改**（2026-10-28 起
+          0.50/2.0/0.80，原 0.35/1.4/0.55 是为了降速 30%）—— 上面三处连续性靠这组
+          时长的**相对比例**闭合（起降端点斜率 = 巡航端点斜率）；只改其中一两段就会
+          在换态处产生俯仰/航向的阶跃。**节拍阈值不在此列**：它在下方 trigger 处，
+          2026-10-14 由"8~22s/次"改为"首飞 10/14/18s、之后 60~120s/次"（改因：
+          旧节拍下 40s 窗末必然有鸟在天上，macaw-guard ① 连挂）。
+       ⚠️⚠️ 改节拍必须重跑 macaw-guard **两遍**且两遍都得绿 —— ① 是节拍稳定性判据，
+           单遍绿可能是运气（旧节拍下线前实测两遍全挂在①）。 */
+    if (tickMacawFlight(m, h, want, dt)) continue;
+    /* 隐身期间先把朝向转到进场航向（AWAY_YAW+π），晨来第一帧现身时不会有 π 的单帧偏航跳变。 */
+    if (m.mode === 'away'){ h.visible = false; h.rotation.y = AWAY_YAW + Math.PI; continue; }
+
+    if (tickMacawPerchTrigger(m, h, want, dt)) continue;
+    tickMacawPerchPose(m, h, dt, t);
+
   }
 }
 /* 落点集（门禁要量"两只会不会叠在一起" ⇒ 需要知道**所有候选落点**，

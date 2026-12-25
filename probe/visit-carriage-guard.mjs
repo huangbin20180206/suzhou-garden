@@ -291,14 +291,19 @@ const check = (name, ok, detail = '') => {
     const fs2 = await import('node:fs');
     /* ⚠️ 先剥注释：不剥的话，本文档里那句示例写法里的占位相位名会被当成真相位名。
        只去块注释与行注释，保留字符串 —— 相位名本来就住在字符串里。 */
-    const raw = fs2.readFileSync(new URL('../src/16-actors.js', import.meta.url), 'utf8');
+    const raw = [
+      '../src/16-actors.js',       // 声明表与人物共用的判据
+      '../src/16t-actor-carriage.js', // 马车/游园分支
+      '../src/16u-actor-visit-phases.js', // 到访相位分支
+      '../src/16s-actor-stage.js', // 阶段调度与维护
+    ].map(file => fs2.readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n');
     const src = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
     const tblBody = (src.match(/VISIT_PHASES = Object\.freeze\(\[([\s\S]*?)\]\)/) || [])[1];
     const declaredRaw = tblBody ? [...tblBody.matchAll(/'([a-zA-Z]+)'/g)].map(m => m[1]) : [];
     const declared = new Set(declaredRaw);
     const used = new Set();
     for (const m of src.matchAll(/(?:v|VISIT)\.phase\s*=\s*'([a-zA-Z]+)'/g)) used.add(m[1]);
-    for (const m of src.matchAll(/\.phase\s*===\s*'([a-zA-Z]+)'/g)) used.add(m[1]);
+    for (const m of src.matchAll(/\.phase\s*(?:===|!==)\s*'([a-zA-Z]+)'/g)) used.add(m[1]);
     const undeclared = [...used].filter(x => !declared.has(x));
     const unused = [...declared].filter(x => !used.has(x));
     const dup = declaredRaw.filter((x, i) => declaredRaw.indexOf(x) !== i);

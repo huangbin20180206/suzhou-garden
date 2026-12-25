@@ -25,7 +25,10 @@ const WALK_ROUTE = new Function('return ' + m[1].replace(/\/\/[^\n]*/g, ''))();
 export const ENV = { hour: 10, doy: 191, weather: 'clear', cur: { rainAmount: 0, snowAmount: 0, snowCover: 0 } };
 globalThis.window = globalThis.window || {};
 /* 假 canvas：16a 的卷轴纸纹理在 make* 里画 2D canvas。所有绘制调用空转、属性随便写（只影响贴图，不进快照）。 */
-const NOOP_CTX = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop(){} })), set: (o, k, v) => { o[k] = v; return true; } });
+const NOOP_CTX = new Proxy({
+  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+  getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+}, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop(){} })), set: (o, k, v) => { o[k] = v; return true; } });
 globalThis.document = globalThis.document || { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => NOOP_CTX }) };      // 16-actors 里有 window.__groomRouteTrace 之类的调试开关
 /* 00-config 的延迟绑定要发布到**适配器自己那份** 00-config（旧版本拷贝目录里是另一个模块实例） */
 function publish(A){ A.config.HOOKS.walkRoute = WALK_ROUTE; A.config.ENV_REF.env = ENV; }

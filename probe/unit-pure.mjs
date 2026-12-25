@@ -459,7 +459,8 @@ test('animLodAccum：轮到时一次推进，总推进量 = 逐帧之和；force
 });
 test('泳龟 / 鸭降频接线（静态）：泳龟留尾迹那帧强制轮到、涟漪判据只算一次；鸭同走 animLodCheck', async () => {
   const fs = await import('node:fs');
-  const s = fs.readFileSync(new URL('../src/11-loop.js', import.meta.url), 'utf8');
+  /* 批一百零二：该段随 tickFrameFauna 原样搬入 11k-frame-stages.js（断言强度不变） */
+  const s = fs.readFileSync(new URL('../src/11k-frame-stages.js', import.meta.url), 'utf8');
   const a = s.indexOf('for (let ti = 0; ti < swimTurtles.length; ti++){'), b = s.indexOf('for (let di = 0; di < swimDucks.length; di++){');
   assert.ok(a > 0 && b > a, '两段循环都在');
   const turtle = s.slice(a, b), duck = s.slice(b, b + 900);

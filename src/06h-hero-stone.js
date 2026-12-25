@@ -134,50 +134,7 @@ function surfaceNets(min, max, cell, sdf){
 /* 形状预设：立峰（瘦、带"眼"）与峰群（敦厚、少洞）是同一台生成器的两套参数。
    ⚠️ 峰群用**粗网格**（cell 随高度放大）：7m 高的山石在 12~20m 外看，
    0.06m 的网格是浪费 —— 而启动时间是同步长任务（审计 P04），必须按观看距离配精度。 */
-export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink = 1.0,
-                            holeCount = 5, cell = 0.06,
-                            tunLen = null,
-                            eyeRatio = 0.30,
-                            main = [0.58, 0.28], sec = [0.34, 0.16], bump = [0.20, 0.11],
-                            lean = [0.50, 0.90],
-                            biteN = 3, biteR = [0.50, 0.90], biteD = [1.00, 1.50],
-                            furrowMul = 1.0, fine = true, foot = [0.95, 0.28] } = {}){
-  const s = seed * 3 + 1;
-  const yTop = height, yBot = -sink;
-  const rndH = mulberry32(seed * 977 + 5);          // 独立随机流
-  /* ══ 形体 v2：一主二从 + 悬挑 + 一个"眼" ══
-     用户评审 v1：「平平无奇、食之无味」—— 根因是**统计上均匀**，四条：
-       ① N 根等权指柱 → 没有主次，远看是"一捆棍"；
-       ② 洞小且均匀分布 → 没有记忆点，只像一块多孔石；
-       ③ 各向同性噪声 → 表面没有方向，读不出"皱"；
-       ④ 全身竖直、无悬挑 → 轮廓没有进退的张力。
-     名石（冠云峰/玉玲珑那一类）恰好相反：一根主柱压倒性主导，上部向外悬挑，
-     悬挑下方一个能穿视的大洞（"眼"），表面是沿竖向流动的深沟。
-     v2 逐条对症，并把"眼"的轴定在**局部 +z**（≈ 池心方向）—— 从池心一侧看过去就是通透的。 */
-  const smin = (a, b, k)=>{
-    const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
-    return b * (1 - h) + a * h - k * h * (1 - h);
-  };
-  const smax = (a, b, k)=> -smin(-a, -b, k);              // 平滑减法：孔缘做圆角
-  /* 圆台（上下不同半径的胶囊）：太湖石的"瘦"是**收分**出来的 ——
-     等径圆柱无论多高都是一根柱子，下粗上细才有"立"的势。 */
-  const sdCone = (x, y, z, A, B, r1, r2)=>{
-    const bax = B[0] - A[0], bay = B[1] - A[1], baz = B[2] - A[2];
-    const l2 = bax * bax + bay * bay + baz * baz || 1e-9;
-    const rr = r1 - r2;
-    const a2 = l2 - rr * rr;
-    const il2 = 1 / l2;
-    const pax = x - A[0], pay = y - A[1], paz = z - A[2];
-    const yy = pax * bax + pay * bay + paz * baz;
-    const zz = yy - l2;
-    const xx0 = pax * l2 - bax * yy, xx1 = pay * l2 - bay * yy, xx2 = paz * l2 - baz * yy;
-    const x2 = xx0 * xx0 + xx1 * xx1 + xx2 * xx2;
-    const y2 = yy * yy * l2, z2 = zz * zz * l2;
-    const k = Math.sign(rr) * rr * rr * x2;
-    if (Math.sign(zz) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
-    if (Math.sign(yy) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
-    return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - r1;
-  };
+function heroStoneLobes({ yTop, yBot, baseR, main, sec, bump, lean, foot }, rndH){
   const lobes = [];
   const leanA = rndH() * TAU;                              // 悬挑方向
   const leanL = baseR * (lean[0] + (lean[1] - lean[0]) * rndH());   // 悬挑量（顶部外伸）
@@ -215,6 +172,10 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
     });
   }
   const footR = baseR * (foot[0] + foot[1] * rndH());      // 雨脚
+  return { lobes, leanA, lx, lz, footR };
+}
+
+function heroStoneBites({ biteN, biteR, biteD, baseR, yBot, yTop }, rndH){
   /* 侧向咬缺（concave bites）：太湖石轮廓的"进"全靠它 ——
      在离轴 1.0~1.5×baseR 处挖掉半径 0.5~0.9×baseR 的球，
      石体的边缘就被啃出月牙形的缺口；缺口之间的残留就是"峰"。
@@ -231,6 +192,10 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
       r: rr0,
     });
   }
+  return bites;
+}
+
+function heroStoneTunnels({ eyeRatio, tunLen, baseR, yBot, yTop, lx, lz, holeCount }, rndH){
   /* ── 洞 ──
      ⚠️ 「眼」必须开在**体量足够**的高度：主柱半径 ~0.5×baseR，洞半径超过它就会把石体
      拦腰截断（v1 实测连通分量 2 → 掉下一块浮空石）。所以 baseR 提到 0.70，
@@ -276,6 +241,34 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
       ],
     });
   }
+  return tunnels;
+}
+
+function makeHeroStoneSdf({ yTop, yBot, furrowMul, fine, s, lobes, footR, bites, tunnels }){
+  const smin = (a, b, k)=>{
+    const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
+    return b * (1 - h) + a * h - k * h * (1 - h);
+  };
+  const smax = (a, b, k)=> -smin(-a, -b, k);              // 平滑减法：孔缘做圆角
+  /* 圆台（上下不同半径的胶囊）：太湖石的"瘦"是**收分**出来的 ——
+     等径圆柱无论多高都是一根柱子，下粗上细才有"立"的势。 */
+  const sdCone = (x, y, z, A, B, r1, r2)=>{
+    const bax = B[0] - A[0], bay = B[1] - A[1], baz = B[2] - A[2];
+    const l2 = bax * bax + bay * bay + baz * baz || 1e-9;
+    const rr = r1 - r2;
+    const a2 = l2 - rr * rr;
+    const il2 = 1 / l2;
+    const pax = x - A[0], pay = y - A[1], paz = z - A[2];
+    const yy = pax * bax + pay * bay + paz * baz;
+    const zz = yy - l2;
+    const xx0 = pax * l2 - bax * yy, xx1 = pay * l2 - bay * yy, xx2 = paz * l2 - baz * yy;
+    const x2 = xx0 * xx0 + xx1 * xx1 + xx2 * xx2;
+    const y2 = yy * yy * l2, z2 = zz * zz * l2;
+    const k = Math.sign(rr) * rr * rr * x2;
+    if (Math.sign(zz) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
+    if (Math.sign(yy) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
+    return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - r1;
+  };
   function sdf(x, y, z){
     let d = 1e9;
     for (let i = 0; i < lobes.length; i++){
@@ -328,14 +321,10 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
     }
     return d;
   }
-  /* ⚠️ 包围盒是**立方**的，给大一倍就是 8 倍采样量。实测石体外缘约 1.65×baseR
-     （探针量过：baseR 0.70 → 半宽 1.16m），所以取 1.9 留 15% 余量即可。
-     原来写 2.85 = 多花 3.4 倍时间，等于凭空把启动拖慢几百毫秒。 */
-  const R = baseR * 1.9;
-  const minV = new THREE.Vector3(-R, yBot - 0.1, -R);
-  const maxV = new THREE.Vector3(R, yTop + 0.05, R);
-  const nets = surfaceNets(minV, maxV, cell, sdf);
-  const { field, pos, idx, sx, sy, sz } = nets;
+  return sdf;
+}
+
+function heroStoneColor(pos, field, minV, cell, sx, sy, sz, seed){
   const sample = (px, py, pz) => {
     const fx = (px - minV.x) / cell, fy = (py - minV.y) / cell, fz = (pz - minV.z) / cell;
     if (fx < 0 || fy < 0 || fz < 0 || fx >= sx - 1 || fy >= sy - 1 || fz >= sz - 1) return 1;
@@ -411,11 +400,10 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
     mossCache.push(mossGate);
     cavityCache.push(cavity);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
+  return { sample, col, uv, mossCache, cavityCache };
+}
+
+function orientHeroStone(g, pos, idx, sdf, cell){
   /* ── 朝向校验：面法线必须与 SDF 梯度同向（梯度朝外）──
      这比"用有符号体积判一次"更直接：体积只告诉你整体反没反，梯度一致率还能暴露
      "三族绕序不一致"这种局部错误（一致率会掉到 0.5~0.8 而不是 0 或 1）。
@@ -448,6 +436,10 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
   }
   if (sign < 0) for (let i = 0; i < idx.length; i += 3){ const tp = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = tp; }
   g.computeVertexNormals();
+  return rate;
+}
+
+function tintHeroStone(g, pos, col, cavityCache, mossCache, sample){
   /* P2-1 第二遍：苔痕（北侧+低位）与孔缘假 SSS（透光薄边）。
      必须在 computeVertexNormals 之后（法线之前不存在）+ 碎片剔除之前
      （剔除会重映射顶点，缓存数组 mossCache/cavityCache 与 pos 同序，剔除时同步搬）。
@@ -504,6 +496,9 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
     g.attributes.color.array.set(col);
     g.attributes.color.needsUpdate = true;
   }
+}
+
+function keepHeroStoneIsland(g, pos, col, uv, idx){
   /* 连通性校验：细指柱被洞切断会掉下"浮空碎块"，在画面里极显眼。
      并查集统计连通分量 —— 正常应当是 1。 */
   const par = new Int32Array(pos.length / 3);
@@ -565,6 +560,50 @@ export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink =
     g.deleteAttribute('normal');
     g.computeVertexNormals();
   }
+  return dropped;
+}
+
+export function makeTaihuHeroGeo({ height = 3.4, baseR = 0.50, seed = 11, sink = 1.0,
+                            holeCount = 5, cell = 0.06,
+                            tunLen = null,
+                            eyeRatio = 0.30,
+                            main = [0.58, 0.28], sec = [0.34, 0.16], bump = [0.20, 0.11],
+                            lean = [0.50, 0.90],
+                            biteN = 3, biteR = [0.50, 0.90], biteD = [1.00, 1.50],
+                            furrowMul = 1.0, fine = true, foot = [0.95, 0.28] } = {}){
+  const s = seed * 3 + 1;
+  const yTop = height, yBot = -sink;
+  const rndH = mulberry32(seed * 977 + 5);          // 独立随机流
+  /* ══ 形体 v2：一主二从 + 悬挑 + 一个"眼" ══
+     用户评审 v1：「平平无奇、食之无味」—— 根因是**统计上均匀**，四条：
+       ① N 根等权指柱 → 没有主次，远看是"一捆棍"；
+       ② 洞小且均匀分布 → 没有记忆点，只像一块多孔石；
+       ③ 各向同性噪声 → 表面没有方向，读不出"皱"；
+       ④ 全身竖直、无悬挑 → 轮廓没有进退的张力。
+     名石（冠云峰/玉玲珑那一类）恰好相反：一根主柱压倒性主导，上部向外悬挑，
+     悬挑下方一个能穿视的大洞（"眼"），表面是沿竖向流动的深沟。
+     v2 逐条对症，并把"眼"的轴定在**局部 +z**（≈ 池心方向）—— 从池心一侧看过去就是通透的。 */
+  const { lobes, lx, lz, footR } = heroStoneLobes({ yTop, yBot, baseR, main, sec, bump, lean, foot }, rndH);
+  const bites = heroStoneBites({ biteN, biteR, biteD, baseR, yBot, yTop }, rndH);
+  const tunnels = heroStoneTunnels({ eyeRatio, tunLen, baseR, yBot, yTop, lx, lz, holeCount }, rndH);
+  const sdf = makeHeroStoneSdf({ yTop, yBot, furrowMul, fine, s, lobes, footR, bites, tunnels });
+  /* ⚠️ 包围盒是**立方**的，给大一倍就是 8 倍采样量。实测石体外缘约 1.65×baseR
+     （探针量过：baseR 0.70 → 半宽 1.16m），所以取 1.9 留 15% 余量即可。
+     原来写 2.85 = 多花 3.4 倍时间，等于凭空把启动拖慢几百毫秒。 */
+  const R = baseR * 1.9;
+  const minV = new THREE.Vector3(-R, yBot - 0.1, -R);
+  const maxV = new THREE.Vector3(R, yTop + 0.05, R);
+  const nets = surfaceNets(minV, maxV, cell, sdf);
+  const { field, pos, idx, sx, sy, sz } = nets;
+  const { sample, col, uv, mossCache, cavityCache } = heroStoneColor(pos, field, minV, cell, sx, sy, sz, seed);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const rate = orientHeroStone(g, pos, idx, sdf, cell);
+  tintHeroStone(g, pos, col, cavityCache, mossCache, sample);
+  const dropped = keepHeroStoneIsland(g, pos, col, uv, idx);
   g.userData.islands = 1;
   g.userData.droppedTris = dropped;
   g.userData.tris = idx.length / 3;
