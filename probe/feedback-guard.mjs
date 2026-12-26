@@ -156,7 +156,10 @@ async function open(browser, port, query){
     /* ── ⑨ polish12 · A4：接管/代改回执句在位（静态读源码，定稿原文） ── */
     {
       const fsm = await import('node:fs');
-      const env = fsm.readFileSync(path.join(ROOT, 'src/12-env.js'), 'utf8');
+      /* 批一百零四/一百零五：环境交互文案已拆入 12o-env-ui / 12p-env-controls；
+         这里合并两卷检查，避免继续读只剩状态机的 12-env.js。 */
+      const env = fsm.readFileSync(path.join(ROOT, 'src/12o-env-ui.js'), 'utf8')
+        + '\n' + fsm.readFileSync(path.join(ROOT, 'src/12p-env-controls.js'), 'utf8');
       const A4 = ['已停止四季演示', '已停止巡游', '已停止时光流转', '看彩虹 · 已换到暮色雨后初晴',
                   '看梅 · 已换到冬季花期', '暴雨带雷声 · 已自动打开音景', '此季不宜此天气'];
       const miss = A4.filter(s => !env.includes(`'${s}'`));

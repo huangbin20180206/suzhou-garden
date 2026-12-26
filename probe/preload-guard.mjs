@@ -104,7 +104,9 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
       { offline: false, latency: 100, downloadThroughput: mb * 1e6 / 8, uploadThroughput: mb * 1e6 / 8 });
   }
   if (strip || chunky){
-    let src = fs.readFileSync(path.join(ROOT, 'src/11-loop.js'), 'utf8');
+    /* 批一百零五：preloadPhase 调用已从 11-loop 搬到 11n-boot-warm.js，
+       负例路由与剥除/注入同源改读新卷。 */
+    let src = fs.readFileSync(path.join(ROOT, 'src', '11n-boot-warm.js'), 'utf8');
     if (strip){
       const p = src.replace(/^\s*await preloadPhase\(setPreloadUI\)\.promise;\s*$/m, '');
       if (p === src) throw new Error('剥预载段没打上');
@@ -117,7 +119,7 @@ async function run(chromium, port, { strip, chunky, slowM, mbps }){
       if (p === src) throw new Error('负例注入没打上');
       src = p;
     }
-    await page.route(u => u.pathname.endsWith('/11-loop.js'),
+    await page.route(u => u.pathname.endsWith('/11n-boot-warm.js'),
       r => r.fulfill({ status: 200, contentType: 'text/javascript', body: src }));
   }
   await page.addInitScript(INIT);

@@ -282,6 +282,7 @@ export function toggleSound(){ return Snd.toggle(); }
 
 /* ══ 明信片 ══ 实现见 src/11e-postcard.js（渲一帧再取像素、印章、装裱、长曝堆积、四季四联）。 */
 export function queuePostcard(){ PC.takePostcard(); }
+export function seasonsLayout(){ return PC.seasonsLayout(); }
 
 /* ── 把这两个回调登记给 12-env（明信片 / 音景按钮与 P / M 快捷键）──
    ⚠️ 必须走 HOOKS 而不是让 12-env 静态 import 本模块：12-env 被 2b-wind 依赖、

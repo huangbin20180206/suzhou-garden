@@ -201,9 +201,10 @@ const measureStats = (page, text) => page.evaluate((txt) => {
 
   /* ── ⓪ 夹具同源自检（纯 node，最先跑：夹具过期就别说后面的数）── */
   {
-    const src = fs.readFileSync(path.join(ROOT, 'src', '11-loop.js'), 'utf8');
+    /* 批一百零二：HUD 文本已随 tickFrameFinish 搬入 11k-frame-stages.js，同源断言跟到新卷。 */
+    const src = fs.readFileSync(path.join(ROOT, 'src', '11k-frame-stages.js'), 'utf8');
     const miss = STATS_TETHERS.filter((s) => src.indexOf(s) < 0);
-    check('#stats 夹具与 src/11-loop.js 产线文本同源（防夹具静默过期）',
+    check('#stats 夹具与 src/11k-frame-stages.js 产线文本同源（防夹具静默过期）',
       miss.length === 0,
       miss.length ? '产线已不含：' + miss.join(' / ') : STATS_TETHERS.length + ' 个片段全部命中');
   }
