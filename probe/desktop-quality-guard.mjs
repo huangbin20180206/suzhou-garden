@@ -123,9 +123,9 @@ const check=(name,ok,detail='')=>{results.push({name,ok});console.log(`  ${ok?'�
         之间，alpha 恒 true 的绘图缓冲换成空白 ⇒ 合成出一块纯色，就是用户看到的黑框。 */
   {
     /* 2026-12-18 硬化批四十四：QOS（queue/apply/sample）原样搬到 11j-quality.js，load-bearing 的 flush/render 次序仍在 11-loop.js frameWork。
-       queued / notApplied 两条读搬家后的 QOS 卷；ordered 仍读帧循环那一卷（断言与期望值零改动）。 */
+       2026-12-25 硬化批一百零二后该次序随 tickFrameFinish 移到 11k-frame-stages.js —— 断言与期望值零改动，只是帧循环那一卷改为读 11k。 */
     const qosSrc = fs.readFileSync(path.join(ROOT, 'src/11j-quality.js'), 'utf8');
-    const src = fs.readFileSync(path.join(ROOT, 'src/11-loop.js'), 'utf8');
+    const src = fs.readFileSync(path.join(ROOT, 'src/11k-frame-stages.js'), 'utf8');
     const queued = qosSrc.includes('queue(st.level + 1)') && qosSrc.includes('queue(st.level - 1)');
     const notApplied = !/apply\(st\.level\s*[+-]\s*1\)/.test(qosSrc);
     const iFlush = src.indexOf('QOS.flush();');

@@ -502,7 +502,7 @@ DISTANT_MATS.forEach(m => { m.userData.baseColor = m.color.clone(); });
    湿地（wetness）：粗糙度 → 变光、metalness 略微上抬，让天空与树在石板上留下反射。 */
 export const SNOW_COVER_MATS = [
   MAT.grass, MAT.reed, MAT.lily, MAT.lotus, MAT.wisteria, MAT.banana,
-  MAT.wall, MAT.wallCap, MAT.roof, MAT.ridge,
+  MAT.wall, MAT.wallCap, MAT.roof, MAT.roofHall, MAT.ridge,
   MAT.wood, MAT.woodDark, MAT.woodRed,
   MAT.stone, MAT.stoneDark, MAT.marble, MAT.rock, MAT.rockDark,
   MAT.rockSmooth, MAT.rockSmoothDark, MAT.taihu, MAT.taihuDark, MAT.taihuHero,
@@ -510,7 +510,11 @@ export const SNOW_COVER_MATS = [
   MAT.riverStone, MAT.bark, MAT.trunk,
   MAT.osmanthusLeaf,        // 桂（批次 #19）：常绿叶上积雪，冬景最上镜
 ];
-export const WET_MATS = [MAT.grass, MAT.wall, MAT.wallCap, MAT.roof, MAT.ridge,
+/* 同源修复（2026-12-25 · 老黄截图"主厅屋顶无雪"）：roofHall 此前只在 SNOW_FLAT/SNOW_FAST
+   （12-env）里登记、却没进这张装雪名单 —— installSnow 只遍历本表，于是主堂黛瓦从没挂上过
+   积雪注入，FLAT/FAST 的 userData 写了也没人读。雨湿（WET_MATS）同漏：暴雨里游廊瓦面
+   变镜面反光、主堂瓦面无动于衷，同一条根因，一并补。 */
+export const WET_MATS = [MAT.grass, MAT.wall, MAT.wallCap, MAT.roof, MAT.roofHall, MAT.ridge,
                   MAT.stone, MAT.stoneDark, MAT.marble, MAT.riverStone,
                   MAT.rockSmooth, MAT.rockSmoothDark, MAT.taihu, MAT.taihuDark, MAT.taihuHero,
                   MAT.taihuLobe, MAT.taihuLobeDark,

@@ -285,8 +285,11 @@ function flowerGardenGroundcover(g, prng, gy, curve, species, D, terTop){
   }
   /* 花境团内也铺一层稀疏书带草：换季花撤了（冬天），团块仍是一片常绿种植，不是空草坪 */
   for (const k of ['W', 'E', 'SW', 'SE']) for (const pt of scatterDrift(D[k], 0.29, prng, 0.95)) tufts.push(pt);
+  /* 台前小场（花街卵石）是石铺地，沿阶草只镶边不嵌心：把落进铺地圆盘里的草叶剔掉（不动随机流，先判后 push）。 */
+  const plazaKeep = (pt) => Math.hypot(pt[0] - FG.plaza.x, pt[1] - FG.plaza.z) >= FG.plaza.r + 0.16;
+  const tuftsOut = tufts.filter(plazaKeep);
   const ter = scatterDrift(TER, 0.24, prng, 0.9).map(([x, z]) => [x, z, terTop]);
-  species.push(plantSpecies('ophio', tufts.concat(ter), prng));
+  species.push(plantSpecies('ophio', tuftsOut.concat(ter), prng));
 
   /* 0 实例的花头网格（书带草 perHead 0）不进场景：空 instanceMatrix 会让 layout-fingerprint 等
      按 getMatrixAt(0) 取样的门禁读到 undefined（2026-12-03 实测探针异常），也白占一个 draw 槽位。 */
@@ -381,18 +384,27 @@ function flowerGardenGateWall(g, gy){
       parts.push(fg);
     }
     const BW = 0.03, BD = 0.06;
+    let barSlot = 0;
     const bar = (x1, y1, x2, y2, w = BW, d = BD) => {
       const L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.02) return;
-      const b = new THREE.BoxGeometry(L + w * 0.6, w, d);
+      const dd = d + (barSlot++ % 10) * 0.0025;
+      const b = new THREE.BoxGeometry(L + w * 0.6, w, dd);
       b.rotateZ(Math.atan2(y2 - y1, x2 - x1)); b.translate((x1 + x2) / 2, (y1 + y2) / 2, 0);
       parts.push(b);
     };
     for (const w of wins){
       const r = w.r, x = w.x;
-      /* 窗套：四条略宽的砖条贴两面（凸出墙面 2cm），四角对缝 */
       const k = r + 0.045;
-      for (const [x1, y1, x2, y2] of [[-k, -k, k, -k], [k, -k, k, k], [k, k, -k, k], [-k, k, -k, -k]])
-        bar(x + x1, wy + y1, x + x2, wy + y2, 0.09, GATE.t + 0.04);
+      /* 砖套改为整体开孔窗套；洞口内沿收 1.2cm 盖住墙洞切面，棂条错层防共面。 */
+      const outer = new THREE.Shape();
+      outer.moveTo(x - k, wy - k); outer.lineTo(x + k, wy - k); outer.lineTo(x + k, wy + k); outer.lineTo(x - k, wy + k); outer.closePath();
+      const hole = new THREE.Path();
+      const hr0 = r - 0.012;
+      hole.moveTo(x - hr0, wy - hr0); hole.lineTo(x - hr0, wy + hr0); hole.lineTo(x + hr0, wy + hr0); hole.lineTo(x + hr0, wy - hr0); hole.closePath();
+      outer.holes.push(hole);
+      const sleeve = new THREE.ExtrudeGeometry(outer, { depth: GATE.t + 0.04, bevelEnabled: false });
+      sleeve.translate(0, 0, -(GATE.t + 0.04) / 2);
+      parts.push(sleeve);
       const R = r - 0.01;
       if (w.pat === 'fang'){
         /* 套方：方框里套一个转 45° 的方、再套一个小正方，四角各一道短棂连回外框 */
@@ -523,7 +535,13 @@ export const GARDEN_BANANA = Object.freeze({ x: 46.55, z: -16.75, h: 2.3, s: 0.8
 export const FLOWER_GARDEN = { group: null };
 const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 const chan = (p, k) => (k === 'always' ? 1 : (p[k] || 0));
-/** 每帧：按物候通道写生长量（值变了才写）。常绿的叶恒为 1；雪厚时花头收一些（雪压花）。 */
+/** 每帧：按物候通道写生长量（值变了才写）。常绿的叶恒为 1；雪厚时花头收一些（雪压花）。
+    ⚠️ 枝干（twigs）此前从不参与显隐：蜀葵谢了、玉簪叶枯后，那根裸茎还竖在花境里 ——
+       老黄 2026-12-25 截图报"光秃秃的杆是什么植物"。枝与花/叶是同一株的骨架：
+       花与叶都归零 ⇒ 枝也收（uGrow 同步缩到 ~0，跟叶丛一个机制，过渡期仍是缓缩不是瞬移）。
+       例外：常年有骨架的灌木（南天竹 canes、迎春/蜡梅 twigs 常见裸枝越冬）不随花头收 ——
+       它们的枝本身就是冬态的一部分（山茶/南天竹 leafCh='always'，叶恒绿，枝更不该收）。
+       判据用 sp.twigs/sp.canes 标记（品种表里有），不看材质名。 */
 export function tickFlowerGarden(force = false){
   const g = FLOWER_GARDEN.group, p = ENV_REF.cur;
   if (!g || !p) return;
@@ -532,11 +550,19 @@ export function tickFlowerGarden(force = false){
     const v = ease(chan(p, s.ch));
     const head = v * (s.shrub ? 1 : snowHide);
     const leaf = s.leafCh ? ease(chan(p, s.leafCh)) : ease(Math.min(1, chan(p, s.ch) * 1.6));
-    const key = Math.round(head * 200) * 1000 + Math.round(leaf * 200);
+    /* 草本高杆（蜀葵/玉簪的 spike 茎）：与花头同步收放；叶丛虽是常绿/长季也不留无花裸杆。
+       shrub（canes/twigs 灌木）的枝是常驻骨架，不走这一判据。 */
+    const stalk = s.twigs && !s.shrub ? head : null;
+    const key = Math.round(head * 200) * 1000 + Math.round(leaf * 200)
+              + (stalk !== null ? Math.round(stalk * 200) * 1e6 : 0);
     if (!force && key === s.grow) continue;
     s.grow = key;
     s.heads.material.userData.uGrow.value = Math.max(0.001, head);
     s.leaves.material.userData.uGrow.value = Math.max(0.001, leaf);
+    if (stalk !== null && s.twigs && s.twigs.material.userData.uGrow){
+      s.twigs.material.userData.uGrow.value = Math.max(0.001, stalk);
+      s.twigs.visible = stalk > 0.02;
+    }
     s.heads.visible = head > 0.02 && s.heads.count > 0;
     s.leaves.visible = leaf > 0.02;
   }

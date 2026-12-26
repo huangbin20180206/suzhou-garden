@@ -163,6 +163,11 @@ function makeFall(){
     float billow = vn(vec2(vUv.x * 6.0 - uTime * 0.12, y * 5.0 - uTime * 0.45));
     float spray = vn(vec2(vUv.x * 14.0 + uTime * 0.2, y * 10.0 - uTime * 0.9));
     float mw = exp(-pow((vUv.x - 0.5) / (0.18 + 0.26 * (1.0 - y / 0.30)), 2.0));
+    /* ⚠️ 2026-12-25 老黄截图"瀑布有个矩形的暗框"：mw 高斯在卡左右边缘（x=0/1）底部
+       仍有 ≈0.275 的值 ⇒ 卡边缘残留一条 alpha≈0.11~0.28 的雾带，在远山上读作矩形暗框。
+       修法：横向再乘一道卡边淡出（smoothstep，x 0→0.14 与 0.86→1 归零）。雾形本身
+       是中心团、越靠边越淡，边缘归零与"横向铺开的白雾"视觉一致，只是把残留尾巴掐掉。 */
+    mw *= smoothstep(0.0, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
     float mist = mistY * mw * (0.40 + 0.40 * billow + 0.20 * spray);
     vec3 white = mix(vec3(0.97, 0.98, 0.98), vec3(0.84, 0.88, 0.89), 1.0 - streak);
     vec3 ink = vec3(0.24, 0.28, 0.28);

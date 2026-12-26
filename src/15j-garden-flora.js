@@ -298,7 +298,11 @@ function plantSpecies(key, roots, prng, colsFor){
   const heads = new THREE.InstancedMesh(headGeo(sp.head), headMat, roots.length * sp.perHead);
   let twigs = null;
   if (sp.twigs || sp.canes || sp.spike){
-    const tm = new THREE.MeshStandardMaterial({ color: sp.twigCol ?? (sp.canes ? 0x6B5A34 : sp.spike ? sp.leaf : 0x4A3626), roughness: 0.9 });
+    /* 草本直茎（蜀葵/玉簪的 spike）与叶丛同吃 uGrow：反季整株缓收，不留裸杆（2026-12-25）。
+       灌木枝（canes/twigs）是常驻骨架，不走生长量 —— 它们的冬态就是"枝上挂果/裸枝"。 */
+    const tm = sp.spike
+      ? growMat(new THREE.MeshStandardMaterial({ color: sp.twigCol ?? sp.leaf, roughness: 0.9 }), 0.02)
+      : new THREE.MeshStandardMaterial({ color: sp.twigCol ?? (sp.canes ? 0x6B5A34 : 0x4A3626), roughness: 0.9 });
     /* spike（蜀葵）：用直茎几何；其余沿用 twigGeo（分叉枝 / 南天竹茎）。 */
     twigs = new THREE.InstancedMesh(sp.spike ? stalkGeo() : twigGeo(!!sp.canes), tm, roots.length);
     twigs.castShadow = true; twigs.receiveShadow = true;

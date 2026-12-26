@@ -124,7 +124,12 @@ test('ci.yml：push/PR 只跑可信托管；logic 浏览器门只在夜间/手�
 test('隔离清单：只收 logic 浏览器门、条目齐全（owner/到期日/证据/reason）、到期自动失效', async () => {
   const { QUARANTINE, quarantineState, findQuarantine, quarantineActive } = await import('./_quarantine.mjs');
   const { GATE_TAGS, gateMatches } = await import('./_gate-tags.mjs');
-  assert.ok(QUARANTINE.length > 0 && QUARANTINE.length < suites.length / 2, '隔离清单不应为空也不应吞掉半个门禁');
+  assert.ok(QUARANTINE.length < suites.length / 2, '隔离清单不应吞掉半个门禁');
+  if (QUARANTINE.length === 0){
+    const status = read('docs/STATUS.md');
+    assert.match(status, /当前隔离清单为空/);
+    assert.match(status, /14 条均在 2026-12-18 真 GPU 全量中通过/);
+  }
   const seen = new Set();
   for (const q of QUARANTINE){
     assert.ok(!seen.has(q.rel), `隔离清单重复：${q.rel}`); seen.add(q.rel);
@@ -140,8 +145,15 @@ test('隔离清单：只收 logic 浏览器门、条目齐全（owner/到期日/
   }
   const sample = QUARANTINE[0];
   assert.equal(findQuarantine('probe/not-in-list.mjs', Date.parse('2026-12-17T00:00:00Z')), null);
-  assert.equal(quarantineActive(sample.rel, Date.parse('2026-12-17T00:00:00Z')), true);
-  assert.equal(quarantineActive(sample.rel, Date.parse('2030-01-01T00:00:00Z')), false, '过期后不得再豁免');
+  if (sample){
+    assert.equal(quarantineActive(sample.rel, Date.parse('2026-12-17T00:00:00Z')), true);
+    assert.equal(quarantineActive(sample.rel, Date.parse('2030-01-01T00:00:00Z')), false, '过期后不得再豁免');
+  } else {
+    assert.equal(quarantineActive('probe/runtime-edge-guard.mjs', Date.parse('2026-12-17T00:00:00Z')), false, '清空清单后任何门都不得继续豁免');
+  }
+  const fixture = { rel: 'fixture', expires: '2027-01-31' };
+  assert.equal(quarantineState(fixture, Date.parse(fixture.expires + 'T00:00:00Z') - 1), 'active');
+  assert.equal(quarantineState(fixture, Date.parse(fixture.expires + 'T00:00:00Z')), 'expired');
   assert.throws(() => quarantineState({ rel: 'x', expires: '2027-13-99' }), /expires 非法/);
   // verify-all 真的接线了：只在失败分支、且「隔离≠通过」
   const va = read('probe/verify-all.mjs');

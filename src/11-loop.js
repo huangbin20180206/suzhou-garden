@@ -518,10 +518,10 @@ function animate(){
 function frameWork(){
   timer.update();                        // 先 update，getDelta/getElapsed 同帧多次调用值不变
   const rawDt = timer.getDelta();        // 真实帧间隔 —— 统计必须用它
-  const dt = stepSim(rawDt);             // 仿真时间（固定步长累加；60fps 下与 rawDt 同值）
   const t = timer.getElapsed();
   frameT = t;
-  if (pageHidden) return;                // 后台：不推进仿真、不渲染（发热主因）
+  if (pageHidden) return;                // 后台：不推进仿真、不渲染（必须在 stepSim 前，否则隐藏标签的 rAF 仍会偷走仿真时间）
+  const dt = stepSim(rawDt);             // 仿真时间（固定步长累加；60fps 下与 rawDt 同值）
   HEALTH.frame(rawDt * 1000);            // B3：可见帧的真实帧间隔（环形缓冲，零分配）
   /* 上下文丢失期间：状态照推（仿真/风/人物都不该冻住），但**不碰 GL**。
      见文件顶部 webglcontextlost 那段 —— 少了这一条，丢失后每帧仍是几百笔静默失败的

@@ -8,7 +8,7 @@
 // 依赖只读：00-config HOOKS；00a-quality qosThresholds/qosTick/qosRecoverEnabled/QOS_RECOVER/estimateRefreshHz；00c-ux LIFECYCLE；02-scene renderer/camera/GPU_TIER/GPU_TIER_FORCED/ACTIVE_QUALITY/QUALITY_PRESETS/pixelRatioForTier/SHADOW_CAP/QOS_IMMUNE/SOFTWARE_GL/PROBE_DRIVEN；09-lights sun；10-post composer/gtaoPass；11h-guide VIEWER_OFF。
 // 时序：本模块由 11-loop import 后在 11-loop 体之前求值；顶层副作用只有原有的 rAF 采样起跑（refreshSampler）与 QOS 末行 setMode(saved)（读 localStorage / 写初值），都只读上面这些已完成求值的依赖。
 import { HOOKS } from './00-config.js';
-import { qosThresholds, qosTick, qosRecoverEnabled, QOS_RECOVER, estimateRefreshHz } from './00a-quality.js';
+import { qosThresholds, qosTick, qosRecoverEnabled, QOS_RECOVER, estimateRefreshHz, pixelRatioLimit } from './00a-quality.js';
 import { LIFECYCLE } from './00c-ux.js';
 import { renderer, camera, GPU_TIER, GPU_TIER_FORCED, ACTIVE_QUALITY, QUALITY_PRESETS, pixelRatioForTier, SHADOW_CAP, QOS_IMMUNE, SOFTWARE_GL, PROBE_DRIVEN } from './02-scene.js';
 import { sun } from './09-lights.js';
@@ -272,7 +272,7 @@ export const AA = (()=>{
         resolution scaling（降内部分辨率 + 上采样），略软但不卡。详见 02-scene 的注释。
         ⚠️ 两处若不一致：base 已被压到 <1，AA 若还认为上限是 1，就能乘 1.36 又越界。 */
   function budgetCap(width = innerWidth, height = innerHeight){
-    return Math.max(0.5, Math.sqrt(ACTIVE_QUALITY.pixelBudget / Math.max(1, width * height)));
+    return pixelRatioLimit(width, height, ACTIVE_QUALITY.pixelBudget);
   }
   /* 环境免疫 —— 与 QOS **同一个判据**，不是新概念。
      02-scene.js 同时导出了 PROBE_DRIVEN 和 QOS_IMMUNE，但 QOS 自己用的判据是

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/00-config.js';
 import { spatialPan, spatialGain, nearestOnEllipse, spatialMix, pondEar, POND_EAR, nearestSpot } from '../src/00c-spatial.js';
-import { pickTier, isMobileUA, isDebugSurface } from '../src/00a-quality.js';
+import { pickTier, isMobileUA, isDebugSurface, pixelRatioForBudget, pixelRatioLimit } from '../src/00a-quality.js';
 import {
   mixInto, paramsAtHour, nearestTimeKey, fmtHour, weatherMutexReason,
 } from '../src/12a-presets.js';
@@ -107,6 +107,19 @@ test('pickTier：手机/平板一律不超 mid（Adreno/Mali 哪个正则都不�
   // UA 命中移动端时，即便 GPU 名是独显词也不给 high
   assert.equal(pickTier({ gpuName: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4060)', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' }), 'mid');
 });
+
+test('render pixel budget：DPR 超过 2 时封顶，仍服从预算与超采样下限', () => {
+  const mobile = pixelRatioForBudget(3, 1.1, 390, 844, 2560 * 1440 * 1.05);
+  assert.equal(mobile, 2, '3x 手机 DPR 不能把像素密度推到 2 以上');
+  assert.equal(pixelRatioLimit(390, 844, 2560 * 1440 * 1.05), 2);
+  assert.equal(pixelRatioForBudget(1.5, 1.25, 1280, 720, 3840 * 2160 * 1.05), 1.5,
+    '常规桌面 DPR 不变');
+  const constrained = pixelRatioForBudget(3, 1, 3840, 2160, 1920 * 1080 * 1.1);
+  assert.ok(constrained < 0.6, `4K 低档仍优先服从像素预算：${constrained}`);
+  assert.ok(390 * 844 * mobile * mobile <= 390 * 844 * 4,
+    '手机封顶后每帧像素数不超过 4x CSS 面积');
+});
+
 
 test('pickTier：iPadOS 13+ 冒充 Macintosh，靠 maxTouchPoints>1 拦住', () => {
   const ipadUA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';

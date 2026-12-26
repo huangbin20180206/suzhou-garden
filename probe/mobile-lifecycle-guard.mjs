@@ -157,14 +157,18 @@ const DEVICES = process.env.GARDEN_ML_DEVICES ? process.env.GARDEN_ML_DEVICES.sp
     // 每组回到同一空地；生命周期事件之后先取证，再清理手指，不掩盖残留输入。
     await t.cancel(); await freshWalk(page);
     m = await pushJoy(page, t, 1);
-    await page.evaluate(() => {
+    const simAtHidden = await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
       dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      return window.__garden.simClock();
     });
     /* 先量"只靠切后台事件"是否已释放（此时 CDP 手指仍按着、没有任何 cancel / up），再补 cancel 清 CDP 侧状态 */
     s = await stillFor(page);
+    const simAfterHidden = await page.evaluate(() => window.__garden.simClock());
+    check(`${name} ②：切后台后仿真钟冻结`, Math.abs(simAfterHidden - simAtHidden) < 1e-6,
+      `simTime ${simAtHidden.toFixed(3)} → ${simAfterHidden.toFixed(3)}`);
     check(`${name} ②：切后台（hidden + pagehide）即释放，不残留位移/转向`, s.ok, fmt(s));
     await t.cancel();
     await page.evaluate(() => {

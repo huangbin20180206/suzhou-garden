@@ -17,6 +17,32 @@
 
 ## [Unreleased]
 
+### 2026-12-25 · 观感五连修（老黄截图）：主厅屋顶积雪 / 花圃裸杆 / 瀑布矩形暗框
+
+老黄以五张截图报了观感问题，逐一定位到代码级根因并修复，每项跑相应门禁验证：
+
+- **主厅屋顶无雪（图四）**：`MAT.roofHall`（主堂专用黛瓦，2026-11-22 引入）只进了 12-env 的 SNOW_FLAT/SNOW_FAST 语义表，**漏登** 01-materials 的 `SNOW_COVER_MATS` 装雪名单与 `WET_MATS` 湿名单——installSnow 只遍历装雪表，主堂瓦面从未挂上积雪注入（也不随暴雨变湿）。补入两表；`weather-coverage` 15/15、`indoor-precip` 12/12 通过。
+- **反季光秃裸杆（图二）**：`tickFlowerGarden` 只按物候收花头与叶丛，**从不隐藏枝干**——蜀葵/玉簪叶季长于花期，非花期仍在花境立空杆。草本 spike 茎改挂 `growMat`，且与花头同步显隐（仅随 `head`，不随长季叶丛）；灌木枝（南天竹/蜡梅/迎春）保留为冬态骨架；`flower-perch` 7/7、`season-demo` 23/23 通过。
+- **远山瀑布矩形暗框（图五）**：farFall 着色器底部雾带 `mw` 高斯在卡左右边缘（x=0/1）仍≈0.275 ⇒ 卡缘残留 alpha≈0.11~0.28 的雾带，读作矩形暗框。雾形横向乘卡边淡出（x 0→0.14 / 0.86→1 归零）；`farwater-swing` 21/21 通过。像素级指定机位仍待复验。
+- **花朵悬空/铺地穿模（图一）与石窗框静态闪烁（图三）**：图一花串经 `flower-perch` 验证贴茎（中位 0.023m、最远 0.031m），书带草落入台前花街铺地圆盘内的实例被剔除，避免穿模；图三窗套四条砖条共面重叠改为整块开孔窗套、棂条前后错层，根因与修复均记录，但原机位静止闪烁结果仍待真 GPU 画面复验。
+- 验证：`check`、unit core 391、audit、`verify-all --kind=node`、`weather-coverage` 15/15、`indoor-precip` 12/12、`flower-perch` 7/7、`season-demo` 23/23、`farwater-swing` 21/21、`desktop-quality-guard` 13/13、`build:prod` 通过；图三/图五指定机位与完整真 GPU `npm run verify` 待复验。
+
+### 2026-12-25 · 后台仿真冻结：隐藏标签不再推进步进时钟
+
+修正 `frameWork()` 在 `pageHidden` 早退之前调用 `stepSim(rawDt)` 的顺序。原代码在隐藏标签仍收到节流 rAF 时会推进 `simTime` / 风钟，与“后台不推进仿真”的既有生命周期契约冲突。先扩展 mobile lifecycle guard 复现（iPhone 13 6.483→6.583、Pixel 7 6.767→6.867），再把 hidden 判定前移；修复后两种模拟设备在 1.5s 隐藏观测期间仿真钟不变，移动生命周期门 52/52 通过。证据见 `docs/gate-evidence/background-sim-freeze-20261225.md`。
+
+### 2026-12-25 · 低分辨率像素密度封顶：高 DPR 屏幕最多 2x
+
+在 `00a-quality` 增加共享的纯函数像素上限，`02-scene` 的初始渲染与 `11j-quality` 的 AA/QOS 共同使用；大屏仍继续受画质像素预算约束。设备 DPR=3 的 390×664 inspector 移动模拟从 1170×1992 绘制缓冲降为 780×1328，画布像素减少 55.6%，保留设备档 1.0–1.25x 超采样。补充纯函数边界测试与 inspector 同机证据（entropy、edge、luminance contrast 基本不变）；`unit:core` 391、AA progressive guard 50 项通过。真手机观感/热量尚待实机复验。
+
+### 2026-12-25 · 质量评估交接：画质、交互、空间规则与效率路线图
+
+新增 [docs/QUALITY-IMPROVEMENT-HANDOFF.md](docs/QUALITY-IMPROVEMENT-HANDOFF.md)，记录现场观测、证据限制、分阶段任务、验收门槛与接手 AI 审查清单。canvas inspector 后续用本机缓存 Chromium 成功采到真实 GPU 的 DPR3 移动模拟；发现画布 3x 渲染并不需要用满像素预算，遂完成共享 2x cap。真手机与全量 verify 留作下一轮复验。隔离清单清空与测试覆盖变更见下一条。
+
+### 2026-12-25 · 隔离门复核：14 条真 GPU 全量已通过，清空隔离清单
+
+依据 `docs/STATUS.md` 记录的 2026-12-18 真 GPU 全量结果，原隔离清单中的 14 条浏览器 logic 门均通过、没有一条被报告为 ⏸；按既定规则从 `probe/_quarantine.mjs` 销账，并把失败表现保留为 STATUS 历史记录。此次未改门判据或阈值；当前不再隔离新门。
+
 ### 2026-12-25 · 硬化批次一百零六至一百零八：`11p`/`11q`/`11r` 三卷搬出，`11-loop` 736 行、模块债与函数债清零
 
 把 `11-loop.js` 剩余三段原样搬出（逐行原文，依赖经 getter ctx 注入）：① `11p-postcard-preview.js`（大屏留影浮层 `showFramePreview`/`hideFramePreview` + `createPostcards` 实例与包装 + 演示动线 `HOOKS.demo*` 全部登记）；② `11q-pond-pointer.js`（点击水面投石问路 + 拖拽划水 pointer 链，`createTapTracker` 与 `_pondTap/_pondRay`）；③ `11r-koi-tune.js`（`KOI_BREACH`/`KOI_CRUISE_MUL`/`KOI_BODY_PIVOT`/`TURTLE_WAKE*` 常量与 `setKoiBreachConfig/setTurtleWake/resetTurtleWakeStats` 权威开关）。`11-loop.js` 972→736 行（≤800）；`11n-boot-warm.js` 的暖机/首屏分段改为模块级导出 + `setBootCtx`（`initBootWarm` 440 行入限）。`probe/module-size-guard.mjs` 的 `11-loop` 台账条目销账（模块债 2→0、函数债 0）。

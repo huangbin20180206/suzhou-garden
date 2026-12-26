@@ -46,6 +46,19 @@ export function pickTier({ gpuName = '', userAgent = '', maxTouchPoints = 0 } = 
   return arc || HIGH_RE.test(gpu) ? 'high' : 'mid';
 }
 
+export const MAX_RENDER_PIXEL_RATIO = 2;
+/* 像素预算再加固定 2x 采样上限：保留超采样收益，不让高 DPR 小屏白白按 3x/4x 渲染。 */
+export function pixelRatioLimit(width, height, pixelBudget){
+  const area = Math.max(1, Number(width) * Number(height) || 0);
+  const budget = Number.isFinite(pixelBudget) && pixelBudget > 0 ? pixelBudget : area;
+  return Math.min(MAX_RENDER_PIXEL_RATIO, Math.max(0.5, Math.sqrt(budget / area)));
+}
+export function pixelRatioForBudget(deviceDpr, supersample, width, height, pixelBudget){
+  const device = Number.isFinite(deviceDpr) && deviceDpr > 0 ? deviceDpr : 1;
+  const sample = Number.isFinite(supersample) && supersample > 0 ? supersample : 1;
+  return Math.min(Math.max(device, sample), pixelRatioLimit(width, height, pixelBudget));
+}
+
 /* ── 调试接口是否展开（2026-10-30 · 架构收口）───────────────────────────────
    `window.__garden` 挂着 100+ 个内部对象与后门（setXxx），是门禁的唯一驱动面，
    不能删；但线上不该让任何人从控制台改场景状态。
