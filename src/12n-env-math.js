@@ -5,7 +5,7 @@ import { mainLightDir } from './12h-solar.js';
 import { waterSurface, MAT, HALL_GLOW, DISTANT_MATS } from './01-materials.js';
 import { skyMesh, rainbowMesh, scene, lumOf, ENV_BAKE_LUM, renderer } from './02-scene.js';
 import { dragonflies, setPerchShowOK, swimTurtles, geese, GOOSE } from './08-assemble.js';
-import { sun, fitShadowCamera, amb, fill, hemiLight } from './09-lights.js';
+import { sun, fitShadowCamera, amb, fill, FILL_HOME, hemiLight } from './09-lights.js';
 import { bloom, gtaoPass, gradePass } from './10-post.js';
 import { gust } from './2b-wind.js';
 import { SEASON_TINT_MATS, seasonMixUniform, seasonMeshCache, applyPresence, applyGLBSeason, collectSeasonGLB, willowLeafInsts, bambooLeafInsts, snowTintUniform } from './12f-season.js';
@@ -13,6 +13,22 @@ import { _lampVol, _groundSplashMat, lanternMat, worldLights } from './12d-lante
 import { bananaDryUniform } from './06m-banana.js';
 
 export const MOON_LIGHT = new THREE.Color(0xC9D8F2);
+const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
+const NIGHT_STONE_MATS = [MAT.taihuHero, MAT.taihuLobe, MAT.taihuLobeDark];
+const FILL_NIGHT = new THREE.Vector3(-18, 16, 28);
+function applyNightStoneRelief(p){
+  if (FEST_LOOK_LEGACY){ fill.position.copy(FILL_HOME); return; }
+  const nightK = Math.max(0, Math.min(1, p.starAmount || 0));
+  const festK  = Math.max(0, Math.min(1, p.festivalShow || 0));
+  const fk = Math.max(0, Math.min(1, (nightK - 0.20) / 0.65));
+  fill.position.lerpVectors(FILL_HOME, FILL_NIGHT, fk * fk * (3 - 2 * fk));
+  const boost  = 1 + nightK * 1.6 + festK * 1.0;
+  for (const m of NIGHT_STONE_MATS){
+    if (!m) continue;
+    if (m.userData.baseEnvMapI === undefined) m.userData.baseEnvMapI = m.envMapIntensity;
+    m.envMapIntensity = m.userData.baseEnvMapI * boost;
+  }
+}
 export const SUN_LIGHT_D = 68;
 export const _sunTrue = new THREE.Vector3();
 export const _tmpV = new THREE.Vector3();
@@ -270,6 +286,7 @@ export function applyEnvLighting(p){
     if (m.userData.plumBaseEI === undefined) m.userData.plumBaseEI = m.emissiveIntensity;
     m.emissiveIntensity = m.userData.plumBaseEI * plumK;
   }
+  applyNightStoneRelief(p);
 }
 
 export function applyEnvSkyAndGrade(p, state){

@@ -72,6 +72,8 @@ world.add(deferRoot);
 const bootJobs = [];
 /* polish11 · HOT-7：装配批的时间预算（毫秒）。32ms = 前台提升值；探针驱动 / 后台标签页 /
    `?bootbudget=N` 都回到 24ms 基线（见下方 step() 的注释）。 */
+const HAS_BOOT_BUDGET = (() => { try { return /[?&]bootbudget=\d/.test(location.search); } catch { return false; } })();
+const DEFER_BATCH_SEQ = (() => { try { return /[?&]deferbatch=seq(?:&|#|$)/.test(location.search); } catch { return false; } })();
 const BOOT_BUDGET_MS = (() => {
   let s = '';
   try { s = location.search; } catch { /* 无 location */ }
@@ -175,7 +177,8 @@ export function runDeferredBoot(){
          ⚠️ 只在"前台 + 非门禁驱动"时提：探针/后台标签页仍用 24ms ——
             门禁量的"每帧至少推进一批"这条不变量不受影响，且自动化环境的主线程不该被占太久。
          逃生口 `?bootbudget=24` 回到旧值（任意数字都认，便于对照测量）。 */
-    const budget = BOOT_BUDGET_MS;
+    const curtainUp = typeof document !== 'undefined' && !document.getElementById('loading')?.classList.contains('done');
+    const budget = (!DEFER_BATCH_SEQ && !HAS_BOOT_BUDGET && curtainUp) ? 2400 : BOOT_BUDGET_MS;
     const t0 = performance.now();
     do { runOne(); } while (i < bootJobs.length && performance.now() - t0 < budget);
     if (i >= bootJobs.length){ finish(); return; }

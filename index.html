@@ -971,7 +971,7 @@
        这里只剩"锚点之外"的排布（stats 让位、字幕上浮）。
        ⚠️ 不要在窄屏重新给 #env 加 left+right+padding —— 那是"拉满整条的横条面板"时代的写法，
           现在 #env 是 48px 的方印锚点，拉满会让方印变成一条通栏。 */
-    #stats{right:10px;top:10px;bottom:auto;font-size:10px;max-width:calc(100vw - 20px)}
+    #stats{right:10px;top:34px;bottom:auto;font-size:10px;line-height:1.45;max-width:calc(100vw - 20px)}
     #hud{left:12px;top:10px}
     #hud h1{font-size:16px;letter-spacing:.2em}
     #hud h1::after{width:15px;height:15px;font-size:9px;margin-left:5px}
@@ -1016,7 +1016,7 @@
   @media (max-width:768px),(hover:none){
     #hud{ left:max(12px, calc(env(safe-area-inset-left, 0px) + 6px)); top:max(10px, calc(env(safe-area-inset-top, 0px) + 4px)); }
     #env{ left:max(10px, calc(env(safe-area-inset-left, 0px) + 6px)); bottom:max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px)); }
-    #stats{ right:max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); top:max(10px, calc(env(safe-area-inset-top, 0px) + 4px)); bottom:auto; }
+    #stats{ right:max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); top:max(34px, calc(env(safe-area-inset-top, 0px) + 28px)); bottom:auto; }
     #caption{ bottom:auto; top:max(64px, calc(env(safe-area-inset-top, 0px) + 54px)); }
     #see-lantern{ right:max(10px, calc(env(safe-area-inset-right, 0px) + 6px)); bottom:max(74px, calc(env(safe-area-inset-bottom, 0px) + 64px)); }
     /* 速览条窄屏改钉左下（见 11c-ux 的窄屏规则）：这里要把桌面那组 top/right 复位，否则会盖掉它。 */

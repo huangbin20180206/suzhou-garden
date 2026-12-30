@@ -751,12 +751,24 @@ export function timeLabelNow(){
    12-env → 12a / 12c / 12d / 12e）。⚠️ 只有 composeEnv 调它，本模块不导出。 */
 const _FEST_WARM = new THREE.Color(0xFFC890);
 const _FEST_FOG  = new THREE.Color(0x3A2A20);
+const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
+const _FEST_HEMI_GND = new THREE.Color(0x4E3928);
+const _FEST_FILL     = new THREE.Color(0xB89878);
+const _FEST_AMB      = new THREE.Color(0x3E4658);
 function applyFestivalTo(p){
   p.exposure *= 1.08;                                   // 暖光曝光提升（计划书原文）
   p.bloomStrength = Math.min(0.68, p.bloomStrength * 1.12);   // 辉光加一档（阈值 0.90 不动 ⇒ 不炸死白）
   p.grade.split = Math.min(0.55, p.grade.split + 0.05);
   p.grade.warm.lerp(_FEST_WARM, 0.55);                  // 高光更暖（灯笼红光弥漫）
   p.fogColor.lerp(_FEST_FOG, 0.45);                     // 夜雾里带一点灯会的暖
+  if (!FEST_LOOK_LEGACY){
+    p.hemiGround.lerp(_FEST_HEMI_GND, 0.78);            // 池面河灯与满园灯火的暖底反弹
+    p.hemiIntensity = Math.min(0.48, p.hemiIntensity * 1.45);
+    p.ambColor.lerp(_FEST_AMB, 0.45);
+    p.ambIntensity = Math.min(0.45, p.ambIntensity * 1.18);
+    p.fillColor.lerp(_FEST_FILL, 0.65);
+    p.fillIntensity = Math.min(0.48, p.fillIntensity * 2.50);
+  }
 }
 
 /* 硬化批十二：叠加特效门控 / 自然节拍 / 余韵状态机（原 L975–1430）整簇已搬去 12k-gates.js；门面约束：import 后 export 同一批绑定，不写 export … from。 */

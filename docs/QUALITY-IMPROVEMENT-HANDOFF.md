@@ -1,4 +1,4 @@
-<!-- status: active · last-verified: 2026-12-25 · owner: Hark -->
+<!-- status: active · last-verified: 2026-12-30 · owner: Hark -->
 
 # 画质、交互、物理逻辑与效率：评估及执行交接
 
@@ -98,6 +98,8 @@
 一批只做一个行为或性能主题；跨批可在阶段间停。任何超过 2 分钟的完整浏览器门串行独占运行。
 
 ## 5. 本轮已实施与回归
+
+- **2026-12-30 产品化推进已落地（零画质妥协版 + 夜游灯会画质精修）**（详见 [gate-evidence/product-quality-20261230.md](gate-evidence/product-quality-20261230.md)）：完成生产态 `dist/` 真实 GPU（Intel Iris Xe / D3D11）剖析与 8 机位实机截图审阅；确认 12-25/26 花圃花茎/铺地/漏窗、冬季远香堂主厅屋面覆雪与瀑布底部雾带无暗框。按“高画质绝不妥协”撤回初版主通道卵石减面与 QoS L3/L4 减叶/降频，改为仅削不可见浪费：驳岸卵石主通道保留 100% 原版高模（534,368 tris），仅在 `384×229` 折射 RT 内临时换低模代理（折射 pass −71.6%，同帧主画面平均绝对 RGB 差 `0.0056/255`）+ 池塘出视锥跳过折射（花圃/马厩 0/18 次），同时保留遮罩期延迟装配合批与园签横屏 0 重叠/防透底/安全区/焦点环，并修复生产态移动端 `#stats` 与 `#hud` 重叠（390×844 / 375×812 均 0 重叠）。随后完成夜游灯会纯增益精修（`?festlook=legacy` 可回退）：修复 `wallRedMat` `vertexColors` 漏开导致的金盖失效，烘焙树挂/壁挂灯 3D 丝绢渐晕并收束为古典上元暖五色，夜间将无阴影 `fill` 平滑转至南侧配合暖底反弹与太湖石 PMREM 抬升（前景核心石身均值 `3.09 → 8.03`、中位 `1.14 → 7.14`，全帧 `nearWhitePct 0%`）；首轮 14/14 门禁、夜游灯会 8/8 门禁（`festival-guard` 23/23、`festival-lanterns-guard` 19/19、`lampvol-guard` 47/47、`night-sky-guard` 16/16、`stone-audit` 16/16、`pmrem-env-guard` 19/19、`layout-fingerprint` 2/2、`smoke` 57/57）与 52/52 纯 node 门全绿（`buildHash 6bb1a888be`）。真机 iOS/Android 触控温控与发版前全量 `npm run verify` 仍待安排。
 
 - **已实施的性能优化**：`00a-quality` 统一 `MAX_RENDER_PIXEL_RATIO=2` 与像素预算 cap；`02-scene.pixelRatioForTier` 基础渲染、`11j-quality` 的 AA/QOS clamp 共用。DPR3 移动模拟的 canvas buffer 由 2.33M 降到 1.04M 像素（−55.6%），两张默认启动态 inspector 截图的 entropy / edge / luminance contrast 基本不变；纯函数测试通过。代价是高 DPR 小屏不再输出 3x/4x 画布，可能略软，真实手机需再确认。
 - **已实施的空间/生命周期改进**：将 `frameWork()` 的 `pageHidden` 早退移到 `stepSim(rawDt)` 前，隐藏页不再推进固定步长仿真/风钟。新增手机生命周期断言，先红复现再修；iPhone 13 / Pixel 7 模拟各自 hidden+pagehide 1.5s 内 simTime 不变，之后触控恢复正常。详细结果见 [background-sim-freeze-20261225.md](gate-evidence/background-sim-freeze-20261225.md)。

@@ -132,6 +132,11 @@ export const REFRACT_ON = (()=>{ try { return !/[?&]refract=0/.test(location.sea
 const PBOX = { minX: -16.4, maxX: 16.4, minZ: -6.8, maxZ: 12.8 };
 const PBW = PBOX.maxX - PBOX.minX, PBD = PBOX.maxZ - PBOX.minZ;
 const REFRACT_CLEAR = 0x1C2E29;        // 包围盒外缘的深水底色（边缘扭曲采样会带到）
+const BANK_ROCK_HI = (() => { try { return /[?&]bankrock=hi(?:&|#|$)/.test(location.search); } catch { return false; } })();
+const REFRACT_CULL = (() => { try { return !/[?&]refractcull=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+const _bankRockSwaps = [], _refractFrus = new THREE.Frustum(), _refractProj = new THREE.Matrix4();
+const _pondBox3 = new THREE.Box3(new THREE.Vector3(PBOX.minX, -2, PBOX.minZ), new THREE.Vector3(PBOX.maxX, 1, PBOX.maxZ));
+let _refractCulled = false;
 
 export function markUnderwater(root){
   if (!root) return;
@@ -165,17 +170,8 @@ function setupRefraction(water){
 }
 
   const _clearColor = new THREE.Color();
-/* polish11 · HOT-4（2026-12-08）：折射 pass 的静止节流。
-   现状是**每帧**把水下层（池底 + 锦鲤 + 泳龟 + 水草）整场景再渲一遍。池底是动画内容，
-   跳过一帧的代价是"水下动了一帧的延迟"——本文件上方注释已经接受过这个口径
-   （"水面用的是上一帧的池底贴图 —— 鱼游得慢，一帧延迟肉眼无感"）。
-   ⇒ 主相机静止时把刷新降到每 REFRACT_STATIC_EVERY 帧一次；**相机一动立刻恢复每帧**。
-   ⚠️ 不节流的情形（任何一条成立就每帧刷）：
-     · 首帧 / 上下文恢复后（refractReady=false，水下一片空贴图不能留）；
-     · 相机在动（视差一变，斜角采样下的池底会明显拖影）；
-     · 门禁把 waterBusy 打开时（探针要量实时画面）。
-   （环境过渡期用相机判据就够了：开烟花/换季/拖时辰都会动相机或由 waterBusy 接管；
-     而纯光照过渡下池底贴图的可见差异远小于一帧延迟本身，不做额外判据以免白开。） */
+/* polish11 · HOT-4（2026-12-08）：折射 pass 静止节流。主相机静止时每 REFRACT_STATIC_EVERY 帧刷一次；
+   首帧 / 恢复后（refractReady=false）、相机移动、或 HOOKS.waterBusy 时每帧必刷。 */
 const REFRACT_STATIC_EVERY = 3;
 let _reflTick = 0;
 let _refractPrevCam = null;
@@ -199,7 +195,13 @@ export function renderRefraction(){
   /* 节流：相机静止 ⇒ 每 REFRACT_STATIC_EVERY 帧刷一次；否则每帧刷。判据见上方长注释。 */
   const still = _mainCamStill();
   const busy = HOOKS.waterBusy?.() === true;
-  const throttled = refractReady && still && !busy;
+  if (refractReady && !busy && REFRACT_CULL){
+    _refractProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _refractFrus.setFromProjectionMatrix(_refractProj);
+    if (!_refractFrus.intersectsBox(_pondBox3)){ _refractCulled = true; return; }
+  }
+  const throttled = refractReady && still && !busy && !_refractCulled;
+  _refractCulled = false;
   if (throttled && (_reflTick % REFRACT_STATIC_EVERY) !== 0){ _reflTick++; return; }
   _reflTick++;
   /* 与 Reflector 同一套保存/还原：渲完贴图把渲染器状态原样放回去。
@@ -215,8 +217,10 @@ export function renderRefraction(){
   renderer.setClearColor(REFRACT_CLEAR, 1);
   renderer.setRenderTarget(refractRT);
   renderer.state.buffers.depth.setMask(true);
+  if (!BANK_ROCK_HI) for (const b of _bankRockSwaps) b.inst.geometry = b.lo;
   try { renderer.render(scene, refractCam); }
   finally {
+    if (!BANK_ROCK_HI) for (const b of _bankRockSwaps) b.inst.geometry = b.hi;
     renderer.setRenderTarget(prevTarget);
     renderer.setClearColor(_clearColor, prevClearAlpha);
     renderer.shadowMap.autoUpdate = prevAuto;
@@ -242,6 +246,7 @@ export function invalidateWaterAfterContext(){
     refractReady = false;
     _refractPrevCam = null;          // 恢复后按"首帧"处理：下一步必刷，且重新取相机快照
     _reflTick = 0;
+    _refractCulled = false;
     if (waterSurface) waterSurface.material.uniforms.uRefractOn.value = 0;
     out.refract = true;
   }
@@ -438,32 +443,17 @@ function pondBankRing(g){
   g.add(bank);
 }
 
-/* 太湖石驳岸：沿池边实例化圆润河石（水流冲刷感，非棱角）
-   ── 2026-09-26 重做（依据近景实拍诊断，outputs/_diag/bank-rocks-audit）──────
-   旧版三个问题，都在近景（3m）下看得见：
-   ① **轮廓太尖、读作碎石**：Icosahedron(r=1, detail=1/2) 只有 20~80 面，
-      再叠 rr(0.9,1.12) 的强扰动 ⇒ 低模尖锐面在 3m 处看得一清二楚，就是"施工碎石"的来源。
-      换成 Sphere(1, 14, 10) / Sphere(1, 12, 9) / Icosahedron(1, 2)，
-      扰动幅度收窄到 rr(0.94, 1.07) —— 轮廓圆润，保留"水流冲刷的河石"而非"碎石"。
-   ② **反光过白**：色相亮度 HSL lightness 0.4~0.66 正午被打到中位亮度 66（水面 129），
-      在水边读成一片灰白。汀步石当年就是同一问题，压到 0.28~0.54 才解决。
-      这里同口径压到 0.30~0.48（比汀步略深：驳岸石体积大，压太狠会读成黑岩）。
-   ③ **出水过高**：旧版 y ∈ [-0.28, +0.12]、竖向缩放 0.6~1.0 ⇒ 有一半石头
-      露出水面一截，池边读成一排"立着的石块"。压到 y ∈ [-0.34, -0.02]、竖向 0.5~0.75
-      ⇒ 只露低矮的背脊，接近真实汀岸的"卧石"。
-   ⚠️ **尺寸不要放大**（实测踩坑）：试过把 s 从 0.26~0.52 放大到 0.48~0.88 并把步距 2→4，
-      结果贴岸实例数从 80 涨到 321~427（每块跨更长岸线 ⇒ 覆盖率翻倍），
-      近景反而更挤、读成一条黑岩带。体积问题靠**形状**（圆润）解决，不靠放大。 */
+/* 太湖石驳岸：沿池边实例化圆润卧石（水流冲刷感）。
+   2026-09-26 要点（勿回退）：轮廓圆润而非低模碎石；色相亮度压到 0.30~0.48 防正午泛白；
+   y ∈ [-0.34,-0.02]、竖向 0.5~0.75 作低矮卧石；尺寸与步距 2 不放大（放大反而更挤）。
+   主/反射/阴影保留原版高模；384×229 折射 pass 临时换低模代理（?bankrock=hi 回高模）。 */
 export function makeBankRocks(){
   const geos = [
     new THREE.SphereGeometry(1, 14, 10),        // 圆润主体（水流冲刷的卵石感）
     new THREE.IcosahedronGeometry(1, 2),        // 略带回棱的次体，破除"全是球"的规整
     new THREE.SphereGeometry(1, 10, 7),         // 小体量填充
   ];
-  /* polish10b（2026-12-07）：旧版逐顶点各自乘 rr(0.94,1.07) 与 rr(0.62,0.80) ——
-     相邻顶点的竖向压扁系数能差 30%，表面成锯齿；Sphere 的 UV 接缝与 Icosahedron(非索引)的
-     面缝还会各抖各的而裂开 ⇒ 近景读作"一堆碎灰片"。现在：rr 照旧空转同样次数（全局流不漂），
-     形状改由 weldErodeStone 焊合后按方向做平滑溶蚀（压扁取旧区间中值 0.71）。?boulder=ico 回旧。 */
+  /* polish10b：旧版逐顶点随机扰动会撕开接缝；保留 rr 空转以防全局流漂移，改用焊合溶蚀（?boulder=ico 回旧）。 */
   geos.forEach((g, gi)=>{
     const p = g.attributes.position;
     if (BOULDER_LEGACY){
@@ -481,6 +471,11 @@ export function makeBankRocks(){
     geos[1] = weldErodeStone(new THREE.IcosahedronGeometry(1, 7),  { seed: 42, amp: 0.13, freq: 2.0, ySq: 0.71 });
     geos[2] = weldErodeStone(new THREE.SphereGeometry(1, 18, 12), { seed: 43, amp: 0.08, freq: 1.4, ySq: 0.71 });
   }
+  const loGeos = !BOULDER_LEGACY && !BANK_ROCK_HI ? [
+    weldErodeStone(new THREE.SphereGeometry(1, 10, 7), { seed: 41, amp: 0.09, freq: 1.6, ySq: 0.71 }),
+    weldErodeStone(new THREE.IcosahedronGeometry(1, 2), { seed: 42, amp: 0.13, freq: 2.0, ySq: 0.71 }),
+    weldErodeStone(new THREE.SphereGeometry(1, 8, 6),  { seed: 43, amp: 0.08, freq: 1.4, ySq: 0.71 }),
+  ] : null;
   const buckets = geos.map(()=> []);
   const N = POND_PTS.length;
   for (let i = 0; i < N; i += 2){             // 步距保持 2（实测放大尺寸时改 3/4 都会更挤）
@@ -514,6 +509,7 @@ export function makeBankRocks(){
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     group.add(inst);
+    if (loGeos) _bankRockSwaps.push({ inst, hi: geos[gi], lo: loGeos[gi] });
   });
   /* 驳岸石入折射层：jitter 取 0.86~1.06（岸线内外摆动）× y 取 -0.28~+0.12，
      所以**约三分之一落在岸线内侧、石体下半截真的沉在水里**（最深约 1m）。

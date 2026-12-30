@@ -13,7 +13,9 @@ export const budMeshes = [];
 /* 凋谢花的网格清单（2026-10-08）：与花苞同理，显式暴露给探针/门禁（别让它去 traverse 猜）。 */
 export const witheredMeshes = [];
 /* 材质：MeshBasic + toneMapped:false —— 自发光色直接进 bloom，不吃光照也不被色调映射压暗。 */
+const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(location.search); } catch { return false; } })();
 export const TREE_LANTERN_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false,
+                                                            vertexColors: !FEST_LOOK_LEGACY,
                                                             transparent: true, opacity: 0.95,
                                                             depthWrite: false });
 export const MATB = { treeLantern: TREE_LANTERN_MAT };

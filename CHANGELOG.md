@@ -17,6 +17,25 @@
 
 ## [Unreleased]
 
+### 2026-12-30 · 夜游灯会画质精修（零新光源 / 零新 draw call）：前景立峰暗部层次 / 挂灯丝绢立体感与古铜金盖修复
+
+基于 `feat/product-quality-20261230` 继续推进纯增益画质打磨（统一逃生口 `?festlook=legacy`）：
+
+- **修复围墙红灯笼金盖失效与挂灯 3D 丝绢渐晕**（`src/06c-organs.js`、`src/06o-peach-tree.js`、`src/12c-festival.js`）：`wallRedMat` 此前漏设 `vertexColors: true` 导致金盖/红身顶点色未生效，现补齐 `vertexColors` 并改用暖白 `instanceColor` 抖动保住真红与古铜金；树挂花灯与围墙红灯笼统一烘焙 3D 丝绢渐晕（暖芯→暗檐 + 骨棱 + 古铜金/暗木盖 + 不发光麻绳），花灯色板收束为古典上元暖五色（朱橘/杏金/桃绯/鹅黄/榴红），柳/紫藤挂灯加轻微尺度起伏。
+- **夜游灯会前景立峰暗部补光与层次雕刻**（`src/12a-presets.js`、`src/12n-env-math.js`）：夜间随 `starAmount` 将现有无阴影 `fill` 补光从北侧 `FILL_HOME` 平滑转至南偏西侧 `FILL_NIGHT(-18,16,28)`，灯会 look 层抬升暖底反弹（`hemiGround` / `fillColor` / `fillIntensity`）并柔和抬升夜间太湖石 PMREM `envMapIntensity`（白天逐位不变，零新光源、零新 shader）。真 GPU 同机位 A/B（`dist/`，`buildHash 6bb1a888be`）：前景核心石身均值 `3.09 → 8.03`（2.6×）、中位 `1.14 → 7.14`（6.3×）、对比 `2.00 → 6.71`（3.4×），`hero` 近景 `p50 20.93 / contrast 23.20` 清晰无过曝，全帧均亮 `13.33 → 15.97`、`nearWhitePct 0.0000%`。
+- 验证：`festival-guard`（23/23）、`festival-lanterns-guard`（19/19，同态夜增量 `min=+8`）、`lampvol-guard`（47/47）、`night-sky-guard`（16/16）、`stone-audit`（16/16）、`pmrem-env-guard`（19/19）、`layout-fingerprint`（2/2，零漂移）、`smoke`（57/57）及纯 Node 套件全绿；详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
+### 2026-12-30 · 产品化质量推进（零画质妥协版）：卵石折射专用代理 / 池塘出视锥跳过折射 / 遮罩期装配合批 / 移动端重叠修复
+
+基于 `chore/governance-20261217` 新建本地分支 `feat/product-quality-20261230`，按「**高画质绝不妥协，只削肉眼完全看不到的浪费**」原则撤回初版主通道卵石减面与 QoS L3/L4 减叶/降频，落地四项零画质损失优化与移动端布局修复（均附逃生口，0 体量债）：
+
+- **驳岸卵石折射专用低模代理**（`src/05-water.js`，逃生口 `?bankrock=hi`）：主画面 / 反射 / 阴影 / AO 保留 100% 原版高模焊合卵石（`Sphere(26,16) / Ico(7) / Sphere(18,12)`，534,368 tris），仅在 `384×229` 折射 RT 内临时切换低模代理并在 `finally` 首行还原；折射 pass 631,480 → 179,332 tris（−71.6%，卵石自身 −84.6%），同帧纯几何 A/B 主画面平均绝对 RGB 差仅 `0.0056 / 255`（`>16` 像素 `0.0000%`）。
+- **池塘出视锥跳过折射**（`src/05-water.js`，逃生口 `?refractcull=0`）：`renderRefraction()` 先以池塘包围盒判定主相机视锥，花圃/马厩等池塘不在画面内视角直接跳过折射 RT（0/18 次，−100%），切回主景立即恢复。
+- **撤回 QoS L3/L4 减叶与折射降频**：`00a-quality` / `11j-quality` / `12-env` / `12f-season` / `12n-env-math` 与 `probe/unit-pure.mjs` 完整还原至 `HEAD`，保证全档位保持 100% 树叶丰度与折射刷新率。
+- **遮罩期延迟装配合批**（`src/08-assemble.js`，逃生口 `?deferbatch=seq`）：`#loading` 遮罩未收起且未显式指定 `?bootbudget=` 时提升单拍批预算至 `2400ms`，减少 32 批延迟 JS 装配期间的整帧空等。
+- **园签横屏与生产态移动端 `#stats` 零重叠修复**（`src/11f-yuanqian.js`、`index.html`）：园签提层 `z-index: 12`、`body.yq-open` 隐藏 `#see-lantern` 防透底、补齐横屏布局（`barOverlapPx: 0`、留白 `8px`）与 `safe-area-inset-*` / `44px` 命中区 / `:focus-visible` / `prefers-reduced-motion`；窄屏 `#stats` 下移至 `top: 34px; line-height: 1.45`（安全区 `max(34px, calc(env(safe-area-inset-top, 0px) + 28px))`），消除生产非调试态两行触屏提示与左上 `#hud` 的重叠（390×844 / 375×812 均 `hudStatsOverlapPx2: 0`、`statsCaptionOverlapY: 0`）。
+- 证据与验证：详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)；14/14 目标浏览器门禁、`check`、`unit`、`audit`、`module-size-guard`（0 模块债 · 0 函数债，`05-water.js` 792 行）、`gate-count-sync`、`docs-sentinel`、`verify-all --kind=node`（52/52）与 `build:prod`（`buildHash 8df9530473`）全绿。
+
 ### 2026-12-25 · 观感五连修（老黄截图）：主厅屋顶积雪 / 花圃裸杆 / 瀑布矩形暗框
 
 老黄以五张截图报了观感问题，逐一定位到代码级根因并修复，每项跑相应门禁验证：

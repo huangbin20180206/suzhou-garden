@@ -52,7 +52,7 @@ function pinsOf(){
 
 const CSS = `
 html.yq-on #ux-scenes{display:none!important}
-#yq{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9;font-family:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
+#yq{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:12;font-family:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
   user-select:none;-webkit-user-select:none}
 #yq .yq-bar{display:flex;align-items:stretch;gap:2px;padding:5px 6px;border-radius:9px;
   background:linear-gradient(180deg,rgba(250,245,232,.93),rgba(238,229,208,.93));
@@ -68,8 +68,8 @@ html.yq-on #ux-scenes{display:none!important}
 #yq .yq-sep{width:1px;margin:6px 3px;background:rgba(120,92,60,.28)}
 #yq .yq-card{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%) translateY(6px);opacity:0;pointer-events:none;
   width:min(520px,calc(100vw - 24px));max-height:min(62vh,560px);overflow:auto;padding:14px 16px 12px;border-radius:10px;color:#2b241b;
-  background:rgba(250,245,232,.96);border:1px solid rgba(120,92,60,.45);box-shadow:0 10px 30px rgba(40,28,14,.28);
-  transition:opacity .18s,transform .18s}
+  background:rgba(250,245,232,.985);border:1px solid rgba(120,92,60,.45);box-shadow:0 10px 30px rgba(40,28,14,.28);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:opacity .18s,transform .18s}
 #yq .yq-card.show{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
 #yq h4{margin:0 0 8px;font-size:15px;letter-spacing:.3em;font-weight:600;display:flex;align-items:center;gap:8px}
 #yq h4 small{font-size:11px;letter-spacing:.08em;font-weight:400;color:#7a6650}
@@ -104,18 +104,32 @@ html.yq-on #ux-scenes{display:none!important}
 #yq input[type=range]{width:100%;accent-color:#b3261e}
 #yq .yq-note{font-size:11px;color:#7a6650;letter-spacing:.04em;margin:2px 0 0}
 #yq.hide,body.demo-on #yq,body.ux-zen #yq{display:none}
+body.yq-open #see-lantern{display:none!important}
+#yq .yq-tab:focus-visible,#yq button.yq-b:focus-visible,#yq button.yq-hero:focus-visible,#yq .yq-dial:focus-visible,#yq .yq-map .pin:focus-visible{
+  outline:2px solid #b3261e;outline-offset:2px}
 @media (max-width:768px),(hover:none){
-  #yq{left:86px;right:8px;bottom:10px;transform:none}
+  #yq{left:max(86px,calc(env(safe-area-inset-left,0px) + 76px));right:max(8px,calc(env(safe-area-inset-right,0px) + 4px));
+    bottom:max(10px,calc(env(safe-area-inset-bottom,0px) + 6px));transform:none}
   #yq .yq-bar{justify-content:space-between}
   #yq .yq-tab{min-width:0;flex:1;padding:6px 2px;min-height:44px}
   #yq .yq-tab span{letter-spacing:.06em;padding-left:0}
-  #yq .yq-card{position:fixed;left:8px;right:8px;bottom:74px;width:auto;transform:translateY(8px);max-height:62vh}
+  #yq .yq-card{position:fixed;left:max(8px,calc(env(safe-area-inset-left,0px) + 4px));right:max(8px,calc(env(safe-area-inset-right,0px) + 4px));
+    bottom:calc(max(10px,calc(env(safe-area-inset-bottom,0px) + 6px)) + 68px);width:auto;transform:translateY(8px);
+    max-height:calc(100dvh - 104px)}
   #yq .yq-card.show{transform:none}
-  #yq button.yq-b{min-height:40px}
+  #yq button.yq-b{min-height:44px}
   #yq .yq-cards{grid-template-columns:repeat(2,1fr)}
   #yq .yq-dial{width:140px;height:140px}
 }
-@media (prefers-reduced-motion:reduce){#yq .yq-card{transition:none}}
+@media (max-height:500px){
+  #yq .yq-card{bottom:calc(max(10px,calc(env(safe-area-inset-bottom,0px) + 6px)) + 74px);
+    max-height:calc(100dvh - 96px);padding:10px 14px 8px}
+  #yq h4{margin:0 0 6px}
+  #yq .yq-row{margin:4px 0 6px;gap:5px}
+  #yq .yq-dial{width:116px;height:116px}
+  #yq .yq-dialinfo em{font-size:18px}
+}
+@media (prefers-reduced-motion:reduce){#yq .yq-card,#yq .yq-tab i{transition:none}}
 `;
 
 const h = (tag, attrs = {}, kids = []) => {
@@ -394,6 +408,7 @@ function open(id, builder){
   proxies.length = 0; dialCur = null; dialInfo = null; hourEl = null; realBtn = null; nearRow = null;   // 卡是每次现搭的：旧卡的代理不再回读
   card.replaceChildren(...builder());
   card.classList.add('show');
+  document.body.classList.add('yq-open');
   for (const [k, b] of tabBtns) b.setAttribute('aria-expanded', k === id ? 'true' : 'false');
   syncAll();
   /* 窄屏：两层面板别叠（与佳境条 revealFloaters 同一个道理） */
@@ -402,6 +417,7 @@ function open(id, builder){
 function close(){
   openId = null;
   if (card) card.classList.remove('show');
+  document.body.classList.remove('yq-open');
   for (const b of tabBtns.values()) b.setAttribute('aria-expanded', 'false');
 }
 export function yuanqianState(){

@@ -18,7 +18,9 @@ import { MAT } from './01-materials.js';
 import { world } from './02-scene.js';
 import { POND_RADII } from './05-water.js';
 import { treeLanternInsts } from './06i-trees.js';
+import { makeTreeLanternGeo, TREE_LANTERN_COLORS } from './06c-organs.js';
 import { TAU, CFG, mulberry32 } from './00-config.js';
+const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(location.search); } catch { return false; } })();
 
 /* ↓ 全部由 12-env.js 的 bindFestival(...) 注入（见文件头；沿用原名字是故意的，搬来的代码零改动） */
 let ENV = null;
@@ -221,24 +223,17 @@ const FEST_WIS_MIN = 1500;          // 紫藤"大藤架"判别阈值（容量）
    其实可以复用，但为了"红灯笼是独立一类"的判读清晰，这里给花灯挂灯单独一份同参材质，
    并登记进 festivalShow 的 presence 表（自发光件不吃季节色，登记只为统一显隐语义）。 */
 const hangFlowerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false,
+                                                    vertexColors: !FEST_LOOK_LEGACY,
                                                     transparent: true, opacity: 0.95, depthWrite: false });
 /* 红灯笼材质：朱红 + 逐实例染色（深红/正红/朱红三档抖动，±12% 亮度）——
    传统壁挂灯笼是成排的，全等亮度会读成"塑料玩具"。 */
 const wallRedMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false,
+                                                  vertexColors: !FEST_LOOK_LEGACY,
                                                   transparent: true, opacity: 0.97, depthWrite: false });
 
-/* 花灯几何：与桃树 makeTreeLanternGeo 同一形制（Lathe 鼓腹 + 上下盖 + 挂绳），
-   只是这里**合并成一份**（桃树那版在 06 里也是合并的，见 makeTreeLanternGeo）。 */
+/* 花灯几何：直接复用 06c 的 makeTreeLanternGeo（桃树 / 柳树 / 紫藤挂灯形制与丝绢渐晕一致）。 */
 function makeHangFlowerGeo(){
-  const body = new THREE.LatheGeometry([
-    new THREE.Vector2(0.026, -0.085), new THREE.Vector2(0.062, -0.062),
-    new THREE.Vector2(0.068,  0.000), new THREE.Vector2(0.062,  0.062),
-    new THREE.Vector2(0.026,  0.085),
-  ], 10);
-  const cap = new THREE.CylinderGeometry(0.030, 0.030, 0.016, 8);  cap.translate(0,  0.090, 0);
-  const base = new THREE.CylinderGeometry(0.030, 0.030, 0.016, 8); base.translate(0, -0.090, 0);
-  const cord = new THREE.CylinderGeometry(0.004, 0.004, 0.10, 4);  cord.translate(0,  0.148, 0);
-  return mergeGeometries([body, cap, base, cord], false) || body;
+  return makeTreeLanternGeo();
 }
 /* 红灯笼几何：直筒微鼓的灯身 + 上下木盖 + 挂绳 + 流苏球。
    ⚠️ 金盖与红身**同属一份几何**（否则要多一个 InstancedMesh = 多一次提交）：
@@ -277,13 +272,31 @@ function makeWallRedLanternGeo(){
   const GOLD = [0.62, 0.40, 0.06];
   const partsVC = parts.map((g, gi) => {
     const gg = g.clone();
-    const n = gg.attributes.position.count;
-    const col = new Float32Array(n * 3);
-    const isGold = (gi === 1 || gi === 2 || gi === 3);        // capT / capB / cord
-    for (let i = 0; i < n; i++){
-      col[i*3]     = isGold ? GOLD[0] : 0;
-      col[i*3 + 1] = isGold ? GOLD[1] : 0;
-      col[i*3 + 2] = isGold ? GOLD[2] : 0;
+    const pos = gg.attributes.position;
+    const col = new Float32Array(pos.count * 3);
+    if (FEST_LOOK_LEGACY){
+      const isGold = (gi === 1 || gi === 2 || gi === 3);        // capT / capB / cord
+      for (let i = 0; i < pos.count; i++){
+        col[i*3]     = isGold ? GOLD[0] : 0;
+        col[i*3 + 1] = isGold ? GOLD[1] : 0;
+        col[i*3 + 2] = isGold ? GOLD[2] : 0;
+      }
+    } else {
+      for (let i = 0; i < pos.count; i++){
+        if (gi === 0){                                          // 朱红灯身：芯暖亮→上下檐沉红 + 12 棱骨影
+          const u = Math.min(1, Math.abs(pos.getY(i)) / 0.132), u2 = u * u;
+          const rib = 0.90 + 0.10 * Math.cos(12 * Math.atan2(pos.getX(i), pos.getZ(i)));
+          col[i*3]     = (1.05 + (0.45 - 1.05) * u2) * rib;
+          col[i*3 + 1] = (0.17 + (0.025 - 0.17) * u2) * rib;
+          col[i*3 + 2] = (0.045 + (0.012 - 0.045) * u2) * rib;
+        } else if (gi === 1 || gi === 2){                       // 上下古铜金盖
+          col[i*3] = 0.58; col[i*3 + 1] = 0.36; col[i*3 + 2] = 0.06;
+        } else if (gi === 3){                                   // 深麻挂绳
+          col[i*3] = 0.06; col[i*3 + 1] = 0.04; col[i*3 + 2] = 0.025;
+        } else {                                                // 朱红流苏
+          col[i*3] = 0.55; col[i*3 + 1] = 0.055; col[i*3 + 2] = 0.022;
+        }
+      }
     }
     gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return gg;
@@ -306,7 +319,7 @@ function makeWallRedLanternGeo(){
        洞口坐标留空（月洞门与漏窗正上方不挂灯）。 */
 const _hangAnchors = { willow: [], wisteria: [], wall: [], built: false };
 export const _hangInsts = [];             // 三份 InstancedMesh（柳花灯/紫藤花灯/红壁灯）
-const FEST_HANG_COLORS = [0xFF6B35, 0xFF8FAB, 0xFFD166, 0x7BD389, 0x6BA8FF];
+const FEST_HANG_COLORS = TREE_LANTERN_COLORS;
 
 function collectWillowHangPts(){
   const out = [];
@@ -435,6 +448,12 @@ function addHangInst(geo, mat, pts, seed, tag, colorFn){
         s1 = new THREE.Vector3(1, 1, 1);
   for (let i = 0; i < pts.length; i++){
     q.setFromAxisAngle(up, jrHang() * TAU);
+    if (tag !== 'wallRed' && !FEST_LOOK_LEGACY){
+      const sc = 0.88 + jrHang() * 0.28;
+      s1.setScalar(sc);
+    } else {
+      s1.setScalar(1);
+    }
     m4.compose(pts[i], q, s1);
     inst.setMatrixAt(i, m4);
     inst.setColorAt(i, colorFn(jrHang));
@@ -456,9 +475,11 @@ export function collectFestivalHangAnchors(){
   _hangAnchors.wisteria = collectWisteriaHangPts();
   _hangAnchors.wall     = collectWallHangPts();
   const flowerCol = (jr) => new THREE.Color(
-    FEST_HANG_COLORS[(jr() * FEST_HANG_COLORS.length) | 0]).multiplyScalar(0.82 + jr() * 0.36);
+    FEST_HANG_COLORS[(jr() * FEST_HANG_COLORS.length) | 0]).multiplyScalar(
+      FEST_LOOK_LEGACY ? (0.82 + jr() * 0.36) : (0.78 + jr() * 0.40));
   const redCol = (jr) => {
-    const c = [0xE02A1C, 0xD0231A, 0xEE3520][(jr() * 3) | 0];
+    const pal = FEST_LOOK_LEGACY ? [0xE02A1C, 0xD0231A, 0xEE3520] : [0xFFEAE0, 0xFFF2E2, 0xFFDCD2];
+    const c = pal[(jr() * 3) | 0];
     return new THREE.Color(c).multiplyScalar(0.88 + jr() * 0.24);
   };
   addHangInst(makeHangFlowerGeo(), hangFlowerMat, _hangAnchors.willow,   20260926, 'willowFlower',   flowerCol);

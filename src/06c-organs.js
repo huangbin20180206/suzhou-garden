@@ -453,13 +453,23 @@ export function makePeachFruitGeo(){
    · 形状：极简灯笼 = 上下两个小盖 + 鼓腹（Lathe），高 ~0.20m、直径 ~0.13m ——
      远看是一串彩点，近看能认出是灯笼；不追求细节（挂满上百盏，细节看不见还白花三角）。 */
 
-export const TREE_LANTERN_COLORS = [
-  0xFF6B35,   // 橙
-  0xFF8FAB,   // 粉
-  0xFFD166,   // 黄
-  0x7BD389,   // 绿
-  0x6BA8FF,   // 蓝
-];
+const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(location.search); } catch { return false; } })();
+
+export const TREE_LANTERN_COLORS = FEST_LOOK_LEGACY
+  ? [
+      0xFF6B35,   // 橙
+      0xFF8FAB,   // 粉
+      0xFFD166,   // 黄
+      0x7BD389,   // 绿
+      0x6BA8FF,   // 蓝
+    ]
+  : [
+      0xFF7432,   // 朱橘
+      0xFFBE4F,   // 杏金
+      0xFF9478,   // 桃绯
+      0xFFE082,   // 鹅黄
+      0xE86352,   // 榴红
+    ];
 
 export function treeLanternColor(rr2){
   const c = TREE_LANTERN_COLORS[(rr2(0, TREE_LANTERN_COLORS.length)) | 0];
@@ -469,20 +479,55 @@ export function treeLanternColor(rr2){
   return new THREE.Color(c).multiplyScalar(k);
 }
 
+function paintPartColor(geo, fn){
+  const pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++){
+    const rgb = fn(pos.getX(i), pos.getY(i), pos.getZ(i));
+    col[i * 3]     = rgb[0];
+    col[i * 3 + 1] = rgb[1];
+    col[i * 3 + 2] = rgb[2];
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
 export function makeTreeLanternGeo(){
-  const body = new THREE.LatheGeometry([
-    new THREE.Vector2(0.026, -0.085),
-    new THREE.Vector2(0.062, -0.062),
-    new THREE.Vector2(0.068,  0.000),   // 鼓腹
-    new THREE.Vector2(0.062,  0.062),
-    new THREE.Vector2(0.026,  0.085),
-  ], 10);
-  const cap = new THREE.CylinderGeometry(0.030, 0.030, 0.016, 8);
+  const prof = FEST_LOOK_LEGACY
+    ? [
+        new THREE.Vector2(0.026, -0.085),
+        new THREE.Vector2(0.062, -0.062),
+        new THREE.Vector2(0.068,  0.000),   // 鼓腹
+        new THREE.Vector2(0.062,  0.062),
+        new THREE.Vector2(0.026,  0.085),
+      ]
+    : [
+        new THREE.Vector2(0.028, -0.085),
+        new THREE.Vector2(0.072, -0.062),
+        new THREE.Vector2(0.078,  0.000),   // 鼓腹
+        new THREE.Vector2(0.072,  0.062),
+        new THREE.Vector2(0.028,  0.085),
+      ];
+  const capR = FEST_LOOK_LEGACY ? 0.030 : 0.034;
+  const body = new THREE.LatheGeometry(prof, 10);
+  const cap = new THREE.CylinderGeometry(capR, capR, 0.016, 8);
   cap.translate(0,  0.090, 0);
-  const base = new THREE.CylinderGeometry(0.030, 0.030, 0.016, 8);
+  const base = new THREE.CylinderGeometry(capR, capR, 0.016, 8);
   base.translate(0, -0.090, 0);
   const cord = new THREE.CylinderGeometry(0.004, 0.004, 0.10, 4);
   cord.translate(0, 0.148, 0);          // 挂绳：连到枝上，灯才是"挂"着的不是"飘"着的
+  if (!FEST_LOOK_LEGACY){
+    paintPartColor(body, (x, y, z) => {
+      const u = Math.min(1, Math.abs(y) / 0.085);
+      const glow = 1.18 - 0.44 * u * u;
+      const rib = 0.90 + 0.10 * Math.cos(10 * Math.atan2(x, z));
+      const v = glow * rib;
+      return [v, v * (0.94 + 0.06 * (1 - u)), v * (0.86 + 0.10 * (1 - u))];
+    });
+    paintPartColor(cap,  () => [0.24, 0.18, 0.13]);
+    paintPartColor(base, () => [0.24, 0.18, 0.13]);
+    paintPartColor(cord, () => [0.16, 0.12, 0.09]);
+  }
   return mergeGeometries([body, cap, base, cord], false) || body;
 }
 /* 已挂上的挂灯网格（12-env 的 applyPresence 按 count 开/关；门禁也读它） */
