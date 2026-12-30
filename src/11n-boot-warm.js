@@ -4,7 +4,7 @@ import { renderer, camera, scene, skyMesh, GPU_TIER, SUPERSAMPLE } from './02-sc
 import { composer, gtaoPass, AO_ENABLED, bloom } from './10-post.js';
 import { waterSurface } from './01-materials.js';
 import { QOS_CTL as QOS, finishRefreshProbe } from './11j-quality.js';
-import { bootMark, BOOT, registry } from './00-config.js';
+import { bootMark, BOOT, registry, HOOKS } from './00-config.js';
 import { bootDonePromise, runDeferredBoot, introActive, demoMaybeAuto, introMaybeAuto } from './08-assemble.js';
 import { prewarmActors, prewarmActorProps } from './16-actors.js';
 import { describe as preloadDescribe, enterBasic as preloadEnterBasic, preloadPhase, slowNotice } from './13-preload.js';
@@ -108,10 +108,23 @@ export function collectWarmBuckets(){
       而合成一条后，每一段的推进都在同一条 bar 上可见（这才是"下载好再开园"的感觉）。
    ⚠️ 文案红线：下载段的文案**不许带 %**（见 13-preload.describe 的说明），
       只有暖编译段才产出 `营 造 中 · <WARM_STAGES 值> <pct>%` —— 那是 loading-guard 认的格式。 */
-const PRELOAD_SHARE = 45;   // 下载段占前 45%，暖编译占后 55%
+const PRELOAD_SHARE = 45;   // 下载段占前 45%，暖编译占 45~86%，延迟装配与预编占 86~100%
+const WARM_END = 86;
+const DEFER_WARM_OFF = (() => { try { return /[?&]deferwarm=0(?:&|#|$)/.test(location.search || ''); } catch { return false; } })();
 const _ldTxt = () => document.querySelector('#loading .ld-text');
 const _ldProg = () => document.querySelector('#loading .ld-prog');
 const _ldNote = () => document.querySelector('#loading .ld-note');
+let _lastProgPct = -1;
+function writeLoadProgress(pct, text){
+  const p = Math.max(_lastProgPct, Math.min(100, Math.round(pct)));
+  const prog = _ldProg();
+  if (prog && p !== _lastProgPct){
+    _lastProgPct = p;
+    prog.style.width = p + '%';
+  }
+  const txt = _ldTxt();
+  if (txt && text !== undefined && txt.textContent !== text) txt.textContent = text;
+}
 
 /* 下载段：把 13-preload 的聚合进度画成 0→45%。
    采样合并由 preloadPhase 保证（≥250ms + 整数百分比去重），这里只负责渲染。
@@ -124,11 +137,8 @@ const _ldNote = () => document.querySelector('#loading .ld-note');
       保留它只为防将来有人在零等待分支里补一次 onTick。 */
 export function setPreloadUI(a){
   if (a && a.silent) return;
-  const prog = _ldProg();
   const pct = Math.min(PRELOAD_SHARE, Math.round(a.pct * PRELOAD_SHARE));
-  if (prog) prog.style.width = pct + '%';
-  const txt = _ldTxt();
-  if (txt) txt.textContent = preloadDescribe(a);
+  writeLoadProgress(pct, preloadDescribe(a));
   const note = _ldNote();
   if (note){
     const s = a.notice || slowNotice();
@@ -140,17 +150,33 @@ export function setPreloadUI(a){
   }
 }
 
-/* 暖编译段：格式与文案**逐字不变**（loading-guard 依赖它）。done/total 仍是桶进度。 */
+/* 暖编译段：格式与文案**逐字不变**（loading-guard 依赖它）。done/total 仍是桶进度。
+   映射到 45%→86%，避免延迟批尚未装配/预编时提前谎报「100% 即 将 开 园」。 */
 export function setWarmUI(done, total){
-  const txt = _ldTxt();
-  const prog = _ldProg();
-  const pct = Math.min(100, Math.round(PRELOAD_SHARE + (done / total) * (100 - PRELOAD_SHARE)));
-  if (prog) prog.style.width = pct + '%';
-  if (txt){
-    const stage = WARM_STAGES[Math.min(WARM_STAGES.length - 1,
-      Math.floor(done / total * WARM_STAGES.length))];
-    txt.textContent = done >= total ? '即 将 开 园' : `营 造 中 · ${stage} ${pct}%`;
-  }
+  const pct = Math.min(WARM_END, Math.round(PRELOAD_SHARE + (done / total) * (WARM_END - PRELOAD_SHARE)));
+  const stage = WARM_STAGES[Math.min(WARM_STAGES.length - 1,
+    Math.floor(done / total * WARM_STAGES.length))];
+  writeLoadProgress(pct, `营 造 中 · ${stage} ${pct}%`);
+}
+
+function setDeferUI(pct, stage){
+  if (document.getElementById('loading')?.classList.contains('done')) return;
+  writeLoadProgress(pct, `营 造 中 · ${stage} ${pct}%`);
+}
+
+function setWarmDoneUI(){
+  writeLoadProgress(100, '即 将 开 园');
+}
+
+function collectRenderablesUnder(root){
+  const out = [];
+  if (!root) return out;
+  root.traverse(o => {
+    if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+    for (let p = o; p && p !== root; p = p.parent) if (p.visible === false) return;
+    out.push(o);
+  });
+  return out;
 }
 
 /* == 静默"先用基础版进入"（2026-09-27 · 用户拍板②）============================
@@ -402,11 +428,27 @@ export function startAfterWarm(){
       console.log('[启动分段] ' + BOOT.marks.map(([n, t]) => n + ' ' + t + 'ms').join(' → ') +
                   ' ｜ 合计 ' + (performance.now() - BOOT.t0).toFixed(0) + 'ms' +
                   (assetFailures ? ' ｜ 资产失败 ' + assetFailures + ' 个' : ''));
+      setDeferUI(90, '植花竹');
+      if (ctx.PERF.warmPar && !DEFER_WARM_OFF){
+        HOOKS.precompileDefer = async (root) => {
+          const list = collectRenderablesUnder(root);
+          if (!list.length) return;
+          setDeferUI(95, '起烟云');
+          await _warmRaf2();
+          ctx.precompiling.v = true;
+          try { await parallelPrecompile('延迟装配', list); }
+          finally { ctx.precompiling.v = false; }
+        };
+      } else {
+        HOOKS.precompileDefer = null;
+      }
       runDeferredBoot();
       /* 再让两帧渲完最后一批的编译，才收层（markBootDone 发信号时最后一帧还没渲染）。 */
       bootDonePromise.then(()=>{
         requestAnimationFrame(()=>{
           requestAnimationFrame(()=>{
+            HOOKS.precompileDefer = null;
+            setWarmDoneUI();
             document.getElementById('loading').classList.add('done');
             /* 开场运镜：loading 层淡出的 0.7s 正好遮住起幅跳切。探针/减弱动效默认不播（?intro=1 强制）。 */
             /* 第 4 批：带分享 hash 打开 ⇒ 先按链接落景（环境走 applyState、机位直接就位），

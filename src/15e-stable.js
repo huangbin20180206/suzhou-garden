@@ -86,7 +86,7 @@ function makeStableBody(g, gy){
      长亮带（还被两榀梁切成几段）—— 亮带边缘是阴影图的阶梯，**镜头一动就闪**。
      真实杂役房的墙是砌到檐口的（通风靠窗，不靠墙顶那道缝），所以把墙加到 `colH + 0.40`
      （顶到屋面线下、被梁枋挡住），洞口消失。 */
-  const wallH = colH + 0.40;
+  const wallH = colH + 0.27;
   const backWall = mesh(box(BX * 2, wallH, 0.24), MAT.wall, { name: 'stableBackWall', cast: true });
   backWall.position.set(0, P0 + wallH / 2, BZ1); g.add(backWall);
   const vent = makeLatticePanel(3.4, 0.72, 5, 2, MAT.woodDark, MAT.latticeBackOut);
@@ -125,9 +125,15 @@ function makeStableBody(g, gy){
      顺带在屋内读成一根**脊檩**（真实木构本来就有）。 */
   const ridge = mesh(box(roofW, 0.34, 0.36), MAT.ridge, { name: 'stableRidge', cast: true });
   ridge.position.set(0, ridgeY - 0.10, (BZ0 + BZ1) / 2); g.add(ridge);
+  const gabH = (BZ1 - BZ0) / 2;
+  const gabSh = new THREE.Shape();
+  gabSh.moveTo(-gabH, 0.20); gabSh.lineTo(gabH, 0.20);
+  gabSh.lineTo(gabH, 0.27); gabSh.lineTo(0, 1.24); gabSh.lineTo(-gabH, 0.27); gabSh.closePath();
+  const gabGeo = new THREE.ExtrudeGeometry(gabSh, { depth: 0.22, bevelEnabled: false });
+  gabGeo.translate(0, 0, -0.11); gabGeo.rotateY(Math.PI / 2);
   for (const sx of [-1, 1]){
-    const gab = mesh(box(0.22, 1.4, BZ1 - BZ0 + 0.2), MAT.wall, { name: 'stableGable', cast: true });
-    gab.position.set(sx * BX, P0 + colH + 0.55, (BZ0 + BZ1) / 2); g.add(gab);
+    const gab = mesh(gabGeo, MAT.wall, { name: 'stableGable', cast: true });
+    gab.position.set(sx * BX, P0 + colH, (BZ0 + BZ1) / 2); g.add(gab);
   }
   return { BX, BZ0, BZ1, P0, plinthTop };
 }

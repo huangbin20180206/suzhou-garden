@@ -114,6 +114,7 @@ function makeFogBank(u, cx, cy, cz, spreadX, spreadZ, n, seed, name, flat = fals
   im.castShadow = false; im.receiveShadow = false;
   im.renderOrder = 6;
   im.name = name;
+  im.userData.aoSkip = true;
   return im;
 }
 export function makeFogBanks(){

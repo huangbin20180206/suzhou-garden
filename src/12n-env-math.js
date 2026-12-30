@@ -14,6 +14,7 @@ import { bananaDryUniform } from './06m-banana.js';
 
 export const MOON_LIGHT = new THREE.Color(0xC9D8F2);
 const FEST_LOOK_LEGACY = (() => { try { return /[?&]festlook=legacy(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
+const MOON_WATER_LEGACY = (() => { try { return /[?&]moonwater=legacy(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : ''); } catch { return false; } })();
 const NIGHT_STONE_MATS = [MAT.taihuHero, MAT.taihuLobe, MAT.taihuLobeDark];
 const FILL_NIGHT = new THREE.Vector3(-18, 16, 28);
 function applyNightStoneRelief(p){
@@ -127,7 +128,9 @@ const { _lapseDefer, _shadowDefer } = deps;
     if (mu.uMoonPhase) mu.uMoonPhase.value = Math.max(0.02, illum);
     if (waterSurface){
       const wu = waterSurface.material.uniforms;
-      if (wu.uMoonDir){ wu.uMoonDir.value.copy(_moonV); wu.uMoonVis.value = vis; }
+      const nk = Math.max(0, Math.min(1, p.starAmount || 0));
+      const wMoon = MOON_WATER_LEGACY ? vis : vis * (nk * nk * (3 - 2 * nk));
+      if (wu.uMoonDir){ wu.uMoonDir.value.copy(_moonV); wu.uMoonVis.value = wMoon; }
     }
     /* ── 晴午太阳波光 → 水面（2026-09-21）：与月光同构，但只补水面不补天空（日轮本就在
        sky shader / 平面反射里）。uSunVis = 白天度 × 日光系数 × 晴天：

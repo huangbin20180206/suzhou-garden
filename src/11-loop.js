@@ -183,6 +183,7 @@ function _collectTextures(){
   return out;
 }
 let _ctxLost = false;
+let _precompiling = false;
 try {
   renderer.domElement.addEventListener('webglcontextlost', () => HEALTH.ctxLost(), false);       // B3 健康计数（只计数）
   renderer.domElement.addEventListener('webglcontextrestored', () => HEALTH.ctxRestored(), false);
@@ -521,7 +522,7 @@ function frameWork(){
   const rawDt = timer.getDelta();        // 真实帧间隔 —— 统计必须用它
   const t = timer.getElapsed();
   frameT = t;
-  if (pageHidden) return;                // 后台：不推进仿真、不渲染（必须在 stepSim 前，否则隐藏标签的 rAF 仍会偷走仿真时间）
+  if (pageHidden || _precompiling) return;                // 后台或延迟并行预编期间：不推进仿真、不渲染
   const dt = stepSim(rawDt);             // 仿真时间（固定步长累加；60fps 下与 rawDt 同值）
   HEALTH.frame(rawDt * 1000);            // B3：可见帧的真实帧间隔（环形缓冲，零分配）
   /* 上下文丢失期间：状态照推（仿真/风/人物都不该冻住），但**不碰 GL**。
@@ -598,6 +599,7 @@ setBootCtx({
   get PERF(){ return PERF; },
   get animate(){ return animate; },
   warmDone: { get v(){ return _warmDone; }, set v(x){ _warmDone = x; } },
+  precompiling: { get v(){ return _precompiling; }, set v(x){ _precompiling = x; } },
 });
 
 /* 暖机失败绝不允许拖死启动（加载页会永久卡住）：报警后按老路径直接进主循环 */

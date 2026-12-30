@@ -220,7 +220,8 @@ export const AO_ENABLED = ACTIVE_QUALITY.ao;
    GTAO 成本翻倍。gtaoRender 闭包按引用读 aoSkipped，补收后自动生效。 */
 const AO_SKIP_MATS = new Set([ MAT.leaf, MAT.leafDeep, MAT.willow, MAT.willowLeaf, MAT.reed,
                                MAT.bambooA, MAT.bambooB, MAT.banana, MAT.wisteria,
-                               MAT.lily, MAT.lotus, MAT.trunk ]);
+                               MAT.lily, MAT.lotus, MAT.trunk,
+                               MAT.distantNear, MAT.distantDeep, MAT.distant, MAT.distantFar ]);
 const aoSkipped = [];
 const _aoSeen = new Set();
 export function collectAOSkip(){

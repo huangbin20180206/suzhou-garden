@@ -13,6 +13,7 @@ const _hoverEl = document.getElementById('hover-label');
 const _hoverRay = new THREE.Raycaster();
 const _hoverNdc = new THREE.Vector2();
 let _hoverX = 0, _hoverY = 0;
+let _hoverSeen = false;
 let _hoverFrame = 0;
 const _HOVER_INTERVAL = 6;
 const _hoverTargets = [];
@@ -90,6 +91,7 @@ function _labelOf(hit){
 function _tickHover(){
   if (!_hoverEl) return;
   if (!_hoverEnabled()){ _hoverEl.classList.remove('show'); return; }
+  if (!_hoverSeen){ _hoverEl.classList.remove('show'); return; }
   if (!_hoverTried){
     _buildHoverTargets(); _hoverTried = true;
     import('./08-assemble.js').then(m => m.bootDonePromise).then(() => {
@@ -129,14 +131,19 @@ function _tickHover(){
   }
   if (!label){ _hoverEl.classList.remove('show'); return; }
   _hoverEl.textContent = label;
-  _hoverEl.style.left = (_hoverX + 14) + 'px';
-  _hoverEl.style.top = (_hoverY - 10) + 'px';
   _hoverEl.classList.add('show');
+  const pad = 8, w = _hoverEl.offsetWidth || 88, h = _hoverEl.offsetHeight || 26;
+  const lx = _hoverX + 14 + w > innerWidth - pad ? _hoverX - w - 14 : _hoverX + 14;
+  const ly = _hoverY - 10 < pad ? _hoverY + 18 : _hoverY - 10;
+  _hoverEl.style.left = Math.max(pad, Math.min(innerWidth - w - pad, lx)) + 'px';
+  _hoverEl.style.top = Math.max(pad, Math.min(innerHeight - h - pad, ly)) + 'px';
 }
 export function initHover(ctx){
   _ctx = ctx;
+  renderer.domElement.addEventListener('pointerleave', () => { _hoverSeen = false; if (_hoverEl) _hoverEl.classList.remove('show'); });
   renderer.domElement.addEventListener('pointermove', (e)=>{
     _hoverX = e.clientX; _hoverY = e.clientY;
+    _hoverSeen = true;
     const r = renderer.domElement.getBoundingClientRect();
     _hoverNdc.set(((e.clientX - r.left) / r.width) * 2 - 1,
                  -((e.clientY - r.top) / r.height) * 2 + 1);

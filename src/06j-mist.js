@@ -202,5 +202,6 @@ export function makeMistField(){
   im.castShadow = false; im.receiveShadow = false;
   im.renderOrder = 6;
   im.name = 'mistField';
+  im.userData.aoSkip = true;
   return im;
 }

@@ -134,6 +134,7 @@ const PBW = PBOX.maxX - PBOX.minX, PBD = PBOX.maxZ - PBOX.minZ;
 const REFRACT_CLEAR = 0x1C2E29;        // 包围盒外缘的深水底色（边缘扭曲采样会带到）
 const BANK_ROCK_HI = (() => { try { return /[?&]bankrock=hi(?:&|#|$)/.test(location.search); } catch { return false; } })();
 const REFRACT_CULL = (() => { try { return !/[?&]refractcull=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+const WATER_FOG = (() => { try { return !/[?&]waterfog=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
 const _bankRockSwaps = [], _refractFrus = new THREE.Frustum(), _refractProj = new THREE.Matrix4();
 const _pondBox3 = new THREE.Box3(new THREE.Vector3(PBOX.minX, -2, PBOX.minZ), new THREE.Vector3(PBOX.maxX, 1, PBOX.maxZ));
 let _refractCulled = false;
@@ -272,6 +273,7 @@ export function makePond(){
   });
   water.material.transparent = true;
   water.material.depthWrite = false;
+  water.material.fog = WATER_FOG;
   water.rotation.x = -Math.PI / 2;          // 旋转放在 mesh 上，而不是烘进几何
   water.position.set(0, CFG.water + 0.06, 3.0);
   water.name = 'waterSurface';

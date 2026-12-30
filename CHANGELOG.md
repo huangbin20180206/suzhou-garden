@@ -17,6 +17,33 @@
 
 ## [Unreleased]
 
+### 2026-12-30 · 批次四：旗舰高档 GTAO 穿帮、池水雾化/月波与马厩/悬停标签精修（零画质妥协）
+
+基于 `feat/product-quality-20261230`（提交 `a501fcd` 与本地批次三之上）继续推进多时令与 `tier=high` 实机排查修复（全部附逃生口，0 体量债）：
+
+- **高档 GTAO 排除远景透明层/雾片并补齐远船法线**（`src/07b-farwater.js`、`src/06b-atmos.js`、`src/06j-mist.js`、`src/10-post.js`，逃生口 `?farao=1`）：远水 `farFall`/`farRiver`/`farSpur`/`farBoats`/`farWake`/`farLamp*`、雾片 `mistField`/`fogBank*` 及 `AO_SKIP_MATS` 四层远山材质不再进入 1.8m 接触 AO 的 GTAO 法线/深度 pre-pass；同时 `mergePos`/`sailGeometry` 补算顶点法线，消除旗舰高档下远江纯黑锯齿帆船与远山瀑布矩形灰框。
+- **池塘接入 `FogExp2` 与晴天低空雾柔和收束**（`src/01a-surface.js`、`src/05-water.js`、`src/11k-frame-stages.js`，逃生口 `?waterfog=0`、`?mistsoft=0`）：为 `WATER_REFLECT_SHADER` 补齐 `fogColor`/`fogDensity` 与 `#include <fog_*>`，彻底消除春晨薄雾里池塘的深墨绿硬切洞；`MIST_SOFT` 按雾天权重平滑收敛晴/暮低空雾提白与不透明度（雾天逐位不变）。
+- **黄昏水面乳白油膜斑消除与夜间高频各向异性月波**（`src/12n-env-math.js`、`src/01a-surface.js`，逃生口 `?moonwater=legacy`）：此前 `applyEnvLightDirection` 把未按入夜门控的 `vis`（夏暮 `hour=18.41`、`starAmount=0` 时仍高达 `0.6035`）写入 `uMoonVis`，叠加 18m 低频大波法线在暗水面打出乳白油斑；现按 `starAmount` smoothstep 门控水面月光（天空淡月轮保持不变），夜间改用双层高频各向异性细波（`vec2(0.22,0.95)` / `vec2(0.45,1.65)`，低频权重降至 `0.12`，`pow(ms,72)*0.95 + pow(ms,14)*0.16`）。
+- **马厩山墙穿瓦与桌面悬停标签修复**（`src/15e-stable.js`、`src/11l-hover.js`）：马厩 `stableGable` 由矩形 box 改为贴合双坡屋面下皮的三角形挤出山墙（`wallH = colH + 0.27`），消除白三角穿出青瓦与潜在漏缝；`_tickHover` 增加真实 `pointermove` 门控（`_hoverSeen`）与四边安全钳位，消除未动鼠标时左上角被顶边裁半的幽灵标签。
+- **真机 A/B 实测（`dist/` `buildHash c293f2fb48`，Intel Iris Xe / D3D11）**：
+  - `high spring/morning/mist` 池心亮度：遗留 `?waterfog=0` `mean 140.02 / p10 93.10` → **`mean 177.04 / p10 161.35`**（硬切洞消失）。
+  - `high summer/dusk/clear` 池心：`legacy p90 91.72 / >130=1.44%`（隔离臂 `2.66%`）→ **`p90 77.00 / >130=0%`**（刺眼乳白斑 100% 清零，小桥近景倒影清晰）。
+  - `high night/clear` 池心：`mean 25.61 / p90 48.31 / >130=0.43%`（视觉复核 PASS：无粗大奶泡斑，呈现细密银色月波）。
+  - `hover`：`beforeMoveShow: false`，移至桥面中心正常弹出 `石拱桥`（`top:350, left:654`）；马厩无山墙穿瓦、`after-high-*` 无黑船与瀑布方框。
+- 验证：13/13 目标浏览器门禁串行全绿（`farwater-swing-guard` 21/21、`gtao-halfres` 6/6、`night-sky-guard` 过、`festival-guard` 23/23、`volumetric-fog-guard` 20/20、`nearview-clarity-guard` 13/13、`refract-guard` 13/13、`refract-coverage` 6/6、`stable-regression-guard` 14/14、`mist-guard` 25/25、`layout-fingerprint` 2/2 总指纹 `3193800378`、`gl-warning-guard` 5/5、`smoke` 57/57 `draw calls=352 / triangles=2,842,644`）及纯 Node 套件全绿；详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
+### 2026-12-30 · 冷启动「首帧后假死」治理与加载进度条诚实化（零画质妥协）
+
+基于 `feat/product-quality-20261230`（提交 `a501fcd` 之上）继续推进启动体验打磨（逃生口 `?deferwarm=0`）：
+
+- **延迟装配并行预编与渲染目标隔离**（`src/08-assemble.js`、`src/11-loop.js`、`src/11n-boot-warm.js`）：此前首帧完成后延迟批新增的着色器程序（304 个对象）未走并行预编，在主线程单帧同步编译冻结 ~5.6–7.5s；现于遮罩收起前将 `deferRoot` 暂隐并经 `HOOKS.precompileDefer` 复用 `parallelPrecompile('延迟装配', list)`，同时通过 `_precompiling` 暂停主循环 `frameWork()`（`animate()` 仍续排 rAF）避免抢占 `composer.readBuffer` 造成宏错配重编；`deferRoot.visible = true`、`_precompiling = false`、`markBootDone()` 均落在 `finally` 中防挂死。
+- **加载进度条全链路诚实化**（`src/11n-boot-warm.js`）：暖编译 10 桶从 `45%→100%` 收敛为 `45%→86%`（不再提前谎报 `100% 即 将 开 园`），延迟装配标 `90% 植花竹`、并行预编标 `95% 起烟云`，直至 `bootDonePromise` 与收尾 rAF 完成后才落定 `100% 即 将 开 园` 并收层；新增统一 `writeLoadProgress` 保证严格单调不减且整数百分比去重。
+- **冷缓存四臂 A/B 实测（`dist/` `buildHash 20141ffbae`，Intel Iris Xe / D3D11）**：
+  - `low` 默认 vs `?deferwarm=0`：`首帧 → 收层` **`9,243.4ms → 2,906.1ms`（−68.6%，省 6.34s）**；总收层时间 **`18,267ms → 10,179ms`（−44.3%，省 8.09s）**；延迟预编 304 对象仅 **`541.4ms`**（program `118 → 135`）。
+  - `high` 默认 vs `?deferwarm=0`：`首帧 → 收层` **`11,432.5ms → 3,917.7ms`（−65.7%，省 7.51s）**；总收层时间 **`20,443ms → 12,820ms`（−37.3%，省 7.62s）**；延迟预编 304 对象仅 **`913.8ms`**（program `128 → 145`）。
+  - 全部四臂 `100% / 即 将 开 园` → `#loading.done` 卡滞 **`0ms`**，进度序列 `0→45→…→86→90→95→100` 零重复严格单调，`errors: []`、`loopErrors.count: 0`。
+- 验证：`loading-guard`（18/18）、`warmboot-guard`（8/8）、`preload-guard`（18/18）、`gl-warning-guard`（5/5）、`layout-fingerprint`（2/2，零漂移）、`desktop-quality-guard`（13/13）、`smoke`（57/57）及纯 Node 套件全绿；详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
 ### 2026-12-30 · 夜游灯会画质精修（零新光源 / 零新 draw call）：前景立峰暗部层次 / 挂灯丝绢立体感与古铜金盖修复
 
 基于 `feat/product-quality-20261230` 继续推进纯增益画质打磨（统一逃生口 `?festlook=legacy`）：

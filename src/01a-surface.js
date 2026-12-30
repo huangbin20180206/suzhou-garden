@@ -53,15 +53,20 @@ export const WATER_REFLECT_SHADER = {
     uRefractOn:    { value: 0.0 },
     uPondMin:      { value: new THREE.Vector2(-16.4, -6.8) },   // 折射贴图覆盖的世界 XZ 包围盒
     uPondSize:     { value: new THREE.Vector2(32.2, 19.6) },
+    fogColor:      { value: new THREE.Color(CFG.fog.color) },
+    fogDensity:    { value: CFG.fog.density },
   },
   vertexShader: `
     uniform mat4 textureMatrix;
     varying vec4 vUv;
     varying vec3 vWorld;
+    #include <fog_pars_vertex>
     void main(){
       vUv = textureMatrix * vec4(position, 1.0);
       vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
     }`,
   fragmentShader: `
     uniform vec3 color;
@@ -84,6 +89,7 @@ export const WATER_REFLECT_SHADER = {
     uniform vec2  uPondMin, uPondSize;
     varying vec4 vUv;
     varying vec3 vWorld;
+    #include <fog_pars_fragment>
     void main(){
       vec3 nrm = texture2D(tNormal, vWorld.xz * 0.055 + vec2(uTime * 0.013, uTime * 0.009)).xyz * 2.0 - 1.0;
       /* 雨点打水：只靠几十个涟漪环是看不出"整片池子在挨雨"的。
@@ -196,10 +202,14 @@ export const WATER_REFLECT_SHADER = {
          ⚠️ 只加不替：平面反射里本来也有月亮（sky 在镜像渲染里），这里是补强不是替换，
          uReflMix=0 的低档位（没有真实反射）也能看到月光。 */
       if (uMoonVis > 0.001){
-        vec3 R = reflect(-V, nrm);
+        vec3 m1 = texture2D(tNormal, vWorld.xz * vec2(0.22, 0.95) + vec2(uTime * 0.022, -uTime * 0.018)).xyz * 2.0 - 1.0;
+        vec3 m2 = texture2D(tNormal, vWorld.xz * vec2(0.45, 1.65) + vec2(-uTime * 0.029, uTime * 0.021)).xyz * 2.0 - 1.0;
+        vec2 mXZ = nrm.xz * 0.12 + m1.xy * 0.45 + m2.xy * 0.30;
+        vec3 nM = normalize(vec3(mXZ.x, 0.78, mXZ.y));
+        vec3 R = reflect(-V, nM);
         float ms = max(dot(normalize(R), normalize(uMoonDir)), 0.0);
-        float glit = pow(ms, 110.0) * 0.95 + pow(ms, 16.0) * 0.11;
-        col += uMoonColor * glit * uMoonVis * (0.40 + 0.60 * fres);
+        float glit = pow(ms, 72.0) * 0.95 + pow(ms, 14.0) * 0.16;
+        col += uMoonColor * glit * uMoonVis * (0.45 + 0.55 * fres);
       }
       /* 晴午太阳波光：与月光带同构 —— 视线经波纹法线反射，命中太阳就打一串闪点。
          太阳比月亮更小、更亮、更锐 → 指数收得比月光紧（220 vs 110），且只加不替
@@ -240,6 +250,7 @@ export const WATER_REFLECT_SHADER = {
       if (!(col.r == col.r) || !(col.g == col.g) || !(col.b == col.b) ||
           col.r > 6.0e4 || col.g > 6.0e4 || col.b > 6.0e4) col = skyFake;
       gl_FragColor = vec4(col, alpha);
+      #include <fog_fragment>
     }`,
 };
 export let waterSurface = null;

@@ -27,6 +27,7 @@ import { _enforceRevealVisibility, tickStandaloneReveal } from './11g-reveal.js'
 import { afterIntroTick, guideTouchUI } from './11h-guide.js';
 import { TURTLE_WAKE, TURTLE_WAKE_STATS } from './11r-koi-tune.js';
 
+const MIST_SOFT = (() => { try { return !/[?&]mistsoft=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
 export function tickFrameWindLantern(){
 WIND.uTime.value = windClock;         // 读仍走 live binding，与推进同源
 updateWind(windClock);
@@ -139,7 +140,8 @@ if (waterSurface){
   MIST.uColor.value.copy(scene.fog.color);
   /* 向白提足：雾本质是散射光，暮色的橙雾铺满水面会"脏"并拉出橙黑横条
      （2026-09-21 走查 F5），0.22→0.34 让雾读成暖灰而不是橘色缎带。 */
-  MIST.uColor.value.lerp(MIST_WHITE, 0.34);
+  const mf = MIST_SOFT ? Math.min(1, ((ENV.cur.bankHall || 0) + (ENV.cur.bankBamboo || 0) + (ENV.cur.bankRockery || 0)) / 0.24) : 1;
+  MIST.uColor.value.lerp(MIST_WHITE, 0.10 + 0.24 * mf);
   /* 浓度跟着 fogDensity 走（正午 0.0052 → 暮 0.010；mist 底浓 1.8 × 时辰档
      mistMul 0.72~1.45 随时辰呼吸，见 12-env 的 applyWeatherTo 活雾注释）：
      同一套 0.0045~0.011 的量表，因此晨昏天然更"雾"，正午只是淡淡一层。
@@ -147,7 +149,7 @@ if (waterSurface){
      否则 20 片叠透仍把远池盖白。 */
   const mt = Math.max(0, Math.min(1, (scene.fog.density - 0.0045) / 0.0065));
   /* 下雨时压掉：暴雨里"雨幕"已经是主角，再叠雾会糊成一片灰汤 */
-  MIST.uOpacity.value = (0.10 + 0.22 * mt) * (1 - 0.45 * Math.min(1, rainNow));
+  MIST.uOpacity.value = (0.10 + 0.22 * mt) * (0.38 + 0.62 * mf) * (1 - 0.45 * Math.min(1, rainNow));
   /* 两团"半遮半掩"活雾（正堂 / 竹林）：淡入值随时辰由 ENV 参数驱动
      （applyWeatherTo 已按天气归零、mistMul 密度档已乘进 scene.fog）；
      漂移相位与雾色与雾絮场同源 —— 雾团与低层纱是一体的。 */

@@ -41,6 +41,7 @@ const LAMP_ON = BOATS_ON && !/[?&]boatlamp=0\b/.test(QS);
    改成首尾起翘的弧形舷弧、高艉楼（带出檐屋顶）、首窄尾宽、三桅硬帆（主帆后缘外鼓、帆骨横撑）、艉舵、桅顶小旗。
    ?junk=v1 回旧外形。 */
 const JUNK_V2 = !/[?&]junk=v1\b/.test(QS);
+const FAR_AO_SKIP = !/[?&]farao=1\b/.test(QS);
 
 /* 主峰：方位 az（弧度，x = cos·r，z = sin·r），宽 W、高 H。垭口（瀑布口）在卡片局部 t = PEAK.col。 */
 /* r 66 → 76（W/H 同比放大，屏上大小不变）：r=66 时河沿峰脚只在卡片前 1~2.6m，河宽 14~23m ⇒ 对岸半条河其实在
@@ -183,6 +184,7 @@ function makeFall(){
   const w = cardToWorld(lx, 0.8);
   m.position.set(w.x, 0, w.z); m.lookAt(0, 0, 0);
   m.renderOrder = 1; m.name = 'farFall'; m.userData.noMerge = true;
+  if (FAR_AO_SKIP) m.userData.aoSkip = true;
   m.castShadow = false; m.receiveShadow = false;
   return m;
 }
@@ -253,6 +255,7 @@ function makeRiver(){
   mat.side = THREE.DoubleSide;           // 条带的绕序朝下（法线 −y）；双面省得再翻索引
   const m = new THREE.Mesh(geo, mat);
   m.renderOrder = 0; m.name = 'farRiver'; m.userData.noMerge = true;
+  if (FAR_AO_SKIP) m.userData.aoSkip = true;
   m.castShadow = false; m.receiveShadow = false;
   return { mesh: m, curve, L, fallU };
 }
@@ -270,6 +273,7 @@ function mergePos(list){
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3));
   if (colors) g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  g.computeVertexNormals();
   return g;
 }
 /* 单纯 ShapeGeometry 只有轮廓点，推它会把帆缘扯走。按水平截面细分出真正的帆腹，
@@ -307,6 +311,7 @@ function sailGeometry(shape, ribbed = false){
   if (ribbed) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   if (SAIL_ON) g.userData.belly = new Float32Array(weights);
   /* 最大腹量为 0.035×2.2；提前扩包围球，避免后续鼓帆被旧的平面边界裁掉。 */
+  g.computeVertexNormals();
   g.computeBoundingSphere(); g.boundingSphere.radius += 0.08;
   return g;
 }
@@ -495,6 +500,7 @@ function makeWake(i){
   m.name = 'farWake';
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'farWake' + i; mesh.renderOrder = 2; mesh.userData.noMerge = true;
+  if (FAR_AO_SKIP) mesh.userData.aoSkip = true;
   mesh.castShadow = mesh.receiveShadow = false; mesh.raycast = () => {};
   mesh.position.y = 0.012;   // 船局部（×船长）：贴着吃水线略上
   return mesh;
@@ -534,6 +540,7 @@ function makeBoatLamp(kind, i){
       blending: THREE.AdditiveBlending, fog: false });
     m.name = name;
     const sp = new THREE.Sprite(m); sp.name = name + i; sp.renderOrder = 3; sp.userData.noMerge = true;
+    if (FAR_AO_SKIP) sp.userData.aoSkip = true;
     sp.raycast = () => {}; sp.visible = false;
     return sp;
   };
@@ -545,6 +552,7 @@ function makeBoatLamp(kind, i){
   rm.name = 'farLampRefl';
   const rg = new THREE.PlaneGeometry(1, 1); rg.rotateX(-Math.PI / 2); rg.translate(0, 0, 0.5);   // 从灯脚向 +z（朝相机）铺开
   const refl = new THREE.Mesh(rg, rm); refl.name = 'farLampRefl' + i; refl.renderOrder = 3; refl.userData.noMerge = true;
+  if (FAR_AO_SKIP) refl.userData.aoSkip = true;
   refl.castShadow = refl.receiveShadow = false; refl.raycast = () => {}; refl.visible = false;
   refl.position.set(at[0], 0.014, at[2]); refl.scale.set(0.07, 1, 0.9);
   return { glow, refl };
@@ -571,6 +579,7 @@ function makeBoats(){
       }
       const m = new THREE.Mesh(p.g, mats[p.k]);
       m.castShadow = false; m.receiveShadow = false; m.userData.noMerge = true; m.raycast = () => {};
+      if (FAR_AO_SKIP) m.userData.aoSkip = true;
       if (p.rig === 'man'){
         if (!man){ man = new THREE.Group(); man.name = 'farPoler' + i; man.position.set(0, 0.10, -0.24); b.add(man); }
         man.add(m);
@@ -632,6 +641,7 @@ function makeSpur(){
   const m = new THREE.Mesh(geo, mat);
   m.position.set(SPUR.x, 0, SPUR.z); m.lookAt(0, 0, 0);
   m.name = 'farSpur'; m.userData.noMerge = true; m.castShadow = false; m.receiveShadow = false; m.raycast = () => {};
+  if (FAR_AO_SKIP) m.userData.aoSkip = true;
   return m;
 }
 
