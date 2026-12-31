@@ -41,6 +41,12 @@ export function setLastFitPos(){
 }
 const uiRoot = document.documentElement;
 let uiLastDark = null;                 // 主题只跟时段轴有关：记住上次写过的值，别每帧重写 CSS
+const HUD_HALO = typeof location === 'undefined' || new URLSearchParams(location.search).get('hudhalo') !== '0';
+const DUSK_HUD_LEGACY = typeof location !== 'undefined' && new URLSearchParams(location.search).get('duskhud') === 'legacy';
+let uiLastHudMode = null;
+const UI_SH_LIGHT = HUD_HALO ? '0 1px 0 rgba(255,255,255,.82),0 0 8px rgba(246,244,236,.78),0 0 16px rgba(246,244,236,.42)' : '0 1px 0 rgba(255,255,255,.75)';
+const UI_SH_DUSK  = HUD_HALO ? '0 1px 2px rgba(22,12,8,.92),0 0 5px rgba(26,15,10,.76),0 0 12px rgba(32,18,12,.45)' : '0 1px 2px rgba(22,12,8,.88)';
+const UI_SH_DARK  = HUD_HALO ? '0 1px 3px rgba(0,0,0,.88),0 0 10px rgba(8,12,18,.68)' : '0 1px 3px rgba(0,0,0,.85)';
 
 export function applyEnvUiTheme(env){
 /* 界面主题直接由**时段轴**决定，不由渲染出来的颜色反推。
@@ -63,7 +69,7 @@ uiRoot.style.setProperty('--ui-fg-hint', dark ? '#c4c0b6' : '#3a3e44');
 uiRoot.style.setProperty('--ui-panel',   dark ? 'rgba(18,22,28,.62)' : 'rgba(246,246,243,.60)');
 uiRoot.style.setProperty('--ui-bg',      dark ? 'rgba(52,58,68,.60)' : 'rgba(255,255,255,.50)');
 uiRoot.style.setProperty('--ui-bd',      dark ? 'rgba(232,230,224,.45)' : 'rgba(40,40,40,.42)');
-uiRoot.style.setProperty('--ui-sh',      dark ? '0 1px 3px rgba(0,0,0,.85)' : '0 1px 0 rgba(255,255,255,.75)');
+uiRoot.style.setProperty('--ui-sh',      dark ? UI_SH_DARK : UI_SH_LIGHT);
 uiRoot.style.setProperty('--ui-on-bg',   dark ? 'rgba(240,236,226,.95)' : 'rgba(30,34,40,.92)');
 uiRoot.style.setProperty('--ui-on-fg',   dark ? '#14171c' : '#ffffff');
 /* ── polish11 · T1 面板表面令牌（index.html:root 里定义的白天值由 CSS 兜底）──
@@ -82,6 +88,14 @@ uiRoot.style.setProperty('--ui-line-wash',    dark ? 'rgba(214,202,178,.14)' : '
 uiRoot.style.setProperty('--ui-ink-mute',     dark ? '#B8AE9C' : '#5E5446');
 /* polish12 · A4 追加：hint 色条。夜里提亮一档，免得淡赭在深玻璃上发闷 */
 uiRoot.style.setProperty('--ui-hint',         dark ? '#D6B58A' : '#C49A6C');
+}
+/* 批次六：浮字 HUD（#hud/#stats）在暮色下切暖浅字色 + 暖暗柔影，消除深檐口前的描边感；
+   #env 抽屉面板仍保持亮宣纸语义令牌，theme-tokens-unit 断言区间一字未动。逃生口 ?duskhud=legacy */
+const hudMode = dark ? 'night' : (!DUSK_HUD_LEGACY && env.time === 'dusk' ? 'dusk' : 'day');
+if (hudMode !== uiLastHudMode){
+  uiLastHudMode = hudMode;
+  uiRoot.style.setProperty('--ui-fg', hudMode === 'night' ? '#f2efe6' : hudMode === 'dusk' ? '#fff8ec' : '#121417');
+  uiRoot.style.setProperty('--ui-sh', hudMode === 'night' ? UI_SH_DARK : hudMode === 'dusk' ? UI_SH_DUSK : UI_SH_LIGHT);
 }
 }
 

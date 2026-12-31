@@ -19,7 +19,7 @@ import { groundHeight } from './05-water.js';
 import { mulberry32 } from './00-config.js';
 
 /* 硬化批十六：私有抖动流 PR / jr（闭包）与 TAU3（原 L21–25）已随 ⑤～⑩ 的几何工厂搬去 14a-props-craft.js；jr 由下面原位门面 import 回来，仍是同一份 mulberry32(20261005) 流（PR 留在那边私有）。 */
-import { jr, TAU3 } from './14a-props-craft.js';
+import { jr, TAU3, PROP_CRAFT_HI, makeStoneTableGeos, makeGoBowlGeos, makeTeaSetGeos, makeWaterVatGeos } from './14a-props-craft.js';
 
 /* ── 陈设专用材质 ──
    三件新材质都走 registerWeatherRoles 登记：陈设都在户外，
@@ -166,21 +166,29 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
   g.position.set(x, y, z);
   g.rotation.y = yaw;
 
-  /* 桌：柱础 → 柱身 → 桌面 */
-  const base = mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.12, 16), MAT.stoneDark, { name:'propTableBase' });
-  base.position.y = 0.06; g.add(base);
-  const ped = mesh(new THREE.CylinderGeometry(0.15, 0.21, 0.50, 14), MAT.stone, { name:'propTablePed' });
-  ped.position.y = 0.37; g.add(ped);
-  const top = mesh(new THREE.CylinderGeometry(0.62, 0.58, 0.10, 28), MAT.stone, { name:'propTableTop' });
-  top.position.y = 0.67; g.add(top);
-  const topEdge = mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.035, 28), MAT.stoneDark, { name:'propTableEdge', cast:false });
-  topEdge.position.y = 0.63; g.add(topEdge);
+  /* 桌：柱础 → 柱身 → 桌面（批次七车削束腰石桌；逃生口 ?propcraft=legacy 退回简模） */
+  if (PROP_CRAFT_HI){
+    const tg = makeStoneTableGeos();
+    g.add(mesh(tg.base, MAT.stoneDark, { name:'propTableBase' }));
+    g.add(mesh(tg.ped, MAT.stone, { name:'propTablePed' }));
+    g.add(mesh(tg.top, MAT.stone, { name:'propTableTop' }));
+    g.add(mesh(tg.apron, MAT.stoneDark, { name:'propTableEdge', cast:false }));
+  } else {
+    const base = mesh(new THREE.CylinderGeometry(0.30, 0.40, 0.12, 16), MAT.stoneDark, { name:'propTableBase' });
+    base.position.y = 0.06; g.add(base);
+    const ped = mesh(new THREE.CylinderGeometry(0.15, 0.21, 0.50, 14), MAT.stone, { name:'propTablePed' });
+    ped.position.y = 0.37; g.add(ped);
+    const top = mesh(new THREE.CylinderGeometry(0.62, 0.58, 0.10, 28), MAT.stone, { name:'propTableTop' });
+    top.position.y = 0.67; g.add(top);
+    const topEdge = mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.035, 28), MAT.stoneDark, { name:'propTableEdge', cast:false });
+    topEdge.position.y = 0.63; g.add(topEdge);
+  }
 
   /* 四张**鼓凳**：方位给 45° 起手 + 逐张微抖（真实园林的凳子不会摆成正南北）。
      ⚠️ 形状必须是"鼓腹"而不是直筒 —— 直筒 + 顶板 + 底板在近景里读成"柱础"而不是凳子
      （2026-10-04 复核）。鼓凳的两个识别特征：① 腰腹外鼓、上下收口；② 腰间一圈鼓钉。 */
-  const stoolGeo = new THREE.LatheGeometry(STOOL_PROF, 20);   // 四张共用一份几何（轮廓见模块级 STOOL_PROF）
-  const nailGeo  = new THREE.SphereGeometry(0.024, 8, 6);
+  const stoolGeo = new THREE.LatheGeometry(STOOL_PROF, PROP_CRAFT_HI ? 28 : 20);   // 四张共用一份几何（轮廓见模块级 STOOL_PROF）
+  const nailGeo  = new THREE.SphereGeometry(0.024, PROP_CRAFT_HI ? 12 : 8, PROP_CRAFT_HI ? 8 : 6);
   for (let i = 0; i < 4; i++){
     const a = Math.PI / 4 + i * Math.PI / 2 + jr(0.07);
     /* 0 / 2 号是**对弈那两位**的凳子（08-assemble 与 16-actors 都取这一对）：拉到 0.88。
@@ -274,25 +282,18 @@ export function makeStoneTableSet(x, z, yaw = 0, baseY){
    ③ teaSetOnTable —— 一壶两盏 + 盏托（青白瓷，摆在棋盘外侧前缘空位）。
    共用形参 g（makeStoneTableSet 的桌组）与模块级 GO_PIECE_MESHES / MAT / mesh / mergeGeometries / mulberry32 / THREE，不读桌子其余局部量。 */
 function goBowlSet(g){
+  const bg = PROP_CRAFT_HI ? makeGoBowlGeos() : null;
+  const bowlGeo = bg ? bg.bowl : new THREE.CylinderGeometry(0.072, 0.060, 0.062, 14);
+  const innerGeo = new THREE.CylinderGeometry(0.058, 0.058, 0.004, PROP_CRAFT_HI ? 24 : 14);
+  const lidGeo = bg ? bg.lid : new THREE.CylinderGeometry(0.075, 0.075, 0.014, 14);
   for (const [bx, bz, lx, lz] of [[0.34, 0.10, 0.16, 0.24], [-0.514, -0.010, -0.15, -0.10]]){
-    const bowl = mesh(new THREE.CylinderGeometry(0.072, 0.060, 0.062, 14), MAT.celadon, { name:'propGoBowl', cast:false });
-    bowl.position.set(bx, 0.751, bz);
-    bowl.userData.noMerge = true;
-    g.add(bowl);
-    GO_PIECE_MESHES.push(bowl);
-    /* 钵口内腔：深色圆片凹进钵口 3mm，读出"里面有子/空的腔" */
-    const inner = mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.004, 14), MAT.woodDark, { name:'propGoBowlInner', cast:false });
-    inner.position.set(bx, 0.779, bz);
-    inner.userData.noMerge = true;
-    g.add(inner);
-    GO_PIECE_MESHES.push(inner);
-    /* 盖子：薄圆片，斜搁在钵边的桌面上（rotation 立起 70°读作"随手靠放"） */
-    const lid = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.014, 14), MAT.celadon, { name:'propGoBowlLid', cast:false });
-    lid.position.set(bx + lx, 0.784, bz + lz);
-    lid.rotation.set(0.30, 0.5, 1.15);
-    lid.userData.noMerge = true;
-    g.add(lid);
-    GO_PIECE_MESHES.push(lid);
+    const bowl = mesh(bowlGeo, MAT.celadon, { name:'propGoBowl', cast:false });
+    bowl.position.set(bx, 0.751, bz); bowl.userData.noMerge = true; g.add(bowl); GO_PIECE_MESHES.push(bowl);
+    const inner = mesh(innerGeo, MAT.woodDark, { name:'propGoBowlInner', cast:false });
+    inner.position.set(bx, 0.779, bz); inner.userData.noMerge = true; g.add(inner); GO_PIECE_MESHES.push(inner);
+    const lid = mesh(lidGeo, MAT.celadon, { name:'propGoBowlLid', cast:false });
+    lid.position.set(bx + lx, 0.784, bz + lz); lid.rotation.set(0.30, 0.5, 1.15);
+    lid.userData.noMerge = true; g.add(lid); GO_PIECE_MESHES.push(lid);
   }
 }
 function goStoneSet(g){
@@ -352,6 +353,19 @@ function goStoneSet(g){
   }
 }
 function teaSetOnTable(g){
+  if (PROP_CRAFT_HI){
+    const ts = makeTeaSetGeos();
+    const pot = mesh(ts.pot, MAT.porcelain, { name:'propTeapot', cast:false });
+    /* 移至两茶杯之间空茶席 (0.18, -0.39)，避开对弈人物右前臂/袖筒（距杯/盘/沿均有 6–18cm 净空） */
+    pot.position.set(0.18, 0.790, -0.39); g.add(pot);
+    for (const [cx, cz] of [[-0.06, -0.44], [0.42, -0.30]]){
+      const cup = mesh(ts.cup, MAT.porcelain, { name:'propTeaCup', cast:false });
+      cup.position.set(cx, 0.752, cz); g.add(cup);
+      const saucer = mesh(ts.saucer, MAT.porcelain, { name:'propTeaSaucer', cast:false });
+      saucer.position.set(cx, 0.724, cz); g.add(saucer);
+    }
+    return;
+  }
   const pot = mesh(new THREE.SphereGeometry(0.085, 14, 10), MAT.porcelain, { name:'propTeapot', cast:false });
   pot.scale.set(1.0, 0.82, 1.0);
   pot.position.set(-0.30, 0.790, -0.34); g.add(pot);
@@ -557,31 +571,33 @@ export function makeWaterVat(x, z, y, yaw = 0, withLotus = true){
   g.rotation.y = yaw;
 
   const H = 0.62;
+  const vg = PROP_CRAFT_HI ? makeWaterVatGeos() : null;
   const prof = [
     [0.20, 0.00], [0.28, 0.03], [0.36, 0.11], [0.42, 0.26],
     [0.44, 0.42], [0.43, 0.52], [0.42, 0.58], [0.47, 0.62],   // 口沿外撇
   ].map(([r, h]) => new THREE.Vector2(r, h));
-  const body = mesh(new THREE.LatheGeometry(prof, 24), MAT.celadonVat, { name:'propVatBody' });
+  const body = mesh(vg ? vg.body : new THREE.LatheGeometry(prof, 24), MAT.celadonVat, { name:'propVatBody' });
   g.add(body);
-  /* 缸内水面：缸太小，走 Reflector 不划算（一个缸一次全场景镜像 pass）；
-     用高 envMapIntensity 的静止水面 —— 低档位也有环境贴图 ⇒ 不会像旧版池水那样发黑。 */
-  const wsurf = mesh(new THREE.CircleGeometry(0.405, 20), MAT.vatWater, { name:'propVatWater', cast:false });
+  /* 缸内水面 */
+  const wsurf = mesh(new THREE.CircleGeometry(0.405, PROP_CRAFT_HI ? 32 : 20), MAT.vatWater, { name:'propVatWater', cast:false });
   wsurf.rotation.x = -Math.PI / 2;
   wsurf.position.y = H - 0.10;
   g.add(wsurf);
-  /* 缸沿下一圈回纹带（暗示"这是有讲究的缸"，不是水桶） */
+  /* 缸沿下一圈回纹饰块（批次七双层斜边浮雕牌） */
+  const studGeo = vg ? vg.stud : box(0.05, 0.09, 0.016);
   for (let i = 0; i < 8; i++){
     const a = i * (Math.PI * 2 / 8) + 0.2;
-    const t = mesh(box(0.05, 0.09, 0.016), MAT.stoneDark, { name:'propVatBand', cast:false });
-    t.position.set(Math.cos(a) * 0.448, 0.50, Math.sin(a) * 0.448);
+    const t = mesh(studGeo, MAT.stoneDark, { name:'propVatBand', cast:false });
+    const studR = PROP_CRAFT_HI ? 0.439 : 0.448;
+    t.position.set(Math.cos(a) * studR, 0.50, Math.sin(a) * studR);
     t.rotation.y = -a + Math.PI / 2;
     g.add(t);
   }
   if (withLotus){
-    /* 缸养睡莲：3~4 片小圆叶浮在水面（与池里的叶盘同一套观感，尺度缩到缸里） */
+    /* 缸养睡莲：3~4 片小圆叶浮在水面（保持 jr() 调用次数/顺序不变） */
     for (let i = 0; i < 4; i++){
       const a = i * 1.9 + jr(0.5), r = 0.06 + i * 0.055 + jr(0.03);
-      const pad = mesh(new THREE.CircleGeometry(0.085 - i * 0.008, 12), MAT.lily, { name:'propVatPad', cast:false });
+      const pad = mesh(new THREE.CircleGeometry(0.085 - i * 0.008, PROP_CRAFT_HI ? 20 : 12), MAT.lily, { name:'propVatPad', cast:false });
       pad.rotation.x = -Math.PI / 2;
       pad.rotation.z = jr(1.0);
       pad.position.set(Math.cos(a) * r, H - 0.085 + jr(0.006), Math.sin(a) * r);

@@ -42,6 +42,7 @@ const LAMP_ON = BOATS_ON && !/[?&]boatlamp=0\b/.test(QS);
    ?junk=v1 回旧外形。 */
 const JUNK_V2 = !/[?&]junk=v1\b/.test(QS);
 const FAR_AO_SKIP = !/[?&]farao=1\b/.test(QS);
+const RIVER_EDGE_SOFT = !/[?&]riveredge=legacy\b/.test(QS);
 
 /* 主峰：方位 az（弧度，x = cos·r，z = sin·r），宽 W、高 H。垭口（瀑布口）在卡片局部 t = PEAK.col。 */
 /* r 66 → 76（W/H 同比放大，屏上大小不变）：r=66 时河沿峰脚只在卡片前 1~2.6m，河宽 14~23m ⇒ 对岸半条河其实在
@@ -226,6 +227,16 @@ function makeRiver(){
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
+  const riverRim = RIVER_EDGE_SOFT ? `
+    float edN = clamp(ed + (brush - 0.5) * 0.16, 0.0, 1.0);
+    float rim = smoothstep(0.02, 0.16, edN) * (1.0 - smoothstep(0.24, 0.48, edN)) * smoothstep(0.26, 0.66, brush);
+    float water = smoothstep(0.18, 0.50, edN);` : `
+    float rim = smoothstep(0.0, 0.10, ed) * (1.0 - smoothstep(0.16, 0.34, ed)) * smoothstep(0.30, 0.62, brush);
+    float water = smoothstep(0.18, 0.34, ed);`;
+  const riverOut = RIVER_EDGE_SOFT ? `
+    float endsSoft = smoothstep(0.0, uLen * 0.18, s) * (1.0 - smoothstep(uLen * 0.80, uLen, s));
+    gl_FragColor = vec4(col, a * endsSoft);` : `
+    gl_FragColor = vec4(col, a * ends);`;
   const mat = farMat(`
     float s = vUv.y;                                       // 沿河弧长（米），上游 → 下游
     /* 地面网格之外是一片亮白的雾（天光地平带），白水放上去看不见 ⇒ 水用沉一点的青灰，
@@ -233,8 +244,7 @@ function makeRiver(){
     float ed = min(vUv.x, 1.0 - vUv.x) * 2.0;              // 0 岸边 → 1 河心
     float side = step(0.5, vUv.x);
     float brush = vn(vec2(s * 0.21 + side * 17.0, side * 3.0)) * 0.65 + vn(vec2(s * 0.9 + side * 5.0, 1.7)) * 0.35;
-    float rim = smoothstep(0.0, 0.10, ed) * (1.0 - smoothstep(0.16, 0.34, ed)) * smoothstep(0.30, 0.62, brush);
-    float water = smoothstep(0.18, 0.34, ed);
+    ` + riverRim + `
     float ends = smoothstep(0.0, uLen * 0.12, s) * (1.0 - smoothstep(uLen * 0.86, uLen, s));
     float g1 = vn(vec2(s * 0.11 - uTime * 0.16, vUv.x * 5.0));
     float g2 = vn(vec2(s * 0.37 - uTime * 0.42, vUv.x * 11.0 + 3.1));
@@ -246,15 +256,15 @@ function makeRiver(){
     vec3 col = mix(wcol, ink, rim * (1.0 - water)) * uAmb;
     col = mix(col, fogColor, 0.15);
     float a = max(water * (0.86 + 0.12 * glint), rim * 0.75);
-    gl_FragColor = vec4(col, a * ends);
+    ` + riverOut + `
   `, { uLen: { value: L }, uFallS: { value: fallS } });
-  /* ⚠️ 河要写深度：10-post 的高度雾（HFOG）按深度缓冲算雾量，不写深度的透明面会被当成"天"（几百米外）
-     ⇒ 整条河被雾刷成白色、画面上只剩两道淡淡的岸笔（第一次实拍就是这样）。写了深度后按河的真实距离
-     （60~100m）上雾，和主峰同一个浓淡。河在远山卡片之前、园内一切之后，写深度不挡任何东西。 */
-  mat.depthWrite = true;
+  /* 默认关掉 depthWrite 并把 renderOrder 提到 1（在远山 0 之后、船浪 2 之前）：
+     原 depthWrite=true + renderOrder=0 会让透明河缘抢在合批远山卡片前写深度、Z-cull 背后远山，
+     在高低档都切出纯白天际色硬楔形；而 10-post 的 HFOG 已对 dRaw>=0.9999 早退。?riveredge=legacy 回旧行为。 */
+  mat.depthWrite = !RIVER_EDGE_SOFT;
   mat.side = THREE.DoubleSide;           // 条带的绕序朝下（法线 −y）；双面省得再翻索引
   const m = new THREE.Mesh(geo, mat);
-  m.renderOrder = 0; m.name = 'farRiver'; m.userData.noMerge = true;
+  m.renderOrder = RIVER_EDGE_SOFT ? 1 : 0; m.name = 'farRiver'; m.userData.noMerge = true;
   if (FAR_AO_SKIP) m.userData.aoSkip = true;
   m.castShadow = false; m.receiveShadow = false;
   return { mesh: m, curve, L, fallU };

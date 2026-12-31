@@ -17,6 +17,34 @@
 
 ## [Unreleased]
 
+### 2026-12-31 · 批次七：近景核心器物与拱桥双线券脸眉石精修 + P0 生产态真 GPU 多机位性能剖面基线
+
+基于 `feat/product-quality-20261230`（批次六未提交改动之上）按近景视角补齐古典小件石/铜/木/瓷工艺，并采集生产态 `dist/` 真 GPU 性能剖面基线（全部附逃生口，0 体量债）：
+
+- **单孔拱桥双线券脸眉石**（`src/03-factory.js`、`src/05-water.js`，沿用逃生口 `?bridgecraft=legacy`）：导出 `mergeIndexedParts` / `latheProfile`，新增 Z 对称 `makeArchBandGeo(hr)`（外主圆弧眉石 + 内收细线 + 两端券脚石座，合并为单 `BufferGeometry`，0 额外 draw call）。`src/05-water.js` 保持 792 行（≤ 800）。
+- **近景核心器物古典工艺精修**（`src/14a-props-craft.js`、`src/14-props.js`，逃生口 `?propcraft=legacy`）：新增 8 个零随机纯几何工厂（保留精确 `WELL_TOP_H` / `BUCKET_R` / `BUCKET_H` / `y=0.720` / `y=0.452` / `noMerge` / `GO_PIECE_MESHES` 与 `jr()` 调用序）——① **香炉**：五叠束腰八角石座、三弯兽蹄足、弦纹翻沿炉身、抬高外移至盖沿上方的镂空冲耳（±Z 正背面清晰可见弯月空洞）、S 曲盖顶莲座宝顶（总高 `0.903 < 0.92`）；② **古井与辘轳**：斜角八角井台、带弦纹井圈石、柱脚方正石礅垫、双坡遮雨披檐盖板、卷筒 4 圈缠绳与竖直井绳衔接、斜边圆盘挡板，并将原插进井圈外壁的斜撑改为立柱与横梁内角左 `/` 右 `\` 八字雀替；③ **取水木桶**：双壁厚唇车削实壁（免背面剔除穿帮）+ 木耳 + 顺滑箍带/提梁；④ **石桌茶具棋具与荷花缸**：束腰车削石桌与倒角裙边、28 段鼓凳、圆腹围棋罐与盖、双壁茶杯/盏托、一体式带嘴带把白瓷茶壶（移至两茶杯之间空茶席 `(0.18, 0.790, -0.39)`，彻底脱离褐袍对弈人物右前臂/袖筒穿模）、双壁厚卷沿青瓷荷花缸与贴腹浮雕饰块（`r=0.439`）。
+- **P0 生产态真 GPU 多机位性能剖面基线**（`outputs/_diag/profile-prod-20261231.json`，Intel Iris Xe / D3D11，`isSoftware: false`，采自 `buildHash 1950bcda57`，零顶点差异于茶壶微调坐标后的最终 `buildHash 5fd65e8dda`）：① `desktop-high`（内部 `1600×900` DPR 1.25，`qosAo: true`）`overview` 11.8fps（p50 66.8 / p95 150.8ms，942 calls / 5.90M tris）、`hall` 20.1fps、`bridge` 17.6fps、`pavilion` 19.2fps、`lanternNight` 16.5fps、`well` 8.3fps（p50 116.7ms，193 calls）、`stable` 4.2fps（p50 233.3ms，372 calls / 1.06M tris）；② `desktop-low`（`1280×720` DPR 1，`qosAo: false`）`overview` 28.2fps、`hall` 42.7fps、`bridge` 39.7fps、`stable` 58.0fps（较 high 快 13.8×）；③ `mobile-390x844-dpr2`（`780×1688`）`overview` 32.6fps / `hall` 38.9fps / `bridge` 38.7fps；④ `overview (high)` pass 归因：`full_frame` 22.00ms（539 calls / 5.14M tris），其中水面反射+折射 `8.45ms`（38.4%）、阴影更新 `1.45ms`（6.6%）、后期通道链（含 GTAO 等 7 pass）`9.45ms`（43.0%）、纯主场景仅 `4.10ms`。
+- 验证：`dist/` 最新 `buildHash 5fd65e8dda`（135 模块，压缩 `1,155,147 B` / gzip `496,647 B`）；真 GPU 6 组近景 A/B 视觉审计最终 **6/6 PASS**（`censer_closeup`、`stone_table_closeup`、`well_windlass_closeup`、`water_vat_closeup`、`bridge_archband_closeup`、`well_lady_context`，0 console/pageerror）；7/7 浏览器门禁串行全绿（`props-guard` 6/6、`censer-guard` 9/9、`figure-foot-guard` 8/8、`walk-real-guard` PASS、`layout-fingerprint` 2/2 总指纹 `3193800378`、`gl-warning-guard` 5/5、`smoke` 57/57 `draw calls=372 / triangles=2,871,236`）；纯 Node 套件全绿（`check`、`unit`、`audit`、`module-size-guard` 0/0 债务、`gate-count-sync` 7/7、`docs-sentinel` 7/7、`verify-all --kind=node` 52/52）。详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
+### 2026-12-31 · 批次六：暮色暖亮 HUD 自适应、古典拱桥全套石作精修与外围草皮溶雾（零画质妥协）
+
+基于 `feat/product-quality-20261230`（批次五未提交改动之上）继续打磨暮色阅读性、近景石作与远景边界（全部附逃生口，0 体量债）：
+
+- **暮色浮动 HUD（`#hud` / `#stats`）浅暖字色自适应**（`index.html`、`src/12n-env-math.js`，逃生口 `?duskhud=legacy`）：`#hud` 与 `#stats` 的 `transition` 补齐 `text-shadow .6s`；在 `applyEnvUiTheme` 的 `if (dark !== uiLastDark)` 块之外新增 `hudMode`（`day` / `dusk` / `night`），暮色自动切换暖亮字色 `#fff8ec` 与紧凑暖暗锐边柔晕（`0 1px 2px rgba(22,12,8,.92),0 0 5px rgba(26,15,10,.76),0 0 12px rgba(32,18,12,.45)`），同时 `#env` 抽屉面板仍保持亮宣纸语义令牌（`rgba(246, 246, 243, .94)`，`theme-tokens-unit` 9/9 未动）。昼间 `#121417` 与夜间 `#f2efe6` 零回归。
+- **单孔汉白玉拱桥全套古典石作精修**（`src/03-factory.js`、`src/05-water.js`，逃生口 `?bridgecraft=legacy`）：新增 5 个纯几何零随机工厂（`mergeIndexedParts` 合并时保留车削曲面法线与硬棱方座法线）并复用共享几何体（`noon_bridge_closeup` draw call `365→355`）——① `makeDrumStoneGeo`：双面同心浮雕抱鼓石 + 落地两级须弥方座（底面齐平桥头平板石，零悬空）；② `makeBalusterPostGeo`：带柱础/倒角/收颈的望柱；③ `makeBalusterFinialGeo`：莲花望柱头；④ `makeBridgeRailGeo`：下枋/退台栏板芯/凸起开光板/挑檐寻杖（包络高度保持 `0.42m`，碰撞零变化）；⑤ `makeKeystoneGeo`：上宽下窄带帽梯形锁石；拱圈束腰环面细分 `6→12`。`src/05-water.js` 收紧至 792 行（≤ 800）。
+- **外围远景草皮地平线柔化溶雾**（`src/01a-surface.js`、`src/01-materials.js`、`src/07-ground.js`，逃生口 `?groundedge=legacy`）：新增 `installGroundRimFade(mat, horizonUni)` 并通过指针直接共享 `skyMesh.material.uniforms.uHorizon`（随昼夜/天气/季节实时同步，零逐帧 JS 开销）；噪声幅值 `|grN|≤0.65`，确保 `|x|≤47.45` 与 `|z|≤33.35`（全园/花圃 `x1=47.4`/马厩 `x=44.5`）严格 `grRim=0` 零改动，外沿平滑过渡至 `100%` 地平带天色（`pow(grRim, 1.25)`），消除马厩与广角视角下草皮直切纸片斜边（夏 `x=1080` 处 `y=550→560` 原 108 阶硬切化为 `50px` 柔和渐变，冬雪无绿边）。
+- 验证：`dist/` `buildHash 82e2f32854`（135 模块，压缩 `1,148,974 B` / gzip `494,543 B`）；真 GPU 6 组 A/B 视觉审计全 PASS（`dusk_bridge_closeup`、`dusk_hall_hud`、`noon_bridge_closeup`、`stable_meadow_high`、`stable_meadow_low`、`winter_stable_snow`）；11/11 目标浏览器门禁串行全绿（`walk-real-guard`、`figure-foot-guard` 8/8、`hill-guard`、`mist-guard` 25/25、`farwater-swing-guard` 21/21、`refract-coverage` 6/6、`layout-fingerprint` 2/2 总指纹 `3193800378`、`gl-warning-guard` 5/5、`safe-area-guard`、`touch-target-guard` 21/21、`smoke` 57/57 `draw calls=372 / triangles=2,853,740`）；纯 Node 套件全绿（`check`、`unit` core 391 / light 245 / actor 17、`audit`、`module-size-guard` 0/0 债务、`gate-count-sync` 7/7、`docs-sentinel` 7/7、`verify-all --kind=node` 52/52）。详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
+### 2026-12-30 · 批次五：夜池月波去斜纹、昼夜 HUD 护晕、石桥细分与远河软羽化（零画质妥协）
+
+基于 `feat/product-quality-20261230`（批次三/四提交 `0d01732` 之上）继续打磨观感与几何工艺（全部附逃生口，0 体量债）：
+
+- **夜池月光碎波去斜纹规律 + 收紧月光带**（`src/01a-surface.js`，逃生口 `?moonripple=v1`）：第二层法线采样旋转约 37° 并换用互质尺度叠加域扭曲（`m1.xy * 0.06`），将高光瓣由 `pow(72)/pow(14)` 收紧至 `pow(110)*1.05 + pow(28)*0.14`；零新贴图/新 uniform，秋夜池塘搓衣板斜纹明显打散、带外更深沉聚拢（`pondC mean 25.54→18.76`、`p90 48.10→30.38`、`>130 0.43%→0.23%`）。
+- **左上 `#hud` 与右下 `#stats` 昼夜文字护晕**（`index.html`、`src/12n-env-math.js`，逃生口 `?hudhalo=0`）：`--ui-sh` 升级为日间柔和宣纸光晕与夜间深影护晕，`#hud p` 与 `#stats` 统一改走 `var(--ui-sh)`，解决夏暮暗檐屋瓦上深字隐没及 `#stats` 硬白边在夜景/暗底上的重影问题；8 个面板语义令牌及布局定位零改动。
+- **石拱桥近景石作增段顺滑**（`src/05-water.js`，逃生口 `?bridgeseg=low`）：望柱 `8→16` 段、柱头圆球 `10×8→16×12` 段、桥头抱鼓石 `12→28` 段，消除近景外缘折面棱角（`src/05-water.js` 795 行 ≤ 800，零 RNG 变动）。
+- **远河 `depthWrite` / `renderOrder` 根因修复与岸边软羽化**（`src/07b-farwater.js`，逃生口 `?riveredge=legacy`）：原 `depthWrite=true` + `renderOrder=0` 会抢在合批远山卡片前写深度并 Z-cull 背后深色远山，在高低档位山脚交界处切出纯白天际色硬楔形；现默认改为 `depthWrite=false` + `renderOrder=1`（排在远山 0 之后、船浪 2 之前），去除硬 `discard` 并加宽 `smoothstep` 有机岸笔与两端羽化（`stable_river_high` 单像素最大跳变 `58.1→30.8`，`stable_river_low` `93.7→35.7`，远香堂主景右远河由偏亮乳白 `179.0` 收为青灰雾色 `164.9`，远船/瀑布遮挡零回归）。
+- 验证：`dist/` `buildHash 6ad63cabbe`；真 GPU 6 组 A/B 视觉审计全 PASS（`night_moon_hud`、`dusk_bridge_hud`、`spring_mist_hud`、`stable_river_high`、`stable_river_low`、`hall_farwater_high`）；8/8 目标浏览器门禁串行全绿（`night-sky-guard` 16/16、`farwater-swing-guard` 21/21、`safe-area-guard` 过、`touch-target-guard` 21/21、`refract-guard` 13/13、`layout-fingerprint` 2/2 总指纹 `3193800378`、`gl-warning-guard` 5/5、`smoke` 57/57 `draw calls=372 / triangles=2,846,916`）及纯 Node 套件全绿；详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
 ### 2026-12-30 · 批次四：旗舰高档 GTAO 穿帮、池水雾化/月波与马厩/悬停标签精修（零画质妥协）
 
 基于 `feat/product-quality-20261230`（提交 `a501fcd` 与本地批次三之上）继续推进多时令与 `tier=high` 实机排查修复（全部附逃生口，0 体量债）：

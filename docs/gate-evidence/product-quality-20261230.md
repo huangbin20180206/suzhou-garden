@@ -1,13 +1,13 @@
 # 产品化质量推进实测证据（零画质妥协版） · 2026-12-30
 
-> 分支：`feat/product-quality-20261230`（基于 `chore/governance-20261217` `e684f40`；批次一/二已提交为 `a501fcd`，批次三/四本地未提交）。
+> 分支：`feat/product-quality-20261230`（基于 `chore/governance-20261217` `e684f40`；批次一/二已提交为 `a501fcd`，批次三/四已提交为 `0d01732`，批次五/六本地未提交）。
 > 原则：**高画质绝不妥协，只削肉眼完全看不到的浪费**。此前初版的「主通道卵石减面」与「QoS L3/L4 树叶减密 / 折射降频」已全部撤回，保证全档位、全场景保持 100% 原版雕塑细节与树叶丰度。
 
 ## 1. 测试环境
 
 - 硬件 / 后端：`ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)`，`softwareGL: false`，`tier: low`
-- 交付物：`dist/` 生产构建（批次一/二 `buildHash 6bb1a888be`；批次三 `buildHash 20141ffbae`；批次四 **`buildHash c293f2fb48`**，135 模块压缩 1,143,302 B / gzip 492,555 B）
-- 诊断脚本：`outputs/_diag/verify-zc-20261230.mjs`、`outputs/_diag/ab-refract-sameframe.mjs`、`outputs/_diag/verify-night-fest-20261230.mjs`、`outputs/_diag/verify-defer-warm-20261230.mjs`、`outputs/_diag/verify-b4-20261230.mjs`、`outputs/_diag/product-profile-20261230.mjs`（本地诊断产物，不入库）
+- 交付物：`dist/` 生产构建（批次一/二 `buildHash 6bb1a888be`；批次三 `buildHash 20141ffbae`；批次四 `buildHash c293f2fb48`；批次五 `buildHash 6ad63cabbe`；批次六 **`buildHash 82e2f32854`**，135 模块压缩 1,148,974 B / gzip 494,543 B）
+- 诊断脚本：`outputs/_diag/verify-zc-20261230.mjs`、`outputs/_diag/ab-refract-sameframe.mjs`、`outputs/_diag/verify-night-fest-20261230.mjs`、`outputs/_diag/verify-defer-warm-20261230.mjs`、`outputs/_diag/verify-b4-20261230.mjs`、`outputs/_diag/verify-b5-20261230.mjs`、`outputs/_diag/verify-b6-20261231.mjs`、`outputs/_diag/product-profile-20261230.mjs`（本地诊断产物，不入库）
 
 ## 2. 最终落地改动与逃生口
 
@@ -25,6 +25,9 @@
 | `src/01a-surface.js` / `src/05-water.js` / `src/11k-frame-stages.js` | **池水接入 `FogExp2` 与晴天低空雾柔和收束**：`WATER_REFLECT_SHADER` 补齐 `fogColor`/`fogDensity` 与 `#include <fog_*>` 消除春晨雾池塘硬切洞；`MIST_SOFT` 按雾天权重平滑收敛晴/暮低空雾提白与浓度（雾天逐位不变） | `?waterfog=0` / `?mistsoft=0` |
 | `src/12n-env-math.js` / `src/01a-surface.js` | **黄昏乳白斑消除与夜间各向异性细波月光**：水面 `uMoonVis` 按 `starAmount` smoothstep 入夜门控（夏暮 `starAmount=0` 归零，天空淡月轮保留）；夜间以双层高频各向异性细波（`vec2(0.22,0.95)` / `vec2(0.45,1.65)`，低频权重 `0.12`，`pow(ms,72)*0.95 + pow(ms,14)*0.16`）碎开 18m 大波奶泡 | `?moonwater=legacy` |
 | `src/15e-stable.js` / `src/11l-hover.js` | **马厩山墙穿瓦与悬停标签修复**：`stableGable` 改三角形挤出贴合双坡屋面下皮（`wallH = colH + 0.27`）；`_tickHover` 补 `_hoverSeen` 与视口四边钳位消除顶边裁半幽灵标签 | — |
+| `index.html` / `src/12n-env-math.js` | **批次六暮色浮动 HUD 暖亮字色自适应**：`#hud` / `#stats` 补 `text-shadow .6s` 过渡，`applyEnvUiTheme` 在 `if (dark !== uiLastDark)` 之外按 `hudMode` 切暮色 `#fff8ec` + 紧凑暗赭锐边柔晕；抽屉面板仍保持亮宣纸 `rgba(246, 246, 243, .94)` | `?duskhud=legacy` |
+| `src/03-factory.js` / `src/05-water.js` | **批次六单孔拱桥全套古典石作**：新增 `makeDrumStoneGeo`（双面同心浮雕 + 落地须弥座）、`makeBalusterPostGeo`（柱础/收颈）、`makeBalusterFinialGeo`（莲花头）、`makeBridgeRailGeo`（下枋/栏板芯/开光板/寻杖，`0.42m` 包络不变）、`makeKeystoneGeo`（梯形锁石）；共享几何体减少 draw call，`archBand` 环面细分 `6→12` | `?bridgecraft=legacy` |
+| `src/01a-surface.js` / `src/01-materials.js` / `src/07-ground.js` | **批次六外围草皮地平线柔化溶雾**：`installGroundRimFade(mat, horizonUni)` 指针共享天球 `uHorizon`，`|x|≤47.45` 与 `|z|≤33.35`（全园/花圃/马厩）严格 `grRim=0`，外沿平滑混至 `100%` 地平带天色消除纸片直切边 | `?groundedge=legacy` |
 
 > 已显式撤回（还原至 `HEAD` `e684f40`）：`src/00a-quality.js`、`src/11j-quality.js`、`src/12-env.js`、`src/12f-season.js`、`src/12n-env-math.js`、`probe/unit-pure.mjs` —— 不再在 QoS L3/L4 削薄柳/竹/桃/梅叶量或拉长静态折射间隔。
 
@@ -52,6 +55,13 @@
 | **批次四黄昏水面乳白斑（`high summer/dusk`）**：池心 p90 / `>130` 占比 | `91.72 / 1.44%`（隔离臂 `2.66%`） | **`77.00 / 0%`** | 刺眼乳白油膜与桥洞白条 100% 清零 |
 | **批次四秋夜月光波纹（`high night/clear`）**：池心 mean / p90 / `>130` | `20.66 / 35.8 / 0.47%`（大块奶泡） | **`25.61 / 48.31 / 0.43%`** | 细密银色月波成立，无粗大奶泡斑 |
 | **批次四悬停标签（`bridge` 视角）**：未动鼠标 / 移至桥面中心 | 左上角裁半弹出 `石拱桥` | **`beforeMoveShow: false`** | 移至中心正常显示（`top:350, left:654`） |
+| **批次五秋夜月波去斜纹（`high night/clear`）**：池心 mean / p90 / `>130` | `25.54 / 48.10 / 0.43%` (`?moonripple=v1`) | **`18.76 / 30.38 / 0.23%`** | 平行斜纹打散为自然碎银，带外保持 `7.00` 深沉 |
+| **批次五远河硬楔形消除（`stable` 视角）**：`high` / `low` 横向最大跳变 | `58.1` / `93.7` (`?riveredge=legacy`) | **`30.8` / `35.7`** | `depthWrite=false` + `renderOrder=1`，不再 Z-cull 远山 |
+| **批次五远香堂主景右远河（`hall_farwater_high`）**：均亮 | `179.0`（偏亮乳白） | **`164.9`（沉稳青灰）** | 船体/瀑布/山体遮挡零回归 |
+| **批次六暮色 `#hud`（`dusk_hall_hud` ROI `16..360×12..96`）**：均亮 / std / maxVJ | `162.31 / 29.61 / 222.63` (`?duskhud=legacy`) | **`160.69 / 26.56 / 196.87`** | 暖亮 `#fff8ec` + 紧凑暗赭柔晕，`dusk_bridge_closeup` 与亮余霞均清晰 |
+| **批次六拱桥古典石作（`noon_bridge_closeup`）**：draw calls / tris | `365 / 2,369,278` (`?bridgecraft=legacy`) | **`355 / 2,374,398`** | −10 draw calls；抱鼓石同心浮雕法线朝外、须弥座落地零间隙 |
+| **批次六外围草皮溶雾（`stable_meadow_high` ROI `900..1270×450..630`）**：mean / std | `171.99 / 57.29` (`?groundedge=legacy`) | **`184.59 / 53.90`** | `x=1080` 处 `y=550→560` 原 108 阶硬切化为 50px 柔和渐变 |
+| **批次六外围草皮溶雾（`stable_meadow_low` / `winter_stable_snow`）**：mean / std | `172.89 / 56.06` · `158.33 / 54.48` | **`185.50 / 52.35`** · **`162.66 / 52.62`** | 高低档一致溶雾，冬雪外沿无绿边无晕环 |
 
 ## 4. 视觉核查
 
@@ -61,7 +71,34 @@
 
 ## 5. 验证结果
 
-- **纯 Node 检查全绿**：`npm run check`（135 模块、0 no-undef、746 文件 UTF-8）、`npm run -s unit`（core + light + actor）、`npm run -s audit`、`node probe/module-size-guard.mjs`（**0 模块债 · 0 函数债**，`src/05-water.js` 792 行 ≤ 800，`src/12a-presets.js` 776 行 ≤ 800）、`node probe/gate-count-sync.mjs`、`node probe/docs-sentinel.mjs`、`node probe/verify-all.mjs --kind=node`（52/52）。
+- **纯 Node 检查全绿**：`npm run check`（135 模块、0 no-undef、746 文件 UTF-8）、`npm run -s unit`（core 391 + light 245 + actor 17）、`npm run -s audit`、`node probe/module-size-guard.mjs`（**0 模块债 · 0 函数债**，`src/05-water.js` 792 行 ≤ 800，`src/07-ground.js` 789 行 ≤ 800，`src/01-materials.js` 788 行 ≤ 800，`src/12a-presets.js` 776 行 ≤ 800）、`node probe/gate-count-sync.mjs`（7/7 + 自检）、`node probe/docs-sentinel.mjs`（7/7 + 15 自检）、`node probe/verify-all.mjs --kind=node`（52/52）。
+- **批次七近景核心器物/拱桥券脸工艺精修（6/6 视觉审计全 PASS + 7/7 浏览器门禁串行全绿，`dist/` `buildHash 5fd65e8dda`）**：
+  - 逃生口：`?propcraft=legacy`（铜香炉/古井/辘轳/木桶/石桌/鼓凳/棋具/茶具/荷花缸）、`?bridgecraft=legacy`（拱桥双线券脸眉石与券脚石座）；
+  - 视觉审计（`research` 子代理纯文本核验，Intel Iris Xe / D3D11，0 console/pageerror）：`censer_closeup` **PASS**（五叠八角石座、三弯兽蹄足、盖沿外镂空冲耳清晰弯月孔洞、S 曲盖莲座宝顶、香烟位置正常）、`stone_table_closeup` **PASS**（束腰车削石桌、28 段鼓凳、圆腹围棋罐、双壁茶杯/盏托、一体式带嘴带把白瓷茶壶移至 `(0.18, 0.790, -0.39)` 彻底脱离褐袍人物肘袖穿模）、`well_windlass_closeup` **PASS**（左 `/` 右 `\` 八字雀替严实入榫零悬空、双坡披檐、4 圈缠绳与竖直井绳衔接、斜边挡板、方正石礅垫）、`water_vat_closeup` **PASS**（双壁厚卷沿无黑洞、贴腹浮雕饰块 `r=0.439`、4 片睡莲叶贴水）、`bridge_archband_closeup` **PASS**（双线眉石与两端券脚石座整齐无破面）、`well_lady_context` **PASS**（按既有低模父组 `visible: false` 事实，以古井/摇柄/地上双壁木桶范围验收通过）；
+  - 串行浏览器门禁：`props-guard`（6/6，16.6s）、`censer-guard`（9/9，14s）、`figure-foot-guard`（8/8，61.9s）、`walk-real-guard`（PASS，45s）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移，10s）、`gl-warning-guard`（5/5，0 GL 错误，15s）、`smoke`（57/57，`draw calls 372`、`triangles 2,871,236`、`geos 405`、`tex 126`，66s）。
+- **P0 生产态真 GPU 多机位性能剖面基线**（`outputs/_diag/profile-prod-20261231.json`，Intel Iris Xe / D3D11，`isSoftware: false`，0 error；采自 `buildHash 1950bcda57`，与最终 `5fd65e8dda` 仅差茶壶坐标挪位、零顶点差异）：
+
+| 配置 | 机位 | fps | p50 / p95 (ms) | calls | triangles | buffer / QoS |
+|---|---|---:|---:|---:|---:|---|
+| `desktop-high` (`1280×720`) | `overview` | 11.8 | 66.8 / 150.8 | 942 | 5,898,773 | `1600×900` DPR 1.25 / AO on |
+| `desktop-high` | `hall` | 20.1 | 50.0 / 66.7 | 337 | 3,466,311 | `1600×900` / AO on |
+| `desktop-high` | `bridge` | 17.6 | 50.1 / 66.7 | 1,022 | 6,847,534 | `1600×900` / AO on |
+| `desktop-high` | `pavilion` | 19.2 | 50.0 / 66.7 | 490 | 4,208,944 | `1600×900` / AO on |
+| `desktop-high` | `lanternNight` | 16.5 | 66.6 / 83.4 | 539 | 5,144,472 | `1600×900` / AO on |
+| `desktop-high` | `well` | 8.3 | 116.7 / 166.7 | 193 | 1,881,251 | `1600×900` / AO on |
+| `desktop-high` | `stable` | **4.2** | **233.3 / 315.9** | 372 | 1,058,290 | `1600×900` / AO on |
+| `desktop-low` (`1280×720`) | `overview` | 28.2 | 33.3 / 50.0 | 539 | 3,459,469 | `1280×720` DPR 1 / AO off |
+| `desktop-low` | `hall` | 42.7 | 16.7 / 33.4 | 202 | 2,033,361 | `1280×720` / AO off |
+| `desktop-low` | `bridge` | 39.7 | 33.2 / 33.4 | 375 | 2,498,832 | `1280×720` / AO off |
+| `desktop-low` | `stable` | **58.0** | **16.7 / 16.8** | 212 | 605,770 | `1280×720` / AO off |
+| `mobile-390x844-dpr2` | `overview` | 32.6 | 33.3 / 33.4 | 294 | 2,480,976 | `780×1688` DPR 2 / AO off |
+| `mobile-390x844-dpr2` | `hall` | 38.9 | 33.2 / 33.4 | 160 | 1,748,350 | `780×1688` / AO off |
+| `mobile-390x844-dpr2` | `bridge` | 38.7 | 33.3 / 33.4 | 241 | 2,304,256 | `780×1688` / AO off |
+
+  - `overview (high)` 冻结帧 pass 归因：`full_frame` **22.00ms**（539 calls / 5.14M tris）、`no_waterSurface` **13.55ms**（359 calls / 3.28M tris ⇒ 水面反射+折射 `8.45ms` / **38.4%**）、`shadow_frozen` **20.55ms**（361 calls / 3.28M tris ⇒ 每帧阴影更新 `1.45ms` / **6.6%**）、`raw_scene_no_post` **4.10ms**（199 calls / 1.88M tris ⇒ 后期链 7 pass 含 GTAO `9.45ms` / **43.0%**）。
+  - 关键瓶颈发现：`desktop-high` 的 `stable` 仅 372 calls / 1.06M tris 却掉至 `4.2fps`，而 `desktop-low` 同机位达 `58.0fps`（**13.8×** 差距）；`well` 同理（`8.3fps`，193 calls）。下轮 P1 建议重点排查 `high` 档 `1600×900` 过绘/带宽与 `GTAO` / 阴影采样开销。
+- **批次六暮色 HUD/古典石作/草皮溶雾回归（6 组视觉审计全 PASS + 11/11 浏览器门禁串行全绿，`dist/` `buildHash 82e2f32854`）**：`dusk_bridge_closeup`、`dusk_hall_hud`、`noon_bridge_closeup`、`stable_meadow_high`、`stable_meadow_low`、`winter_stable_snow` 全 PASS（0 console/pageerror）；`walk-real-guard`（PASS）、`figure-foot-guard`（8/8）、`hill-guard`（PASS）、`mist-guard`（25/25）、`farwater-swing-guard`（21/21）、`refract-coverage`（6/6）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移）、`gl-warning-guard`（5/5）、`safe-area-guard`（PASS）、`touch-target-guard`（21/21）、`smoke`（57/57，`draw calls 372`、`triangles 2,853,740`、`geos 405`、`tex 126`）。
+- **批次五观感与渲染顺序收口回归（6 组视觉审计全 PASS + 8/8 浏览器门禁串行全绿，`dist/` `buildHash 6ad63cabbe`）**：`night_moon_hud`、`dusk_bridge_hud`、`spring_mist_hud`、`stable_river_high`、`stable_river_low`、`hall_farwater_high` 全 PASS；`night-sky-guard`（16/16）、`farwater-swing-guard`（21/21）、`safe-area-guard`（PASS）、`touch-target-guard`（21/21）、`refract-guard`（13/13，两轮 11/11 锦鲤全中）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移）、`gl-warning-guard`（5/5）、`smoke`（57/57，`draw calls 372`、`triangles 2,846,916`、`geos 405`、`tex 126`）。
 - **批次四旗舰高档/雾水/几何/UI 回归（13/13 串行全绿）**：`farwater-swing-guard`（21/21）、`gtao-halfres`（6/6）、`night-sky-guard`（PASS）、`festival-guard`（23/23）、`volumetric-fog-guard`（20/20）、`nearview-clarity-guard`（13/13）、`refract-guard`（13/13）、`refract-coverage`（6/6）、`stable-regression-guard`（14/14）、`mist-guard`（25/25）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移）、`gl-warning-guard`（5/5）、`smoke`（57/57，`draw calls 352`、`triangles 2,842,644`、`geos 405`、`tex 126`）。
 - **批次三冷启动并行预编回归（7/7 串行全绿）**：`loading-guard`（18/18，15 个宽度 `0→45→…→86→90→95→100`）、`warmboot-guard`（8/8，首帧 `247.0ms`，合计 `20463→8431ms`）、`preload-guard`（18/18，正负限速臂全过，零重复）、`gl-warning-guard`（5/5，0 GL 错误）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移）、`desktop-quality-guard`（13/13）、`smoke`（57/57，`draw calls 372`、`triangles 2,844,708`）。
 - **夜游灯会批次新增回归（8/8 串行全绿）**：`festival-guard`（23/23，`nearWhitePct 0%`）、`festival-lanterns-guard`（19/19，同态夜基线灯会增量 `min=+8` ≤ 30）、`lampvol-guard`（47/47）、`night-sky-guard`（16/16）、`stone-audit`（16/16）、`pmrem-env-guard`（19/19）、`layout-fingerprint`（2/2，总指纹 `3193800378` 零漂移）、`smoke`（57/57，`draw calls 362`、`triangles 2,843,676`）。

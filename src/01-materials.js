@@ -8,8 +8,8 @@ import { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePon
 export { makeRoofTileTex, makePavingTex, makeGroundTex, makeDuckWakeTex, makePondBedTex, makePlaqueTex, makePlaqueMaterial, makeSteleTex, makeInkWashTex, makeGoBoardTex, makeRockHoleTex, rockHoleTex, rockNormalTex, makeWaterNormalTex, roofTileTex, pavingTex, makeNormalMapFrom, roofNormalTex, pavingNormalTex, groundTex, waterNormalTex, makeWillowCurtainTex, makePeachPetalTex, makePlumPetalTex };   // 先 import 再 export：别写成 export { X } from …（探针 import-audit 会误报"用到 X 但没 import"）
 /* 硬化批十五：水面反射 / 辅助 pass / 高度雾 / 季节色调登记 / 远山材质整簇（原 L9–412，404 行）已搬去 01a-surface.js。
    门面约束：import 后 export 同一批绑定，不写 export … from。以下 13 名仍由本文件转出，调用方（10-post / 07-ground / 12-env / index.html 等）零改动。 */
-import { WATER_REFLECT_SHADER, waterSurface, setWaterSurface, getWaterSurface, auxPass, setAuxPass, getAuxPass, AUX_PASS_HIDDEN, HFOG, setHFogQuality, SEASON_TINT_REGISTRY, registerSeasonTint, makeDistantMat } from './01a-surface.js';
-export { WATER_REFLECT_SHADER, waterSurface, setWaterSurface, getWaterSurface, auxPass, setAuxPass, getAuxPass, AUX_PASS_HIDDEN, HFOG, setHFogQuality, SEASON_TINT_REGISTRY, registerSeasonTint, makeDistantMat };
+import { WATER_REFLECT_SHADER, waterSurface, setWaterSurface, getWaterSurface, auxPass, setAuxPass, getAuxPass, AUX_PASS_HIDDEN, HFOG, setHFogQuality, SEASON_TINT_REGISTRY, registerSeasonTint, makeDistantMat, installGroundRimFade } from './01a-surface.js';
+export { WATER_REFLECT_SHADER, waterSurface, setWaterSurface, getWaterSurface, auxPass, setAuxPass, getAuxPass, AUX_PASS_HIDDEN, HFOG, setHFogQuality, SEASON_TINT_REGISTRY, registerSeasonTint, makeDistantMat, installGroundRimFade };
 export { BOOT, bootMark };   // 原 L297 的启动计时转出随簇进了 01a-surface，这里仍从 00-config 直接转出（main.js / index.html 的导入路径不变）
 
 /* ⚠️ 2026-09-23：原 makeTreeSilhouetteTex()（"柱状树林"的树形剪影 alpha 贴图）**已随该层

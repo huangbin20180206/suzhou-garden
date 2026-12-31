@@ -3,7 +3,7 @@ import { THREE, Reflector } from '../vendor.js';
 import { CFG, rnd, rr, TAU, mulberry32, bootMark, HOOKS } from './00-config.js';
 import { MAT, WATER_REFLECT_SHADER, waterSurface, setWaterSurface, auxPass, makePondBedTex, WIND } from './01-materials.js';
 import { scene, renderer, camera, ACTIVE_QUALITY } from './02-scene.js';
-import { mesh, box } from './03-factory.js';
+import { mesh, box, makeDrumStoneGeo, makeBalusterPostGeo, makeBalusterFinialGeo, makeBridgeRailGeo, makeKeystoneGeo, makeArchBandGeo } from './03-factory.js';
 import { weldErodeStone, BOULDER_LEGACY } from './06h-rock.js';
 const STEPS_LEGACY = typeof location !== 'undefined' && /[?&]steps=v2(?:&|#|$)/.test(location.search || '');
 /* ══════════════════════════════════════════════════════════════
@@ -525,6 +525,8 @@ export function makeBankRocks(){
 
 
 /* 汉白玉单孔拱桥 */
+const BRIDGE_SEG_HI = typeof location === 'undefined' || new URLSearchParams(location.search).get('bridgeseg') !== 'low';
+const BRIDGE_CRAFT_HI = typeof location === 'undefined' || new URLSearchParams(location.search).get('bridgecraft') !== 'legacy';
 export function makeArchBridge(){
   const g = new THREE.Group();
   const span = 9.4, rise = 2.1, thick = 2.4;
@@ -579,13 +581,14 @@ export function makeArchBridge(){
     slab.rotation.z = Math.atan2(tan.y, tan.x);
     g.add(slab);
   }
-  // 桥身装饰：拱洞两侧的雕花束腰
+  // 桥身装饰：拱洞两侧的雕花束腰 + 梯形锁石
+  const keyGeo = BRIDGE_CRAFT_HI ? makeKeystoneGeo() : box(0.26, 0.4, 0.18);
+  const bandGeo = BRIDGE_CRAFT_HI ? makeArchBandGeo(hr) : new THREE.TorusGeometry(hr + 0.02, 0.07, BRIDGE_SEG_HI ? 12 : 6, 28, Math.PI);
   [-1, 1].forEach(zs=>{
-    const band = mesh(new THREE.TorusGeometry(hr + 0.02, 0.07, 6, 28, Math.PI), MAT.marble, { name:'archBand' });
+    const band = mesh(bandGeo, MAT.marble, { name:'archBand' });
     band.position.set(0, hcy, zs * (thick / 2 + 0.02));
     g.add(band);
-    // 拱顶锁石
-    const key = mesh(box(0.26, 0.4, 0.18), MAT.marble, { name:'keystone' });
+    const key = mesh(keyGeo, MAT.marble, { name:'keystone' });
     key.position.set(0, hcy + hr + 0.1, zs * (thick / 2 + 0.06));
     g.add(key);
   });
@@ -594,25 +597,25 @@ export function makeArchBridge(){
 
   return g;
 }
-/* 批五十二：makeArchBridge 的桥上石作（望柱/栏板、拱券石、抱鼓石、桥头平板石、桥头踏跺）
-   原样抽成同文件私有 helper；deckCurve/span/rise/thick/hr/hcy 由调用点传入，体缩进不变。 */
+/* 批五十二：makeArchBridge 的桥上石作（望柱/栏板、拱券石、抱鼓石、桥头平板石、桥头踏跺） */
 function bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy){
-  // 望柱（4 根圆头柱）+ 栏板
+  const postGeo = BRIDGE_CRAFT_HI ? makeBalusterPostGeo(BRIDGE_SEG_HI ? 16 : 8) : new THREE.CylinderGeometry(0.13, 0.15, 0.82, BRIDGE_SEG_HI ? 16 : 8);
+  const finialGeo = BRIDGE_CRAFT_HI ? makeBalusterFinialGeo(BRIDGE_SEG_HI ? 16 : 10) : new THREE.SphereGeometry(0.17, BRIDGE_SEG_HI ? 16 : 10, BRIDGE_SEG_HI ? 12 : 8);
+  const drumGeo = BRIDGE_CRAFT_HI ? makeDrumStoneGeo(BRIDGE_SEG_HI ? 28 : 12) : new THREE.CylinderGeometry(0.32, 0.32, 0.28, BRIDGE_SEG_HI ? 28 : 12);
+  // 望柱（4 根莲花头柱）+ 开光栏板
   [-1, 1].forEach(sgn=>{
     for (let i = 0; i < 4; i++){
       const t = 0.13 + (i/3) * 0.74;
       const pt = deckCurve.getPoint(t);
-      const post = mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.82, 8), MAT.marble, { name:'baluster' });
+      const post = mesh(postGeo, MAT.marble, { name:'baluster' });
       post.position.set(pt.x, pt.y + 0.55, sgn*(thick/2 - 0.12));
       g.add(post);
-      const knob = mesh(new THREE.SphereGeometry(0.17, 10, 8), MAT.marble);
+      const knob = mesh(finialGeo, MAT.marble);
       knob.position.set(pt.x, pt.y + 1.0, sgn*(thick/2 - 0.12));
       g.add(knob);
-      // 栏板
       if (i < 3){
-        const t2 = t + 0.74/3;
-        const p2 = deckCurve.getPoint(t2);
-        const rail = mesh(box(Math.abs(p2.x - pt.x) * 1.02, 0.42, 0.13), MAT.marble, { name:'railPanel' });
+        const t2 = t + 0.74/3, p2 = deckCurve.getPoint(t2), rLen = Math.abs(p2.x - pt.x) * 1.02;
+        const rail = mesh(BRIDGE_CRAFT_HI ? makeBridgeRailGeo(rLen) : box(rLen, 0.42, 0.13), MAT.marble, { name:'railPanel' });
         rail.position.set((pt.x + p2.x)/2, (pt.y + p2.y)/2 + 0.52, sgn*(thick/2 - 0.12));
         rail.rotation.z = Math.atan2(p2.y - pt.y, p2.x - pt.x);
         g.add(rail);
@@ -629,16 +632,11 @@ function bridgeOrnament(g, deckCurve, span, rise, thick, hr, hcy){
     st.rotation.z = am - Math.PI / 2;
     g.add(st);
   }
-  // 桥头抱鼓石
-  /* ⚠️ 2026-11-15 老黄真机截图（石桥两端"造型悬空"）—— 实测抱鼓石底面 1.534、
-     下方平板石顶面 1.302，悬空 0.23m（outputs/_diag/bridge-drums-20261115.mjs，
-     4 只鼓射线全中同一间隙）。鼓是横放圆柱（r=0.32、半高 0.14），底面 =
-     中心 − sqrt(0.32²−0.14²) = 中心 − 0.288；要让底面落在 1.302 上，
-     中心应为 1.590 = rise*0.62 + 0.288。 */
+  // 桥头抱鼓石（底面落在平板石顶面 rise*0.62 上，批次六起含同心浮雕鼓面与落地须弥座）
   [-1, 1].forEach(sgn=>{
     [1, -1].forEach(zs=>{
-      const drum = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.28, 12), MAT.marble, { name:'drumStone' });
-      drum.rotation.x = Math.PI / 2;
+      const drum = mesh(drumGeo, MAT.marble, { name:'drumStone' });
+      if (!BRIDGE_CRAFT_HI) drum.rotation.x = Math.PI / 2;
       drum.position.set(sgn * (span / 2 + 0.15), rise * 0.62 + 0.29, zs * (thick / 2 - 0.12));
       g.add(drum);
     });

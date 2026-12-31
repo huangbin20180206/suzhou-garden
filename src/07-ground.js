@@ -3,7 +3,8 @@ import { THREE, mergeGeometries } from '../vendor.js';
 import { validateGeometry } from './09-lights.js';
 import { CFG, TAU, rr, rnd, mulberry32, bootMark } from './00-config.js';
 import { groundHeight } from './05-water.js';
-import { groundTex, registerSeasonTint, MAT, registerWeatherRoles, pavingTex, pavingNormalTex } from './01-materials.js';
+import { groundTex, registerSeasonTint, MAT, registerWeatherRoles, pavingTex, pavingNormalTex, installGroundRimFade } from './01-materials.js';
+import { skyMesh } from './02-scene.js';
 import { mesh, makeWallRun, makeWallCap, box } from './03-factory.js';
 /* ══════════════════════════════════════════════════════════════
    7 · 地面 · 围墙 · 远山
@@ -70,6 +71,7 @@ export function makeGround(){
   const gt = groundTex.clone();
   gt.needsUpdate = true; gt.repeat.set(14.5, 11);   // 配合 1024² 多尺度贴图，让色块有明显的尺寸感（随草皮东扩同步，保持"一格 ≈7.2m"）
   const mat = registerSeasonTint(MAT.grass.clone(), 'tinGrass'); mat.map = gt;
+  installGroundRimFade(mat, skyMesh.material.uniforms.uHorizon);
   mat.vertexColors = true;                        // 缺这行上面那层顶点色会被整层忽略
   registerWeatherRoles(mat, { snow: 1, wet: 1 });    // 地面是最大的一块可见面，必须进雪/湿表
   const m = mesh(geo, mat, { cast:false, name:'ground' });

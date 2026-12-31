@@ -33,7 +33,7 @@
      再把文字压到接近黑、把 opacity 抬上来，让对比度由衬底兜底而不是由场景兜底。 */
   :root{--ui-fg:#121417;--ui-fg-dim:#26292e;--ui-fg-hint:#3a3e44;
         --ui-panel:rgba(246,246,243,.60);--ui-bg:rgba(255,255,255,.50);
-        --ui-bd:rgba(40,40,40,.42);--ui-sh:0 1px 0 rgba(255,255,255,.75);
+        --ui-bd:rgba(40,40,40,.42);--ui-sh:0 1px 0 rgba(255,255,255,.82),0 0 8px rgba(246,244,236,.78),0 0 16px rgba(246,244,236,.42);
         --ui-on-bg:rgba(30,34,40,.92);--ui-on-fg:#ffffff;
         /* ── 面板语义令牌（polish11 · T1 夜间主题）──
            白天值 = 下面 `--江南-米白 / 木褐 / 墨黑` 的**逐字节复制**（rgba 写法含空格，
@@ -52,14 +52,14 @@
         --ui-bubble-bg:rgba(30, 32, 28, .92);--ui-bubble-fg:#F0E4C8;
         --ui-line-wash:rgba(96, 72, 48, .12)}
   #hud{position:fixed;left:22px;top:20px;color:var(--ui-fg);pointer-events:none;
-    text-shadow:var(--ui-sh);user-select:none;transition:color .6s, opacity .35s ease}
+    text-shadow:var(--ui-sh);user-select:none;transition:color .6s, text-shadow .6s, opacity .35s ease}
   #hud h1{font-size:20px;font-weight:600;letter-spacing:.24em}
   #hud h1::after{content:"园";display:inline-flex;align-items:center;justify-content:center;
     width:18px;height:18px;margin-left:8px;vertical-align:middle;font-size:10px;font-weight:600;
     letter-spacing:0;color:#fff9ee;background:#b84434;border-radius:3px;
     box-shadow:0 1px 4px rgba(140,30,20,.35);text-shadow:none;transform:translateY(-2px)}
   #hud p{margin-top:6px;font-size:12px;letter-spacing:.1em;opacity:.85;
-    text-shadow:var(--ui-sh),0 1px 3px rgba(0,0,0,.35)}
+    text-shadow:var(--ui-sh)}
   /* 节气物候小字（2026-12-07）：与副题同一套字号 / 字距 / 描边，仅更淡一档、紧贴副题；
      默认 display:none（节令开关关着 ⇒ 桌面像素一位不变），body.real-season 时出现。 */
   #hud p.jieqi{display:none;margin-top:3px;opacity:.72}
@@ -152,8 +152,8 @@
   #see-lantern{ display:none; }
   #stats{position:fixed;right:16px;bottom:14px;font:11px/1.6 ui-monospace,Consolas,monospace;
     color:var(--ui-fg);opacity:.92;pointer-events:none;text-align:right;user-select:none;
-    white-space:pre;transition:color .6s;
-    text-shadow:0 1px 0 rgba(255,255,255,.8),0 1px 3px rgba(0,0,0,.35)}
+    white-space:pre;transition:color .6s, text-shadow .6s;
+    text-shadow:var(--ui-sh)}
   /* ══════════════════════════════════════════════════════════════
      中式古典江南风格 · 抽屉式控制面板（2026-09-19 重做）
      ☆ 常态：左下角一枚方印开关（48×48），只占 48px，不吃画布

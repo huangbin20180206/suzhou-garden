@@ -541,4 +541,74 @@ export function makeWallCap(len, t, y){
   return g;
 }
 
+/* 批次六：古典单孔拱桥石作几何（抱鼓石浮雕与落地须弥座 / 望柱基座与收颈 / 莲花望柱头 / 寻杖开光栏板 / 梯形锁石）。
+   全部纯几何零随机，合并时保留各部件原始法线（不二次重算，以免车削曲面与硬棱方座互相抹平）。 */
+export function mergeIndexedParts(parts){
+  const norm = parts.map(raw => {
+    const g = raw.index ? raw : raw.toNonIndexed();
+    const keep = new THREE.BufferGeometry();
+    keep.setAttribute('position', g.attributes.position);
+    keep.setAttribute('normal', g.attributes.normal);
+    keep.setAttribute('uv', g.attributes.uv || new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (g.index) keep.setIndex(g.index);
+    return keep;
+  });
+  const merged = mergeGeometries(norm, false);
+  norm.forEach(g => g.dispose());
+  parts.forEach(g => g.dispose());
+  return merged;
+}
+export function latheProfile(pts, seg){
+  return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+}
+export function makeDrumStoneGeo(seg = 28){
+  /* 对称双面同心浮雕鼓身（底极→外缘→顶极，确保 Lathe 法线朝外），绕 X 转 90° 后鼓面朝 ±Z */
+  const drum = latheProfile([
+    [0.000, -0.158], [0.065, -0.154], [0.115, -0.142], [0.145, -0.122],
+    [0.165, -0.136], [0.225, -0.136], [0.242, -0.118], [0.268, -0.118],
+    [0.280, -0.140], [0.300, -0.140], [0.320, -0.124],
+    [0.320,  0.124], [0.300,  0.140], [0.280,  0.140],
+    [0.268,  0.118], [0.242,  0.118], [0.225,  0.136], [0.165,  0.136],
+    [0.145,  0.122], [0.115,  0.142], [0.065,  0.154], [0.000,  0.158],
+  ], seg);
+  drum.rotateX(Math.PI / 2);
+  const plinth = box(0.62, 0.085, 0.32); plinth.translate(0, -0.2475, 0);
+  const collar = box(0.50, 0.085, 0.27); collar.translate(0, -0.175, 0);
+  return mergeIndexedParts([drum, plinth, collar]);
+}
+export function makeBalusterPostGeo(seg = 16){
+  return latheProfile([
+    [0.000, -0.410], [0.178, -0.410], [0.178, -0.350], [0.156, -0.320], [0.148, -0.300],
+    [0.128,  0.350], [0.142,  0.365], [0.142,  0.395], [0.122,  0.410], [0.000,  0.410],
+  ], seg);
+}
+export function makeBalusterFinialGeo(seg = 16){
+  return latheProfile([
+    [0.000, -0.070], [0.148, -0.070], [0.148, -0.040], [0.114, -0.010],
+    [0.168,  0.025], [0.174,  0.055], [0.156,  0.095], [0.120,  0.138],
+    [0.068,  0.176], [0.026,  0.194], [0.000,  0.200],
+  ], seg);
+}
+export function makeBridgeRailGeo(len){
+  const bot = box(len, 0.065, 0.145); bot.translate(0, -0.1775, 0);
+  const core = box(len, 0.265, 0.095); core.translate(0, -0.0125, 0);
+  const tablet = box(len * 0.66, 0.16, 0.125); tablet.translate(0, -0.0125, 0);
+  const top = box(len * 1.01, 0.09, 0.175); top.translate(0, 0.165, 0);
+  return mergeIndexedParts([bot, core, tablet, top]);
+}
+export function makeKeystoneGeo(){
+  const low = box(0.22, 0.18, 0.18); low.translate(0, -0.11, 0);
+  const mid = box(0.28, 0.15, 0.20); mid.translate(0, 0.055, 0);
+  const cap = box(0.32, 0.07, 0.22); cap.translate(0, 0.165, 0);
+  return mergeIndexedParts([low, mid, cap]);
+}
+export function makeArchBandGeo(hr){
+  /* 双线券脸眉石：外主圆弧眉線 + 内收细线 + 两端券脚石座（Z 对称，桥两侧可直接复用） */
+  const outer = new THREE.TorusGeometry(hr + 0.025, 0.068, 14, 44, Math.PI);
+  const inner = new THREE.TorusGeometry(hr - 0.032, 0.032, 10, 40, Math.PI);
+  const capL = box(0.19, 0.14, 0.16); capL.translate(-(hr + 0.02), 0.06, 0);
+  const capR = box(0.19, 0.14, 0.16); capR.translate(hr + 0.02, 0.06, 0);
+  return mergeIndexedParts([outer, inner, capL, capR]);
+}
+
 bootMark('§3 构件工厂');

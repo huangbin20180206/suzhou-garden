@@ -10,6 +10,9 @@ import { THREE } from '../vendor.js';
 import { CFG, BOOT, bootMark } from './00-config.js';
 import { waterNormalTex } from './01b-textures.js';
 
+const MOON_RIPPLE_V1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('moonripple') === 'v1';
+const GROUND_RIM_SOFT = typeof location === 'undefined' || new URLSearchParams(location.search).get('groundedge') !== 'legacy';
+
 export const WATER_REFLECT_SHADER = {
   uniforms: {
     color:         { value: null },       // Reflector 会用 options.color 覆盖
@@ -202,6 +205,7 @@ export const WATER_REFLECT_SHADER = {
          ⚠️ 只加不替：平面反射里本来也有月亮（sky 在镜像渲染里），这里是补强不是替换，
          uReflMix=0 的低档位（没有真实反射）也能看到月光。 */
       if (uMoonVis > 0.001){
+        ${MOON_RIPPLE_V1 ? `
         vec3 m1 = texture2D(tNormal, vWorld.xz * vec2(0.22, 0.95) + vec2(uTime * 0.022, -uTime * 0.018)).xyz * 2.0 - 1.0;
         vec3 m2 = texture2D(tNormal, vWorld.xz * vec2(0.45, 1.65) + vec2(-uTime * 0.029, uTime * 0.021)).xyz * 2.0 - 1.0;
         vec2 mXZ = nrm.xz * 0.12 + m1.xy * 0.45 + m2.xy * 0.30;
@@ -209,6 +213,18 @@ export const WATER_REFLECT_SHADER = {
         vec3 R = reflect(-V, nM);
         float ms = max(dot(normalize(R), normalize(uMoonDir)), 0.0);
         float glit = pow(ms, 72.0) * 0.95 + pow(ms, 14.0) * 0.16;
+        ` : `
+        vec2 mp1 = vWorld.xz * vec2(0.27, 0.83) + vec2(uTime * 0.021, -uTime * 0.017);
+        vec3 m1 = texture2D(tNormal, mp1).xyz * 2.0 - 1.0;
+        vec2 rotXZ = mat2(0.80, -0.60, 0.60, 0.80) * vWorld.xz;
+        vec2 mp2 = rotXZ * vec2(0.51, 1.37) + m1.xy * 0.06 + vec2(-uTime * 0.027, uTime * 0.019);
+        vec3 m2 = texture2D(tNormal, mp2).xyz * 2.0 - 1.0;
+        vec2 mXZ = nrm.xz * 0.14 + m1.xy * 0.42 + m2.xy * 0.34;
+        vec3 nM = normalize(vec3(mXZ.x, 0.84, mXZ.y));
+        vec3 R = reflect(-V, nM);
+        float ms = max(dot(normalize(R), normalize(uMoonDir)), 0.0);
+        float glit = pow(ms, 110.0) * 1.05 + pow(ms, 28.0) * 0.14;
+        `}
         col += uMoonColor * glit * uMoonVis * (0.45 + 0.55 * fres);
       }
       /* 晴午太阳波光：与月光带同构 —— 视线经波纹法线反射，命中太阳就打一串闪点。
@@ -424,4 +440,34 @@ export function makeDistantMat(hex, opacity, haze, relief, freqPerM, opts = {}){
   });
   m.color = uniforms.uColor.value;            // 伪装 BasicMaterial 的 .color 接口
   return m;
+}
+
+/* 批次六：外围远景草皮地平线柔化溶雾（逃生口 ?groundedge=legacy）。
+   ground 尺寸 104×79m（|x|≤52, |z|≤39.5），花圃到 x1=47.4、马厩到 x=44.5；
+   噪声幅值 |grN| ≤ 0.65，故 |x|≤47.45 与 |z|≤33.35 范围内 grRim 恒为 0（园内/花圃/马厩零改动），
+   外沿指针共享天球 uHorizon（随昼夜/天气/季节实时同步），100% 溶入地平带消除纸片硬边。 */
+export function installGroundRimFade(mat, horizonUni){
+  if (!GROUND_RIM_SOFT || !mat || mat.userData.groundRimFade) return mat;
+  mat.userData.groundRimFade = true;
+  const prevCB = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (shader, renderer){
+    if (prevCB) prevCB.call(this, shader, renderer);
+    shader.uniforms.uRimHorizon = horizonUni || { value: new THREE.Color(CFG.fog.color) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGroundXZ = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGroundXZ;\nuniform vec3 uRimHorizon;')
+      .replace('#include <fog_fragment>',
+        '#include <fog_fragment>\n' +
+        '#ifdef USE_FOG\n' +
+        '  float grN = sin(vGroundXZ.x * 0.23 + vGroundXZ.y * 0.17) * 0.40 + cos(vGroundXZ.x * 0.11 - vGroundXZ.y * 0.29) * 0.25;\n' +
+        '  float grX = smoothstep(48.1, 51.3, abs(vGroundXZ.x) + grN);\n' +
+        '  float grZ = smoothstep(34.0, 38.8, abs(vGroundXZ.y) + grN);\n' +
+        '  float grRim = clamp(max(grX, grZ), 0.0, 1.0);\n' +
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, uRimHorizon, pow(grRim, 1.25));\n' +
+        '#endif');
+  };
+  mat.customProgramCacheKey = function (){ return (prevKey ? prevKey.call(this) : '') + '|grim'; };
+  return mat;
 }

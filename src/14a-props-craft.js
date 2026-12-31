@@ -9,10 +9,115 @@
 // 依赖方向：14a-props-craft → vendor / 03-factory / 01-materials / 05-water / 00-config；**不反向 import 14-props**（无环）。
 // 调用方一律仍从 ./14-props.js 取（08-assemble / 08b-figures / 11-loop / 16-actors / 16e-actor-defs / 探针动态 import）。
 import { THREE, mergeGeometries } from '../vendor.js';
-import { mesh, box } from './03-factory.js';
+import { mesh, box, mergeIndexedParts, latheProfile } from './03-factory.js';
 import { MAT } from './01-materials.js';
 import { groundHeight } from './05-water.js';
 import { mulberry32 } from './00-config.js';
+
+/* 批次七：近景小件古典工艺开关（逃生口 ?propcraft=legacy 退回旧简模）。 */
+export const PROP_CRAFT_HI = !/[?&]propcraft=legacy(?:&|$)/.test(typeof location !== 'undefined' ? location.search : '');
+
+/* ── 批次七：零随机纯几何工厂（香炉 / 石桌 / 棋钵 / 茶具 / 荷花缸 / 古井 / 木桶 / 辘轳）──
+   所有 LatheGeometry 轮廓均遵循：外壁自下而上（+r）、沿口向内（+y）、内壁自上而下（-r）、底面向内（+y）。 */
+function makeCenserPlinthGeo(){
+  const t1 = new THREE.CylinderGeometry(0.300, 0.315, 0.045, 8); t1.translate(0, 0.0225, 0);
+  const t2 = new THREE.CylinderGeometry(0.255, 0.300, 0.043, 8); t2.translate(0, 0.0665, 0);
+  const t3 = new THREE.CylinderGeometry(0.205, 0.210, 0.044, 8); t3.translate(0, 0.1100, 0);
+  const t4 = new THREE.CylinderGeometry(0.250, 0.205, 0.028, 8); t4.translate(0, 0.1460, 0);
+  const t5 = new THREE.CylinderGeometry(0.245, 0.250, 0.020, 8); t5.translate(0, 0.1700, 0);
+  return mergeIndexedParts([t1, t2, t3, t4, t5]);
+}
+function makeCenserLegGeo(){
+  return latheProfile([
+    [0.000, -0.070], [0.038, -0.070], [0.036, -0.056], [0.025, -0.035],
+    [0.023, -0.008], [0.031,  0.015], [0.035,  0.035], [0.032,  0.055],
+    [0.028,  0.070], [0.000,  0.070],
+  ], 14);
+}
+function makeCenserEarGeo(){
+  /* 冲耳（XY 平面圆弧环 + 双根模塑承座），绕中轴外倾抬高置于盖沿外侧上方，±Z 正背面均可见清晰弯月镂空 */
+  const loop = new THREE.TorusGeometry(0.046, 0.012, 10, 20, Math.PI * 1.12);
+  loop.rotateZ(-0.06 * Math.PI);
+  const cL = new THREE.CylinderGeometry(0.014, 0.018, 0.042, 10); cL.translate(-0.045, -0.016, 0);
+  const cR = new THREE.CylinderGeometry(0.014, 0.018, 0.042, 10); cR.translate(0.045, -0.016, 0);
+  return mergeIndexedParts([loop, cL, cR]);
+}
+function makeCenserLidGeo(){
+  return latheProfile([
+    [0.000, 0.000], [0.268, 0.000], [0.268, 0.016], [0.250, 0.028],
+    [0.232, 0.042], [0.198, 0.068], [0.150, 0.095], [0.092, 0.112], [0.056, 0.118],
+    [0.064, 0.124], [0.046, 0.132], [0.062, 0.145],
+    [0.054, 0.158], [0.038, 0.175], [0.018, 0.191], [0.000, 0.198],
+  ], 32);
+}
+export function makeStoneTableGeos(){
+  const base = latheProfile([
+    [0.000, 0.000], [0.410, 0.000], [0.410, 0.035], [0.390, 0.052],
+    [0.340, 0.072], [0.320, 0.098], [0.280, 0.125], [0.000, 0.125],
+  ], 28);
+  const ped = latheProfile([
+    [0.000, 0.120], [0.255, 0.120], [0.240, 0.155], [0.190, 0.215],
+    [0.145, 0.320], [0.152, 0.435], [0.175, 0.485], [0.160, 0.515],
+    [0.188, 0.560], [0.245, 0.625], [0.000, 0.625],
+  ], 28);
+  const top = latheProfile([
+    [0.000, 0.620], [0.580, 0.620], [0.605, 0.635], [0.625, 0.658],
+    [0.625, 0.708], [0.610, 0.720], [0.000, 0.720],
+  ], 36);
+  const apron = latheProfile([
+    [0.605, 0.608], [0.638, 0.608], [0.642, 0.622], [0.636, 0.642],
+    [0.616, 0.652], [0.605, 0.652],
+  ], 36);
+  return { base, ped, top, apron };
+}
+export function makeGoBowlGeos(){
+  const bowl = latheProfile([
+    [0.000, -0.031], [0.052, -0.031], [0.056, -0.025], [0.068, -0.012],
+    [0.074,  0.004], [0.073,  0.019], [0.068,  0.031], [0.060,  0.031],
+    [0.058,  0.022], [0.058,  0.004], [0.000,  0.004],
+  ], 24);
+  const lid = latheProfile([
+    [0.000, -0.007], [0.072, -0.007], [0.076, -0.002], [0.074,  0.005],
+    [0.056,  0.011], [0.024,  0.013], [0.014,  0.016], [0.000,  0.018],
+  ], 24);
+  return { bowl, lid };
+}
+export function makeTeaSetGeos(){
+  const body = latheProfile([
+    [0.000, -0.070], [0.052, -0.070], [0.055, -0.060], [0.074, -0.036],
+    [0.086, -0.004], [0.082,  0.028], [0.062,  0.050], [0.038,  0.060],
+    [0.036,  0.068], [0.039,  0.071], [0.030,  0.079], [0.012,  0.084],
+    [0.013,  0.089], [0.000,  0.092],
+  ], 24);
+  const spout = new THREE.CylinderGeometry(0.010, 0.021, 0.105, 14);
+  spout.rotateZ(Math.PI / 2 - 0.48);
+  spout.translate(-0.088, 0.022, 0);
+  const handle = new THREE.TorusGeometry(0.044, 0.009, 10, 18, Math.PI * 1.15);
+  handle.rotateZ(-Math.PI * 0.58);
+  handle.translate(0.076, 0.012, 0);
+  const cup = latheProfile([
+    [0.000, -0.024], [0.024, -0.024], [0.026, -0.018], [0.036, -0.004],
+    [0.042,  0.014], [0.044,  0.024], [0.040,  0.024], [0.038,  0.014],
+    [0.032, -0.004], [0.022, -0.016], [0.000, -0.016],
+  ], 20);
+  const saucer = latheProfile([
+    [0.000, -0.004], [0.044, -0.004], [0.056,  0.001], [0.060,  0.008],
+    [0.057,  0.009], [0.053,  0.004], [0.040,  0.002], [0.000,  0.002],
+  ], 20);
+  return { pot: mergeIndexedParts([body, spout, handle]), cup, saucer };
+}
+export function makeWaterVatGeos(){
+  const body = latheProfile([
+    [0.000, 0.000], [0.220, 0.000], [0.285, 0.035], [0.365, 0.115],
+    [0.425, 0.255], [0.445, 0.395], [0.438, 0.465], [0.430, 0.482],
+    [0.436, 0.496], [0.430, 0.512], [0.424, 0.558], [0.456, 0.598],
+    [0.475, 0.614], [0.468, 0.620], [0.444, 0.620], [0.420, 0.602],
+    [0.408, 0.555], [0.408, 0.480], [0.000, 0.480],
+  ], 36);
+  const outer = box(0.056, 0.096, 0.012);
+  const inner = box(0.036, 0.066, 0.020);
+  return { body, stud: mergeIndexedParts([outer, inner]) };
+}
 
 /* 私有抖动流：只用于"同一件陈设内部的细微不齐"（凳子方位微差、盆景枝叶错落）。
    用固定种子 ⇒ 每次刷新完全一致，且不消耗全局流。 */
@@ -34,45 +139,62 @@ export function makeCenser(x, z, yaw = 0){
   /* ⚠️ 石座必须**深色 + 矮**：原先是一截 0.30 高的 MAT.stone（0xB2B0A6，浅）圆柱，
      近景里就是"一根又亮又高的白墩子"，比上面那只铜炉还抢眼（2026-10-04 复核）。
      改成 stoneDark 的三叠束腰石座（总高 0.18）；座顶 0.18 ⇒ 三足站上去、bodyY 随之 0.30。 */
-  const pedLow = mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.09, 8), MAT.stoneDark, { name:'propCenserPedLow' });
-  pedLow.position.y = 0.045; g.add(pedLow);
-  const pedWaist = mesh(new THREE.CylinderGeometry(0.20, 0.25, 0.05, 8), MAT.stoneDark, { name:'propCenserPedWaist', cast:false });
-  pedWaist.position.y = 0.115; g.add(pedWaist);
-  const pedTop = mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.04, 8), MAT.stoneDark, { name:'propCenserPedTop', cast:false });
-  pedTop.position.y = 0.16; g.add(pedTop);
+  if (PROP_CRAFT_HI){
+    g.add(mesh(makeCenserPlinthGeo(), MAT.stoneDark, { name:'propCenserPed' }));
+  } else {
+    const pedLow = mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.09, 8), MAT.stoneDark, { name:'propCenserPedLow' });
+    pedLow.position.y = 0.045; g.add(pedLow);
+    const pedWaist = mesh(new THREE.CylinderGeometry(0.20, 0.25, 0.05, 8), MAT.stoneDark, { name:'propCenserPedWaist', cast:false });
+    pedWaist.position.y = 0.115; g.add(pedWaist);
+    const pedTop = mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.04, 8), MAT.stoneDark, { name:'propCenserPedTop', cast:false });
+    pedTop.position.y = 0.16; g.add(pedTop);
+  }
 
   /* bodyY 0.30 = 座顶 0.18 + 足高 0.14 − 0.02 重叠 ⇒ 足踩座、身坐足，中间不留缝 */
   const bodyY = 0.30;
-  const prof = [
-    [0.02, 0.00], [0.13, 0.01], [0.19, 0.08], [0.215, 0.19],
-    [0.22, 0.30], [0.23, 0.36], [0.265, 0.40],          // 口沿外撇
-  ].map(([r, h]) => new THREE.Vector2(r, h));
-  const body = mesh(new THREE.LatheGeometry(prof, 20), MAT.bronze, { name:'propCenserBody' });
+  const bodyPts = PROP_CRAFT_HI
+    ? [[0.000, 0.000], [0.132, 0.012], [0.194, 0.082], [0.218, 0.175],
+       [0.228, 0.198], [0.220, 0.216], [0.222, 0.300], [0.232, 0.355],
+       [0.268, 0.392], [0.268, 0.408], [0.242, 0.408], [0.216, 0.365], [0.000, 0.365]]
+    : [[0.02, 0.00], [0.13, 0.01], [0.19, 0.08], [0.215, 0.19],
+       [0.22, 0.30], [0.23, 0.36], [0.265, 0.40]];
+  const body = mesh(latheProfile(bodyPts, PROP_CRAFT_HI ? 32 : 20), MAT.bronze, { name:'propCenserBody' });
   body.position.y = bodyY; g.add(body);
-  /* 三足：向外微撇的圆柱（鼎足是"承重"的形，不能像蜡烛柱）。
-     足高 0.14、中心 0.25 ⇒ 跨 0.18~0.32，正好从座顶踩到炉身下沿。 */
+  /* 三足：向外微撇（旧简模圆柱 / 批次七三弯兽蹄足）。足高 0.14、中心 0.25 ⇒ 跨 0.18~0.32 */
+  const legGeo = PROP_CRAFT_HI ? makeCenserLegGeo() : new THREE.CylinderGeometry(0.026, 0.034, 0.14, 8);
   for (let i = 0; i < 3; i++){
     const a = 0.5 + i * TAU3;
-    const leg = mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.14, 8), MAT.bronze, { name:'propCenserLeg' });
+    const leg = mesh(legGeo, MAT.bronze, { name:'propCenserLeg' });
     leg.position.set(Math.cos(a) * 0.135, 0.25, Math.sin(a) * 0.135);
     leg.rotation.set(Math.cos(a) * 0.12, 0, -Math.sin(a) * 0.12);
     g.add(leg);
   }
-  /* 双耳：口沿上两个立耳 */
+  /* 双耳：批次七为镂空冲耳（面向堂前中轴 ±Z），旧版为方片 */
+  const earGeo = PROP_CRAFT_HI ? makeCenserEarGeo() : box(0.028, 0.10, 0.062);
   for (const sx of [-1, 1]){
-    const ear = mesh(box(0.028, 0.10, 0.062), MAT.bronze, { name:'propCenserEar', cast:false });
-    ear.position.set(sx * 0.20, bodyY + 0.445, 0);
-    ear.rotation.z = -sx * 0.14;
+    const ear = mesh(earGeo, MAT.bronze, { name:'propCenserEar', cast:false });
+    if (PROP_CRAFT_HI){
+      ear.position.set(sx * 0.252, bodyY + 0.432, 0);
+      ear.rotation.z = -sx * 0.24;
+    } else {
+      ear.position.set(sx * 0.20, bodyY + 0.445, 0);
+      ear.rotation.z = -sx * 0.14;
+    }
     g.add(ear);
   }
-  /* 鼎盖 + 宝顶（盖压口沿之上，让"这是个炉"一眼成立） */
-  const lid = mesh(new THREE.CylinderGeometry(0.255, 0.268, 0.030, 20), MAT.bronze, { name:'propCenserLid' });
-  lid.position.y = bodyY + 0.415; g.add(lid);
-  const dome = mesh(new THREE.SphereGeometry(0.195, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.bronze, { name:'propCenserDome', cast:false });
-  dome.scale.set(1, 0.62, 1);
-  dome.position.y = bodyY + 0.428; g.add(dome);
-  const knob = mesh(new THREE.SphereGeometry(0.045, 10, 8), MAT.bronze, { name:'propCenserKnob', cast:false });
-  knob.position.y = bodyY + 0.565; g.add(knob);
+  /* 鼎盖 + 宝顶（总高 0.30 + 0.405 + 0.198 = 0.903 < 登记 top 0.92） */
+  if (PROP_CRAFT_HI){
+    const lid = mesh(makeCenserLidGeo(), MAT.bronze, { name:'propCenserLid' });
+    lid.position.y = bodyY + 0.405; g.add(lid);
+  } else {
+    const lid = mesh(new THREE.CylinderGeometry(0.255, 0.268, 0.030, 20), MAT.bronze, { name:'propCenserLid' });
+    lid.position.y = bodyY + 0.415; g.add(lid);
+    const dome = mesh(new THREE.SphereGeometry(0.195, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.bronze, { name:'propCenserDome', cast:false });
+    dome.scale.set(1, 0.62, 1);
+    dome.position.y = bodyY + 0.428; g.add(dome);
+    const knob = mesh(new THREE.SphereGeometry(0.045, 10, 8), MAT.bronze, { name:'propCenserKnob', cast:false });
+    knob.position.y = bodyY + 0.565; g.add(knob);
+  }
   return g;
 }
 
@@ -320,35 +442,38 @@ export function makeWell(x, z, y, yaw = 0){
   g.rotation.y = yaw;
 
   /* 井台：两级八角矮台。底面 −0.04 ⇒ 埋进草里（toFixed 掉的坡差全被它吸收） */
-  const plinthLow = mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.10, 8), MAT.wellStone, { name:'propWellPlinthLow' });
-  plinthLow.position.y = 0.01;                 // 跨 −0.04 ~ +0.06
-  g.add(plinthLow);
-  const plinthTop = mesh(new THREE.CylinderGeometry(0.58, 0.64, 0.10, 8), MAT.wellStone, { name:'propWellPlinthTop' });
-  plinthTop.position.y = 0.065;                // 跨 +0.015 ~ +0.115
-  g.add(plinthTop);
+  if (PROP_CRAFT_HI){
+    const p1 = new THREE.CylinderGeometry(0.740, 0.760, 0.080, 8); p1.translate(0, 0.000, 0);
+    const p2 = new THREE.CylinderGeometry(0.700, 0.740, 0.020, 8); p2.translate(0, 0.050, 0);
+    const p3 = new THREE.CylinderGeometry(0.600, 0.640, 0.080, 8); p3.translate(0, 0.060, 0);
+    const p4 = new THREE.CylinderGeometry(0.565, 0.600, 0.015, 8); p4.translate(0, 0.1075, 0);
+    g.add(mesh(mergeIndexedParts([p1, p2, p3, p4]), MAT.wellStone, { name:'propWellPlinth' }));
+  } else {
+    const plinthLow = mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.10, 8), MAT.wellStone, { name:'propWellPlinthLow' });
+    plinthLow.position.y = 0.01; g.add(plinthLow);
+    const plinthTop = mesh(new THREE.CylinderGeometry(0.58, 0.64, 0.10, 8), MAT.wellStone, { name:'propWellPlinthTop' });
+    plinthTop.position.y = 0.065; g.add(plinthTop);
+  }
 
   /* 井圈石：整块青石车出来的环（外壁 → 圆顶 → 内壁），台面以上 0.115~0.42 */
   const R_OUT = 0.360, R_IN = 0.255, Y0 = 0.115, Y1 = 0.420;
-  const prof = [
-    [R_OUT,          Y0],            // 外壁下沿（压在井台面上）
-    [R_OUT + 0.012,  Y0 + 0.055],    // 微鼓：石圈凿出来不会是笔直的圆柱
-    [R_OUT + 0.012,  Y1 - 0.085],
-    [R_OUT,          Y1 - 0.018],
-    [R_OUT - 0.042,  Y1],            // 圆顶
-    [R_IN + 0.018,   Y1],
-    [R_IN,           Y1 - 0.028],
-    [R_IN,           Y0],            // 内壁下沿（井壁）
-  ].map(([r, h]) => new THREE.Vector2(r, h));
-  const curb = mesh(new THREE.LatheGeometry(prof, 20), MAT.wellStone, { name:'propWellCurb' });
-  g.add(curb);
+  const wellPts = PROP_CRAFT_HI
+    ? [[R_OUT + 0.028, Y0], [R_OUT + 0.022, Y0 + 0.032], [R_OUT + 0.006, Y0 + 0.052],
+       [R_OUT + 0.016, Y0 + 0.082], [R_OUT + 0.016, Y1 - 0.105], [R_OUT + 0.024, Y1 - 0.072],
+       [R_OUT + 0.004, Y1 - 0.044], [R_OUT + 0.012, Y1 - 0.018], [R_OUT - 0.038, Y1],
+       [R_IN + 0.022, Y1], [R_IN, Y1 - 0.030], [R_IN, Y0]]
+    : [[R_OUT, Y0], [R_OUT + 0.012, Y0 + 0.055], [R_OUT + 0.012, Y1 - 0.085],
+       [R_OUT, Y1 - 0.018], [R_OUT - 0.042, Y1], [R_IN + 0.018, Y1],
+       [R_IN, Y1 - 0.028], [R_IN, Y0]];
+  const wellSeg = PROP_CRAFT_HI ? 32 : 20;
+  g.add(mesh(latheProfile(wellPts, wellSeg), MAT.wellStone, { name:'propWellCurb' }));
 
-  /* 井口：暗面 + 一汪井水。压在井壁下沿之上一点点（0.16）——
-     从俯视机位看下去，读作"一圈青石中间一个黑洞"，井的"深"就靠这两片。 */
-  const mouth = mesh(new THREE.CircleGeometry(R_IN - 0.004, 20), MAT.winCore, { name:'propWellMouth', cast:false });
+  /* 井口：暗面 + 一汪井水 */
+  const mouth = mesh(new THREE.CircleGeometry(R_IN - 0.004, wellSeg), MAT.winCore, { name:'propWellMouth', cast:false });
   mouth.rotation.x = -Math.PI / 2;
   mouth.position.y = Y0 + 0.045;
   g.add(mouth);
-  const water = mesh(new THREE.CircleGeometry(R_IN - 0.022, 20), MAT.vatWater, { name:'propWellWater', cast:false });
+  const water = mesh(new THREE.CircleGeometry(R_IN - 0.022, wellSeg), MAT.vatWater, { name:'propWellWater', cast:false });
   water.rotation.x = -Math.PI / 2;
   water.position.y = Y0 + 0.050;
   g.add(water);
@@ -370,24 +495,36 @@ export const BUCKET_HANDLE_H = BUCKET_H + BUCKET_R * 0.98;   // 提梁顶（= �
 export function makeWoodBucket(s = 1){
   const g = new THREE.Group();
   const R = BUCKET_R, H = BUCKET_H;
-  // 桶身：上宽下窄（略收腰 ⇒ 读作"桶"而不是"杯"）
-  const body = mesh(new THREE.CylinderGeometry(R, R * 0.84, H, 12, 1, true), MAT.wood, { name:'propBucketBody' });
-  body.position.y = H / 2;
-  g.add(body);
-  const bottom = mesh(new THREE.CylinderGeometry(R * 0.84, R * 0.84, 0.018, 12), MAT.woodDark, { name:'propBucketBottom', cast:false });
+  // 桶身：批次七为双壁厚唇车削实壁（免近景背面剔除穿帮）；旧版为 12 棱开口柱
+  if (PROP_CRAFT_HI){
+    const body = mesh(latheProfile([
+      [0.000, 0.000], [R * 0.84, 0.000], [R, H - 0.006], [R - 0.003, H],
+      [R - 0.011, H], [R * 0.84 - 0.011, 0.020], [0.000, 0.020],
+    ], 20), MAT.wood, { name:'propBucketBody' });
+    g.add(body);
+    for (const sx of [-1, 1]){
+      const ear = mesh(box(0.016, 0.036, 0.022), MAT.woodDark, { name:'propBucketEar', cast:false });
+      ear.position.set(sx * (R - 0.002), H + 0.006, 0);
+      g.add(ear);
+    }
+  } else {
+    const body = mesh(new THREE.CylinderGeometry(R, R * 0.84, H, 12, 1, true), MAT.wood, { name:'propBucketBody' });
+    body.position.y = H / 2;
+    g.add(body);
+  }
+  const bottom = mesh(new THREE.CylinderGeometry(R * 0.84, R * 0.84, 0.018, PROP_CRAFT_HI ? 20 : 12), MAT.woodDark, { name:'propBucketBottom', cast:false });
   bottom.position.y = 0.009;
   g.add(bottom);
-  /* 两道箍：木桶最强的识别信号（远看就是"两道深色横带 + 中间浅色桶身"）。
-     半径要**略大于**该高度处的桶半径，否则箍整体缩进桶里 = 等于没画。 */
+  /* 两道箍：半径略大于该高度处桶壁 */
+  const hTube = PROP_CRAFT_HI ? 10 : 5, hSeg = PROP_CRAFT_HI ? 24 : 14;
   for (const [y, r] of [[H * 0.24, R * 0.905], [H * 0.80, R * 1.004]]){
-    const hoop = mesh(new THREE.TorusGeometry(r, 0.010, 5, 14), MAT.woodDark, { name:'propBucketHoop', cast:false });
+    const hoop = mesh(new THREE.TorusGeometry(r, 0.010, hTube, hSeg), MAT.woodDark, { name:'propBucketHoop', cast:false });
     hoop.rotation.x = Math.PI / 2;
     hoop.position.y = y;
     g.add(hoop);
   }
-  /* 提梁：半圆拱（TorusGeometry 的 arc 从 +X 逆时针扫 π ⇒ 正好跨过 +Y 顶点）。
-     圆心放在桶口高度 ⇒ 拱顶 y = H + R·0.98 = BUCKET_HANDLE_H。 */
-  const handle = mesh(new THREE.TorusGeometry(R * 0.98, 0.011, 5, 12, Math.PI), MAT.woodDark, { name:'propBucketHandle' });
+  /* 提梁：半圆拱，拱顶 y = H + R·0.98 = BUCKET_HANDLE_H */
+  const handle = mesh(new THREE.TorusGeometry(R * 0.98, 0.011, PROP_CRAFT_HI ? 10 : 5, PROP_CRAFT_HI ? 20 : 12, Math.PI), MAT.woodDark, { name:'propBucketHandle' });
   handle.position.y = H;
   g.add(handle);
   if (s !== 1) g.scale.setScalar(s);
@@ -417,29 +554,58 @@ export function makeWellWindlass(yaw = 0){
     const post = mesh(box(0.085, POST_H + 0.15, 0.085), MAT.wood, { name:'propWindlassPost' });
     post.position.set(sx * PX, (POST_H - 0.15) / 2, 0);
     g.add(post);
-    // 柱脚斜撑（两根小斜木）：只加两件就把"架子"从"两根杆"变成"有结构的架子"
-    const brace = mesh(box(0.055, 0.30, 0.055), MAT.woodDark, { name:'propWindlassBrace', cast:false });
-    brace.position.set(sx * (PX - 0.10), 0.30, 0.10);
-    brace.rotation.z = sx * 0.42;
-    brace.rotation.x = -0.30;
+    // 柱脚石礅垫（批次七）+ 斜撑
+    if (PROP_CRAFT_HI){
+      const shoe = mesh(box(0.14, 0.10, 0.14), MAT.wellStone, { name:'propWindlassShoe', cast:false });
+      shoe.position.set(sx * PX, 0.16, 0);
+      g.add(shoe);
+    }
+    const brace = mesh(box(0.055, PROP_CRAFT_HI ? 0.26 : 0.30, 0.055), MAT.woodDark, { name:'propWindlassBrace', cast:false });
+    if (PROP_CRAFT_HI){
+      /* 雀替八字撑：左 '/'（rotZ=-π/4）、右 '\'（rotZ=+π/4），两端分别埋入立柱内侧与横梁底面 */
+      brace.position.set(sx * (PX - 0.115), POST_H - 0.072, 0);
+      brace.rotation.z = sx * 0.785;
+    } else {
+      brace.position.set(sx * (PX - 0.10), 0.30, 0.10);
+      brace.rotation.z = sx * 0.42;
+      brace.rotation.x = -0.30;
+    }
     g.add(brace);
   }
   const beam = mesh(box(PX * 2 + 0.16, 0.09, 0.11), MAT.woodDark, { name:'propWindlassBeam' });
   beam.position.y = POST_H + 0.045;
   g.add(beam);
-  /* 轴：穿过两根立柱、两端各露出一截（摇柄装在这一端） */
-  const axle = mesh(new THREE.CylinderGeometry(0.024, 0.024, PX * 2 + 0.30, 8), MAT.woodDark, { name:'propWindlassAxle', cast:false });
+  if (PROP_CRAFT_HI){
+    /* 双坡遮雨披檐盖板（压在横梁顶上，峰高 POST_H + 0.14） */
+    const sL = box(PX * 2 + 0.28, 0.030, 0.16); sL.rotateX(0.32); sL.translate(0, POST_H + 0.110, 0.068);
+    const sR = box(PX * 2 + 0.28, 0.030, 0.16); sR.rotateX(-0.32); sR.translate(0, POST_H + 0.110, -0.068);
+    const ridge = box(PX * 2 + 0.28, 0.028, 0.046); ridge.translate(0, POST_H + 0.126, 0);
+    g.add(mesh(mergeIndexedParts([sL, sR, ridge]), MAT.woodDark, { name:'propWindlassCap', cast:false }));
+  }
+  const wSeg = PROP_CRAFT_HI ? 16 : 8, dSeg = PROP_CRAFT_HI ? 24 : 12;
+  /* 轴：穿过两根立柱、两端各露出一截 */
+  const axle = mesh(new THREE.CylinderGeometry(0.024, 0.024, PX * 2 + 0.30, wSeg), MAT.woodDark, { name:'propWindlassAxle', cast:false });
   axle.rotation.z = Math.PI / 2;
   axle.position.y = DRUM_Y;
   g.add(axle);
-  /* 卷筒：12 棱柱躺平（轴沿局部 X）。半径 0.075 ⇒ 底面 rimY+0.785，仍在井圈顶之上 */
-  const drum = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.86, 12), MAT.wood, { name:'propWindlassDrum' });
+  /* 卷筒：躺平（轴沿局部 X）。半径 0.075 ⇒ 底面 rimY+0.785，高于井圈顶 */
+  const drum = mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.86, dSeg), MAT.wood, { name:'propWindlassDrum' });
   drum.rotation.z = Math.PI / 2;
   drum.position.y = DRUM_Y;
   g.add(drum);
-  // 卷筒两端挡板（绳不会从筒侧滑出去）
+  if (PROP_CRAFT_HI){
+    const coils = [-0.045, -0.015, 0.015, 0.045].map(ox => {
+      const c = new THREE.TorusGeometry(0.081, 0.011, 8, 20);
+      c.rotateY(Math.PI / 2); c.translate(ox, DRUM_Y, 0); return c;
+    });
+    g.add(mesh(mergeIndexedParts(coils), MAT.woodDark, { name:'propWindlassCoil', cast:false }));
+  }
+  // 卷筒两端挡板（批次七斜边圆盘）
+  const flangeGeo = PROP_CRAFT_HI
+    ? latheProfile([[0.000, -0.014], [0.100, -0.014], [0.112, -0.005], [0.112, 0.005], [0.100, 0.014], [0.000, 0.014]], dSeg)
+    : new THREE.CylinderGeometry(0.105, 0.105, 0.022, dSeg);
   for (const sx of [-1, 1]){
-    const flange = mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.022, 12), MAT.woodDark, { name:'propWindlassFlange', cast:false });
+    const flange = mesh(flangeGeo, MAT.woodDark, { name:'propWindlassFlange', cast:false });
     flange.rotation.z = Math.PI / 2;
     flange.position.set(sx * 0.43, DRUM_Y, 0);
     g.add(flange);
@@ -448,13 +614,12 @@ export function makeWellWindlass(yaw = 0){
   const arm = mesh(box(0.045, 0.24, 0.045), MAT.woodDark, { name:'propWindlassArm', cast:false });
   arm.position.set(PX + 0.16, DRUM_Y - 0.10, 0);
   g.add(arm);
-  const grip = mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.13, 8), MAT.wood, { name:'propWindlassGrip' });
+  const grip = mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.13, wSeg), MAT.wood, { name:'propWindlassGrip' });
   grip.rotation.z = Math.PI / 2;
   grip.position.set(PX + 0.225, DRUM_Y - 0.21, 0);
   g.add(grip);
-  /* 井绳：自卷筒垂到井口之下一点点 —— "这架子在取水"最便宜的说明。
-     ⚠️ 细杆要在井心正上方：它的落点就是井心（局部 0,0），不另给 x/z。 */
-  const rope = mesh(new THREE.CylinderGeometry(0.013, 0.013, DRUM_Y - 0.16, 8), MAT.woodDark, { name:'propWindlassRope', cast:false });
+  /* 井绳：自卷筒垂到井口之下一点点 */
+  const rope = mesh(new THREE.CylinderGeometry(0.013, 0.013, DRUM_Y - 0.16, wSeg), MAT.woodDark, { name:'propWindlassRope', cast:false });
   rope.position.y = (DRUM_Y + 0.16) / 2;
   g.add(rope);
   return g;
