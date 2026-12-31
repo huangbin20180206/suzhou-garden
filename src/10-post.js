@@ -6,7 +6,7 @@ import { MAT, setAuxPass, AUX_PASS_HIDDEN, HFOG } from './01-materials.js';
 /* ⚠️ world 从 02-scene 取，**不能**从 08-assemble 取：08 import 本模块的 collectAOSkip，
    反向 import 就成环 → 本模块 body 被推迟到 08 之后，而 08 的 body 末尾要调 collectAOSkip()
    → 启动期 TDZ。world 在本模块只在 collectAOSkip 内用。 */
-import { bootMark } from './00-config.js';
+import { bootMark, HOOKS } from './00-config.js';
 /* ══════════════════════════════════════════════════════════════
    10 · 后处理
    ══════════════════════════════════════════════════════════════ */
@@ -218,13 +218,19 @@ export const AO_ENABLED = ACTIVE_QUALITY.ao;
 /* AO 阶段排除表提到模块级：P1-4 的延迟装配（柳/竹）在首帧之后才入场景，
    排除表必须在延迟批跑完后补收（collectAOSkip），否则迟到植被会进法线 pass，
    GTAO 成本翻倍。gtaoRender 闭包按引用读 aoSkipped，补收后自动生效。 */
+const AO_EXTRA_SKIP = (() => { try { return !/[?&]aoextra=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
 const AO_SKIP_MATS = new Set([ MAT.leaf, MAT.leafDeep, MAT.willow, MAT.willowLeaf, MAT.reed,
                                MAT.bambooA, MAT.bambooB, MAT.banana, MAT.wisteria,
                                MAT.lily, MAT.lotus, MAT.trunk,
-                               MAT.distantNear, MAT.distantDeep, MAT.distant, MAT.distantFar ]);
+                               MAT.distantNear, MAT.distantDeep, MAT.distant, MAT.distantFar,
+                               ...(AO_EXTRA_SKIP ? [MAT.peachLeaf, MAT.plumLeaf, MAT.wisteriaLeaf,
+                                 MAT.peachBlossom, MAT.plumBlossomRed, MAT.plumBlossomYellow,
+                                 MAT.plumBud, MAT.plumWithered, MAT.peachPetal,
+                                 MAT.peachFruit, MAT.plumFruit, MAT.lotusStem] : []) ].filter(Boolean));
 const aoSkipped = [];
 const _aoSeen = new Set();
 export function collectAOSkip(){
+  HOOKS.floorGridRev = (HOOKS.floorGridRev || 0) + 1;
   aoSkipped.length = 0; _aoSeen.clear();
   const add = (o) => { if (!_aoSeen.has(o)){ _aoSeen.add(o); aoSkipped.push(o); } };
   world.traverse(o => {
@@ -232,6 +238,7 @@ export function collectAOSkip(){
        不在 MAT 表里）靠这个标记进隐藏名单；普通网格仍按材质身份认领。 */
     if (o.userData.aoSkip) add(o);
     else if (o.isMesh && AO_SKIP_MATS.has(o.material)) add(o);
+    else if (AO_EXTRA_SKIP && o.isMesh && (o.name === 'pondBed' || /^fg_.*(?:leaf|head|petal|blade|twig)/i.test(o.name))) add(o);
   });
   /* ② world **之外**的「场景级天空视觉层」（2026-10-04）——
      虹拱是 `scene.add(rainbowMesh)`（见 02 的 makeRainbowMesh），world.traverse 收不到它。
@@ -330,8 +337,10 @@ if (AO_ENABLED){
     setAuxPass(true);
     const prevShadowAuto = renderer.shadowMap.autoUpdate;
     if (!window.__NO_SHADOW_GUARD) renderer.shadowMap.autoUpdate = false;   // 隔离实验开关
+    if (AO_EXTRA_SKIP) HOOKS.bankRockProxy?.(true);
     try { gtaoRender(...args); }
     finally {
+      if (AO_EXTRA_SKIP) HOOKS.bankRockProxy?.(false);
       renderer.shadowMap.autoUpdate = prevShadowAuto;      setAuxPass(false);
       for (let i = 0; i < aoSkipped.length; i++) aoSkipped[i].visible = gtaoPrevVis[i];
       for (let i = 0; i < AUX_PASS_HIDDEN.length; i++) AUX_PASS_HIDDEN[i].visible = auxPrev[i];

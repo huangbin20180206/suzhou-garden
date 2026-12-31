@@ -5,6 +5,7 @@
 // 状态约定：_setA / _armRelaxed / _armADK / _armAd 由 setArmCtx() 在每轮演员迭代开头写入（原先三处直接赋值）；
 // _poseQ / _SB / setS / armBase*Of / handBaseOf 由 16-actors.js 的 advance() 直接使用 —— 共享同一批对象，语义与原模块级变量相同。
 import { THREE } from '../vendor.js';
+import { HOOKS } from './00-config.js';
 
 /* 骨骼姿态写入用的临时对象（2026-10-27 复核 C1：原来在 advance() 里每帧 new，
    挪到模块级复用 —— 单线程、advance 同步体里用完即弃，共享安全）。 */
@@ -289,4 +290,164 @@ export function handBaseOf(side){
   if (r){ o[0] = r.hx; o[1] = L ? r.hy : -r.hy; o[2] = L ? r.hz : -r.hz; }
   else { o[0] = 0; o[1] = 0; o[2] = 0; }
   return o;
+}
+
+/* ── 踏面 2D XZ 空间三角形网格（2026-12-31 · P1 主线程零画质妥协优化）──────────
+   真因：sampleFloorNear 原调 _rc.intersectObject(scene, true) 对整棵场景暴力求交
+   （1.73M 静态 + 134K 软蒙皮 + 4.05M 实例化，过滤写在命中循环里），gwalk 阶段平均
+   55.7ms/次，60 步耗 1.26s 导致帧率从 20fps 掉到 3.5fps 死亡螺旋。
+   这里按射线 y∈[-3.4, 3.6]、竖直向下 (0,-1,0) 预建 1m 网格索引，过滤与 side 判据
+   和 Three.js Raycaster 逐位等价（?floorgrid=0 退回原暴力射线做 A/B 对照）。 */
+export const FLOOR_GRID_ON = (() => { try { return !/[?&]floorgrid=0(?:&|#|$)/.test(location.search); } catch { return true; } })();
+const FG_MIN_X = -60, FG_MAX_X = 100, FG_MIN_Z = -50, FG_MAX_Z = 70, FG_CELL = 1.0;
+const FG_NX = 160, FG_NZ = 120, FG_Y_LO = -3.4, FG_Y_HI = 3.6, FG_LARGE = 64;
+const _fgIm = new THREE.Matrix4(), _fgWm = new THREE.Matrix4();
+const _fgRc = new THREE.Raycaster(), _fgDown = new THREE.Vector3(0, -1, 0), _fgOrig = new THREE.Vector3(), _fgHits = [];
+let _floorGrid = null, _floorGridSig = '';
+
+function isFloorSkipBranch(o){
+  return !!((o.name && (o.name.startsWith('actor_') || /^horse/i.test(o.name))) || (o.userData && o.userData.poseName));
+}
+function floorGridMatSkip(m){
+  return !!(m && (m.transparent || m.opacity < 0.9 || m.depthWrite === false));
+}
+function floorSideOf(mat){
+  return mat && mat.side !== undefined ? mat.side : THREE.FrontSide;
+}
+function pushTriWorld(pos, a, b, c, e, detSign, side, tris, bounds){
+  let x = pos.getX(a), y = pos.getY(a), z = pos.getZ(a);
+  const ax = e[0]*x + e[4]*y + e[8]*z + e[12];
+  const ay = e[1]*x + e[5]*y + e[9]*z + e[13];
+  const az = e[2]*x + e[6]*y + e[10]*z + e[14];
+  x = pos.getX(b); y = pos.getY(b); z = pos.getZ(b);
+  const bx = e[0]*x + e[4]*y + e[8]*z + e[12];
+  const by = e[1]*x + e[5]*y + e[9]*z + e[13];
+  const bz = e[2]*x + e[6]*y + e[10]*z + e[14];
+  x = pos.getX(c); y = pos.getY(c); z = pos.getZ(c);
+  const cx = e[0]*x + e[4]*y + e[8]*z + e[12];
+  const cy = e[1]*x + e[5]*y + e[9]*z + e[13];
+  const cz = e[2]*x + e[6]*y + e[10]*z + e[14];
+  const yLo = Math.min(ay, by, cy), yHi = Math.max(ay, by, cy);
+  if (yLo > FG_Y_HI + 0.05 || yHi < FG_Y_LO - 0.05) return;
+  const xLo = Math.min(ax, bx, cx), xHi = Math.max(ax, bx, cx);
+  const zLo = Math.min(az, bz, cz), zHi = Math.max(az, bz, cz);
+  if (xHi < FG_MIN_X || xLo > FG_MAX_X || zHi < FG_MIN_Z || zLo > FG_MAX_Z) return;
+  const e1x = bx - ax, e1z = bz - az, e2x = cx - ax, e2z = cz - az;
+  const ny = e1z * e2x - e1x * e2z;
+  if (Math.abs(ny) <= 1e-10) return;
+  if (side === THREE.FrontSide){ if (ny * detSign <= 0) return; }
+  else if (side === THREE.BackSide){ if (ny * detSign >= 0) return; }
+  tris.push(ax, ay, az, e1x, by - ay, e1z, e2x, cy - ay, e2z, -1 / ny);
+  bounds.push(xLo, xHi, zLo, zHi);
+}
+function floorCellX(v){ return Math.max(0, Math.min(FG_NX - 1, Math.floor((v - FG_MIN_X) / FG_CELL))); }
+function floorCellZ(v){ return Math.max(0, Math.min(FG_NZ - 1, Math.floor((v - FG_MIN_Z) / FG_CELL))); }
+function pushFloorMeshTris(o, tris, bounds, largeMeshes){
+  const g = o.geometry, pos = g && g.attributes && g.attributes.position;
+  if (!pos || (o.isInstancedMesh && o.count > 100)) return;
+  const hm = o.material;
+  if (Array.isArray(hm) ? hm.some(floorGridMatSkip) : floorGridMatSkip(hm)) return;
+  const ix = g.index, count = ix ? ix.count : pos.count;
+  const isArr = Array.isArray(hm), groups = isArr && g.groups && g.groups.length ? g.groups : null;
+  const defSide = isArr ? floorSideOf(hm[0]) : floorSideOf(hm);
+  const startTri = bounds.length / 4;
+  const emit = (mat, side, s0, s1) => {
+    const e = mat.elements, ds = mat.determinant() < 0 ? -1 : 1;
+    const end = Math.min(count, s1);
+    for (let i = s0; i + 2 < end; i += 3){
+      const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2;
+      pushTriWorld(pos, a, b, c, e, ds, side, tris, bounds);
+    }
+  };
+  const nInst = o.isInstancedMesh ? o.count : 1;
+  for (let k = 0; k < nInst; k++){
+    const mat = o.isInstancedMesh ? (o.getMatrixAt(k, _fgIm), _fgWm.multiplyMatrices(o.matrixWorld, _fgIm)) : o.matrixWorld;
+    if (groups) for (let gi = 0; gi < groups.length; gi++){
+      const gr = groups[gi];
+      emit(mat, floorSideOf(hm[gr.materialIndex]), gr.start, gr.start + gr.count);
+    } else emit(mat, defSide, 0, count);
+  }
+  if (!o.isInstancedMesh && count / 3 <= 32){
+    const endTri = bounds.length / 4;
+    for (let t = startTri; t < endTri; t++){
+      const bo = t * 4;
+      const span = (floorCellX(bounds[bo + 1]) - floorCellX(bounds[bo]) + 1) * (floorCellZ(bounds[bo + 3]) - floorCellZ(bounds[bo + 2]) + 1);
+      if (span > FG_LARGE){ tris.length = startTri * 10; bounds.length = startTri * 4; largeMeshes.push(o); return; }
+    }
+  }
+}
+function collectFloorTris(o, tris, bounds, largeMeshes){
+  if (!o || o.visible === false || isFloorSkipBranch(o)) return;
+  if (o.isMesh) pushFloorMeshTris(o, tris, bounds, largeMeshes);
+  const ch = o.children;
+  for (let i = 0; i < ch.length; i++) collectFloorTris(ch[i], tris, bounds, largeMeshes);
+}
+function floorGridSignature(root){
+  let s = (HOOKS.floorGridRev || 0) + ':' + root.children.length;
+  for (let i = 0; i < root.children.length; i++){
+    const c = root.children[i];
+    if (c.isGroup || c.name === 'world') s += '|' + c.children.length;
+  }
+  return s;
+}
+function buildFloorGrid(root){
+  root.updateMatrixWorld();
+  const tris = [], bounds = [], largeMeshes = [];
+  collectFloorTris(root, tris, bounds, largeMeshes);
+  const nTri = bounds.length / 4, nCell = FG_NX * FG_NZ;
+  const counts = new Int32Array(nCell), large = [];
+  for (let t = 0; t < nTri; t++){
+    const o = t * 4, x0 = floorCellX(bounds[o]), x1 = floorCellX(bounds[o + 1]), z0 = floorCellZ(bounds[o + 2]), z1 = floorCellZ(bounds[o + 3]);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > FG_LARGE){ large.push(t); continue; }
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) counts[z * FG_NX + x]++;
+  }
+  const cellOffset = new Int32Array(nCell + 1);
+  for (let i = 0; i < nCell; i++) cellOffset[i + 1] = cellOffset[i] + counts[i];
+  const cellTris = new Int32Array(cellOffset[nCell]);
+  const write = new Int32Array(cellOffset.subarray(0, nCell));
+  for (let t = 0; t < nTri; t++){
+    const o = t * 4, x0 = floorCellX(bounds[o]), x1 = floorCellX(bounds[o + 1]), z0 = floorCellZ(bounds[o + 2]), z1 = floorCellZ(bounds[o + 3]);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > FG_LARGE) continue;
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++){
+      const ci = z * FG_NX + x;
+      cellTris[write[ci]++] = t;
+    }
+  }
+  return { tris: new Float64Array(tris), cellOffset, cellTris, largeTris: new Int32Array(large), largeMeshes, nTri };
+}
+function recordFloorY(y, loLim, upLim, nearY, acc){
+  if (y > FG_Y_HI || y < FG_Y_LO) return;
+  if (y >= loLim && y <= upLim && (acc.hi === null || y > acc.hi)) acc.hi = y;
+  const d = Math.abs(y - nearY);
+  if (d < acc.nd){ acc.nd = d; acc.near = y; }
+}
+function testFloorTri(tris, ti, x, z, loLim, upLim, nearY, acc){
+  const o = ti * 10;
+  const dx = x - tris[o], dz = z - tris[o + 2], invD = tris[o + 9];
+  const u = (dx * tris[o + 8] - dz * tris[o + 6]) * invD;
+  if (u < 0 || u > 1) return;
+  const v = (tris[o + 3] * dz - tris[o + 5] * dx) * invD;
+  if (v < 0 || u + v > 1) return;
+  recordFloorY(tris[o + 1] + u * tris[o + 4] + v * tris[o + 7], loLim, upLim, nearY, acc);
+}
+const _fgAcc = { hi: null, near: null, nd: Infinity };
+export function sampleFloorNearFast(root, x, z, nearY, stepUp){
+  const sig = floorGridSignature(root);
+  if (!_floorGrid || sig !== _floorGridSig){ _floorGrid = buildFloorGrid(root); _floorGridSig = sig; }
+  const g = _floorGrid, tris = g.tris, upLim = nearY + (stepUp || 0.42), loLim = nearY - 0.60;
+  _fgAcc.hi = null; _fgAcc.near = null; _fgAcc.nd = Infinity;
+  if (g.largeMeshes.length){
+    _fgRc.set(_fgOrig.set(x, FG_Y_HI, z), _fgDown); _fgRc.far = FG_Y_HI - FG_Y_LO;
+    _fgHits.length = 0;
+    _fgRc.intersectObjects(g.largeMeshes, false, _fgHits);
+    for (let i = 0; i < _fgHits.length; i++) recordFloorY(_fgHits[i].point.y, loLim, upLim, nearY, _fgAcc);
+  }
+  const lg = g.largeTris;
+  for (let i = 0; i < lg.length; i++) testFloorTri(tris, lg[i], x, z, loLim, upLim, nearY, _fgAcc);
+  const ix = Math.floor((x - FG_MIN_X) / FG_CELL), iz = Math.floor((z - FG_MIN_Z) / FG_CELL);
+  if (ix >= 0 && ix < FG_NX && iz >= 0 && iz < FG_NZ){
+    const ci = iz * FG_NX + ix, s0 = g.cellOffset[ci], s1 = g.cellOffset[ci + 1], ct = g.cellTris;
+    for (let i = s0; i < s1; i++) testFloorTri(tris, ct[i], x, z, loLim, upLim, nearY, _fgAcc);
+  }
+  return _fgAcc.hi !== null ? _fgAcc.hi : _fgAcc.near;
 }

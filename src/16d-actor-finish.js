@@ -10,6 +10,7 @@ import { makeSoftAlphaTex } from './15a-shared.js';
 import { scene } from './02-scene.js';
 import { figures } from './08b-figures.js';
 import { HOOKS } from './00-config.js';
+import { FLOOR_GRID_ON, sampleFloorNearFast } from './16c-actor-ik.js';
 /* 隐藏程序化替身。near 给了就按**最近的那个**挑：
    poseName 不是唯一的（08b 里两个书童都叫 'child'、家里三个孩子都叫 'watchChild'），
    只按 poseName 取第一个会让"两个书童换掉一个、另一个留着"这种半残状态悄悄发生。 */
@@ -679,6 +680,7 @@ export function sampleFloor(x, z){
    修法：>100 实例的 InstancedMesh 一律不试（汀步/栏杆这类小实例场照常参与，
    不用枚举"哪些能踩"，零漏踩风险）。 */
 export function sampleFloorNear(x, z, nearY, stepUp){
+  if (FLOOR_GRID_ON) return sampleFloorNearFast(scene, x, z, nearY, stepUp);
   _rc.set(_hitP.set(x, 3.6, z), _down);
   _rc.far = 7.0;
   let hi = null, near = null, nd = Infinity;

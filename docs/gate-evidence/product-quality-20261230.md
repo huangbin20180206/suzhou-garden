@@ -1,13 +1,13 @@
 # 产品化质量推进实测证据（零画质妥协版） · 2026-12-30
 
-> 分支：`feat/product-quality-20261230`（基于 `chore/governance-20261217` `e684f40`；批次一/二已提交为 `a501fcd`，批次三/四已提交为 `0d01732`，批次五/六本地未提交）。
+> 分支：`feat/product-quality-20261230`（基于 `chore/governance-20261217` `e684f40`；批次一/二 `a501fcd`、批次三/四 `0d01732`、批次五/六/七 `1663430` 已提交推送且 CI 全绿，批次八同支提交跟进）。
 > 原则：**高画质绝不妥协，只削肉眼完全看不到的浪费**。此前初版的「主通道卵石减面」与「QoS L3/L4 树叶减密 / 折射降频」已全部撤回，保证全档位、全场景保持 100% 原版雕塑细节与树叶丰度。
 
 ## 1. 测试环境
 
 - 硬件 / 后端：`ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)`，`softwareGL: false`，`tier: low`
-- 交付物：`dist/` 生产构建（批次一/二 `buildHash 6bb1a888be`；批次三 `buildHash 20141ffbae`；批次四 `buildHash c293f2fb48`；批次五 `buildHash 6ad63cabbe`；批次六 **`buildHash 82e2f32854`**，135 模块压缩 1,148,974 B / gzip 494,543 B）
-- 诊断脚本：`outputs/_diag/verify-zc-20261230.mjs`、`outputs/_diag/ab-refract-sameframe.mjs`、`outputs/_diag/verify-night-fest-20261230.mjs`、`outputs/_diag/verify-defer-warm-20261230.mjs`、`outputs/_diag/verify-b4-20261230.mjs`、`outputs/_diag/verify-b5-20261230.mjs`、`outputs/_diag/verify-b6-20261231.mjs`、`outputs/_diag/product-profile-20261230.mjs`（本地诊断产物，不入库）
+- 交付物：`dist/` 生产构建（批次一/二 `buildHash 6bb1a888be`；批次三 `buildHash 20141ffbae`；批次四 `buildHash c293f2fb48`；批次五 `buildHash 6ad63cabbe`；批次六 `buildHash 82e2f32854`；批次七 `buildHash 5fd65e8dda`；批次八 **`buildHash 87f3c7cc2b`**，135 模块压缩 1,160,721 B / gzip 499,145 B）
+- 诊断脚本：`outputs/_diag/verify-zc-20261230.mjs`、`outputs/_diag/ab-refract-sameframe.mjs`、`outputs/_diag/verify-night-fest-20261230.mjs`、`outputs/_diag/verify-defer-warm-20261230.mjs`、`outputs/_diag/verify-b4-20261230.mjs`、`outputs/_diag/verify-b5-20261230.mjs`、`outputs/_diag/verify-b6-20261231.mjs`、`outputs/_diag/verify-b7-20261231.mjs`、`outputs/_diag/profile-prod-20261231.mjs`、`outputs/_diag/verify-b8-20261231.mjs`、`outputs/_diag/product-profile-20261230.mjs`（本地诊断产物，不入库）
 
 ## 2. 最终落地改动与逃生口
 
@@ -72,6 +72,24 @@
 ## 5. 验证结果
 
 - **纯 Node 检查全绿**：`npm run check`（135 模块、0 no-undef、746 文件 UTF-8）、`npm run -s unit`（core 391 + light 245 + actor 17）、`npm run -s audit`、`node probe/module-size-guard.mjs`（**0 模块债 · 0 函数债**，`src/05-water.js` 792 行 ≤ 800，`src/07-ground.js` 789 行 ≤ 800，`src/01-materials.js` 788 行 ≤ 800，`src/12a-presets.js` 776 行 ≤ 800）、`node probe/gate-count-sync.mjs`（7/7 + 自检）、`node probe/docs-sentinel.mjs`（7/7 + 15 自检）、`node probe/verify-all.mjs --kind=node`（52/52）。
+- **批次八 P1 零画质妥协性能优化（`dist/` `buildHash 87f3c7cc2b`，5/5 视觉审计 PASS + 7/7 浏览器门禁串行全绿 + 纯 Node 52/52）**：
+  - 逃生口：`?floorgrid=0`（退回全场景暴力 `Raycaster`）、`?aoextra=0`（关闭 GTAO 额外薄叶/花瓣/水下底/卵石代理跳过）、`?bankrock=hi`（同时禁用折射/反射/GTAO 的卵石低模代理）。
+  - 根因与修法：50s 时间线打点确认 `t=35s` 进入 `gwalk/wait` 时 `composer.render` 仅 `5.4–8.8ms`，主线程 `sampleFloorNear` 对整棵场景暴力求交（`55.7ms/次`）拖出 3.5–5fps 死亡螺旋；现于 `src/16c-actor-ik.js` 建 `1.0m` 2D 空间三角形网格（`Float64Array`，`≤32` 面且超 `64` 格的巨平面回落精确 `Raycaster` 保 `actor-replay-unit` 10/10 逐帧零差），并在 `src/05-water.js`（795/800 行）与 `src/10-post.js` 让 Reflector/GTAO pre-pass 复用卵石 `.lo` 代理、排除漏收果树薄叶/花瓣/花苞材质及 `pondBed` / `fg_*` 细片（主画面与阴影 100% 保持原版高模）。
+  - 实测前后对照（Intel Iris Xe / D3D11，0 console/pageerror，`outputs/_diag/verify-b8-20261231.json`）：
+
+| 指标 | 优化前（批次七 / Legacy） | 优化后（批次八） | 变化 |
+|---|---:|---:|---|
+| `desktop-high` `stable` fps / p50 | 4.2 fps / 233.3 ms | **28.6 fps / 33.3 ms** | **6.8× 提速** |
+| `desktop-high` `well` fps / p50 | 8.3 fps / 116.7 ms | **29.0 fps / 33.3 ms** | **3.5× 提速** |
+| `desktop-high` `overview` fps / p95 | 11.8 fps / 150.8 ms | **14.0 fps / 100.0 ms** | **+18.6%，p95 −33.7%** |
+| `desktop-high` `bridge` fps / tris | 17.6 fps / 6.85M tris | **18.3 fps / 3.73M tris** | **−45.6% 三角形** |
+| `desktop-high` `hall` / `pavilion` fps | 20.1 / 19.2 fps | **20.9 / 19.4 fps** | 稳步抬升 |
+| `actorStep` 60 步 `gwalk` CPU | 1,392.2 ms | **15.6 ms** | **89.2× 提速** |
+| `actorStep` 60 步 `pair` / `carIn` CPU | 252.7 / 187.0 ms | **17.2 / 25.0 ms** | **14.7× / 7.5× 提速** |
+| 48s `stable` 时间线 `t=36..48s` (`gwalk/wait`) | 3.5–5.2 fps | **28.4–28.7 fps** | 彻底根除死亡螺旋 |
+
+  - 视觉 A/B（`Batch 8 Visual Auditor` 纯文本审阅 5 组 PNG，`b8-before` vs `b8-after`）：`overview`（`0.4355/255`）、`bridge`（`0.6244/255`）、`hall`（`0.6643/255`）、`stable`（`0.4519/255`）、`well`（`2.2084/255`，纯属两次启动间风吹竹叶及阴影相位差）全部 **5/5 PASS**，主场景卵石高模、池塘反射与接触 AO 100% 完好；注：`verify-b8` 的 `exactness` 因两个独立启动页墙钟推进 `VISIT.t` 不同步未对齐，踏面精确度由 `actor-replay-unit` 10/10（逐帧零差）、`figure-foot-guard` 8/8（最差 `-0.094m`）、`walk-real-guard` 与 `visit-carriage` 34/34 证实。
+  - 门禁：`layout-fingerprint`（2/2，9.7s）、`gl-warning-guard`（5/5，11.7s）、`figure-foot-guard`（8/8，61.3s）、`walk-real-guard`（PASS，44.4s）、`stable-regression`（14/14，11.6s）、`visit-carriage`（34/34，14.2s）、`smoke`（57/57，`draw calls=372 / triangles=2,871,236 / geos=405 / tex=126`）；纯 Node 全套（`check`、`unit`、`audit`、`module-size-guard` 0/0 债务、`gate-count-sync` 7/7、`docs-sentinel` 7/7、`verify-all --kind=node` 52/52）全绿。
 - **批次七近景核心器物/拱桥券脸工艺精修（6/6 视觉审计全 PASS + 7/7 浏览器门禁串行全绿，`dist/` `buildHash 5fd65e8dda`）**：
   - 逃生口：`?propcraft=legacy`（铜香炉/古井/辘轳/木桶/石桌/鼓凳/棋具/茶具/荷花缸）、`?bridgecraft=legacy`（拱桥双线券脸眉石与券脚石座）；
   - 视觉审计（`research` 子代理纯文本核验，Intel Iris Xe / D3D11，0 console/pageerror）：`censer_closeup` **PASS**（五叠八角石座、三弯兽蹄足、盖沿外镂空冲耳清晰弯月孔洞、S 曲盖莲座宝顶、香烟位置正常）、`stone_table_closeup` **PASS**（束腰车削石桌、28 段鼓凳、圆腹围棋罐、双壁茶杯/盏托、一体式带嘴带把白瓷茶壶移至 `(0.18, 0.790, -0.39)` 彻底脱离褐袍人物肘袖穿模）、`well_windlass_closeup` **PASS**（左 `/` 右 `\` 八字雀替严实入榫零悬空、双坡披檐、4 圈缠绳与竖直井绳衔接、斜边挡板、方正石礅垫）、`water_vat_closeup` **PASS**（双壁厚卷沿无黑洞、贴腹浮雕饰块 `r=0.439`、4 片睡莲叶贴水）、`bridge_archband_closeup` **PASS**（双线眉石与两端券脚石座整齐无破面）、`well_lady_context` **PASS**（按既有低模父组 `visible: false` 事实，以古井/摇柄/地上双壁木桶范围验收通过）；

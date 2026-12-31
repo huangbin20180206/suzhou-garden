@@ -328,7 +328,8 @@ export function makePond(){
     const busy = water.userData.reflectEveryFrame === true || HOOKS.waterBusy?.() === true;
     const doReflect = () => {
       water.userData.reflectCount = (water.userData.reflectCount || 0) + 1;   // 门禁/诊断读
-      reflectOnce(renderer, scene, camera);
+      HOOKS.bankRockProxy?.(true);
+      try { reflectOnce(renderer, scene, camera); } finally { HOOKS.bankRockProxy?.(false); }
     };
     if (moved || busy){ settle = SETTLE_FRAMES; doReflect(); return; }
     if (settle > 0){ settle--; doReflect(); return; }
@@ -513,6 +514,7 @@ export function makeBankRocks(){
     group.add(inst);
     if (loGeos) _bankRockSwaps.push({ inst, hi: geos[gi], lo: loGeos[gi] });
   });
+  HOOKS.bankRockProxy = (lo) => { if (!BANK_ROCK_HI) for (const b of _bankRockSwaps) b.inst.geometry = lo ? b.lo : b.hi; };
   /* 驳岸石入折射层：jitter 取 0.86~1.06（岸线内外摆动）× y 取 -0.28~+0.12，
      所以**约三分之一落在岸线内侧、石体下半截真的沉在水里**（最深约 1m）。
      不打标记的话，透过水看池边那圈石头会在水面处被齐刷刷切断

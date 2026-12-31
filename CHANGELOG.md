@@ -17,6 +17,20 @@
 
 ## [Unreleased]
 
+### 2026-12-31 · 批次八：P1 零画质妥协性能优化（踏面 2D 空间网格根除 `gwalk` 3.5fps 死亡螺旋 + GTAO/Reflector 隐形浪费削减）
+
+基于 `feat/product-quality-20261230`（批次五～七已提交推送为 `1663430`，CI `52884547666` 全绿）直击 P0 真 GPU 剖面挖出的头号瓶颈（全部附逃生口，0 新增 `src/*.js`，`sw.js` 仍 `CACHE v126`，0 体量债）：
+
+- **根因定位**：50s 时间线打点推翻"核显热降频"假设 —— `carIn` 稳定 `20fps`，进入 `gwalk/wait` 瞬间 `composer.render` 仅 `5.4–8.8ms`，主线程 `actorStep` 却飙升至 `17.88–23.2ms/步`（超过单核 16.67ms 预算），其中 `rcFloorHits()` 对全场景（1.73M 静态 + 134K 软蒙皮 + 4.05M 实例化）暴力求交后才在命中循环内丢弃植被与人物（`55.7ms/次`），导致 3.5–5fps 固定步长死亡螺旋。
+- **踏面 2D XZ 空间三角形网格**（`src/16c-actor-ik.js`、`src/16d-actor-finish.js`，逃生口 `?floorgrid=0`）：按竖直向下射线 `(0,-1,0)`、`y∈[-3.4, 3.6]` 预建 `1.0m` CSR 网格索引（`Float64Array` 存顶点/边，过滤与 `side` 判据同 Three.js `Raycaster`），总面数 `≤32` 且跨度超 `64` 格的巨平面（如 `_actor-sim` 两三角 `simGround`）回落精确 `Raycaster` 保住 `actor-replay-unit` 10/10 逐帧零差；`collectAOSkip()` 时递增 `HOOKS.floorGridRev` 同步延迟批合并。
+- **高档 GTAO 与 Reflector 隐形浪费削减**（`src/05-water.js`、`src/10-post.js`，逃生口 `?aoextra=0` / `?bankrock=hi`）：① `src/05-water.js`（795/800 行）注册 `HOOKS.bankRockProxy`，在 Reflector 镜像与 GTAO 法线 pre-pass 临时切换卵石低模代理（主画面/阴影仍 100% 保留 534,368 tris 高模）；② `AO_EXTRA_SKIP` 将漏收的果树薄叶/花瓣/花苞材质（`peachLeaf`、`plumLeaf`、`wisteriaLeaf`、`peachBlossom`、`plumBlossom*`、`plumBud`、`plumWithered`、`peachPetal`、`peachFruit`、`plumFruit`、`lotusStem`）、水下 `pondBed` 与 `fg_*` 花草细片排除出 GTAO 法线通道。
+- **真 GPU A/B 实测（`dist/` `buildHash 87f3c7cc2b`，Intel Iris Xe / D3D11，0 error）**：
+  - **`desktop-high` 实时 FPS**：`stable` **`4.2 → 28.6fps`**（p50 `233.3 → 33.3ms`，**6.8×**）、`well` **`8.3 → 29.0fps`**（p50 `116.7 → 33.3ms`，**3.5×**）、`overview` `11.8 → 14.0fps`（p95 `150.8 → 100.0ms`）、`bridge` `17.6 → 18.3fps`（`6.85M → 3.73M tris`，−45.6%）、`hall` `20.1 → 20.9fps`、`pavilion` `19.2 → 19.4fps`；
+  - **`actorStep` 60 步 CPU**：`gwalk` **`1,392.2 → 15.6ms`（89.2× 提速）**、`pair` **`252.7 → 17.2ms`（14.7×）**、`carIn` **`187.0 → 25.0ms`（7.5×）**；
+  - **48s `stable` 时间线**：`t=36..48s`（`gwalk/wait`）全程稳定 **`28.4–28.7fps`**（原 `3.5–5.2fps`）；
+  - **视觉 A/B**：`Batch 8 Visual Auditor` 5/5 **PASS**（零画质回退；`overview`/`bridge`/`hall`/`stable` `meanDiff 0.44–0.66/255`，`well` `2.21/255` 确认纯属风吹竹叶及阴影相位差，接触 AO 与主场景卵石高模 100% 完好）。
+- 验证：纯 Node 全套绿灯（`check`、`unit` 含 `actor-replay-unit` 10/10、`audit`、`module-size-guard` 0/0 债务、`gate-count-sync` 7/7、`docs-sentinel` 7/7、`verify-all --kind=node` 52/52）；7/7 目标浏览器门禁串行全绿（`layout-fingerprint` 2/2 总指纹未漂、`gl-warning-guard` 5/5、`figure-foot-guard` 8/8、`walk-real-guard` PASS、`stable-regression` 14/14、`visit-carriage` 34/34、`smoke` 57/57 `draw calls=372 / triangles=2,871,236`）。详见 [docs/gate-evidence/product-quality-20261230.md](docs/gate-evidence/product-quality-20261230.md)。
+
 ### 2026-12-31 · 批次七：近景核心器物与拱桥双线券脸眉石精修 + P0 生产态真 GPU 多机位性能剖面基线
 
 基于 `feat/product-quality-20261230`（批次六未提交改动之上）按近景视角补齐古典小件石/铜/木/瓷工艺，并采集生产态 `dist/` 真 GPU 性能剖面基线（全部附逃生口，0 体量债）：
